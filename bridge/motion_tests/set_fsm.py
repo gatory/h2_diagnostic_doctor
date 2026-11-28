@@ -69,8 +69,8 @@ NOTES = {
     601: "Walk 1 (HybridWalk): balance controller on. No Move is sent: it should stand or step in place.",
     701: "WalkNew: untried walk controller. No Move is sent: it should stand or step in place.",
     703: "Walk 2 (PhaseWalk): balance controller on. No Move is sent: it should stand or step in place.",
-    502: "HumanMimic player: UNTRIED, may play a motion. From Ready only; typed by name.",
-    503: "HumanMimic2 player: UNTRIED, may play a motion. From Ready only; typed by name.",
+    502: "HumanMimic player: from Ready, accepted but ignored (2026-11-27). Typed by name.",
+    503: "HumanMimic2 player: from Ready, accepted but ignored (2026-11-27). Typed by name.",
 }
 
 DAMP = 1
@@ -250,9 +250,14 @@ def main():
                 print(f"   SetFsmId({target}) was refused: code {code}. Nothing changed.")
                 continue
             try:
-                watch_changes(robot, names, MIMIC_WATCH_S)
+                last = watch_changes(robot, names, MIMIC_WATCH_S)
             except KeyboardInterrupt:
                 print("   stopped watching (nothing sent)")
+                continue
+            if last == current:
+                # Seen on the H2 2026-11-27: 502 and 503 from Ready both answered code 0 and nothing changed.
+                print(f"   SetFsmId({target}) was accepted (code 0) but the robot stayed in {name_of(current, names)}:"
+                      " it ignored the switch.")
             continue
         confirm = input(f"   Send SetFsmId({target}) = {names[target]}? Type {target} again to confirm: ").strip()
         if confirm != str(target):
