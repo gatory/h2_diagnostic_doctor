@@ -14,7 +14,7 @@ import URDFLoader, { type URDFRobot, type URDFVisual } from 'urdf-loader'
 import type { Finding, Joint } from '../bridge/protocol'
 import { Backdrop, type Theme } from './backdrop'
 import { MAX_TAGS, createTag, findingAnchor, subjectSide } from './findingTags'
-import { blackenEyes } from './head'
+// import { blackenEyes } from './head' // TODO: re-enable with blackenEyes() below
 import { urdfJointName } from './jointNames'
 
 const URDF_URL = '/renders/h2_description/H2.urdf'
@@ -165,7 +165,7 @@ export class RobotScene {
     const finishIfLoaded = () => {
       if (this.disposed || failed || !robot || pendingMeshes > 0) return
       this.applyMaterials(robot)
-      blackenEyes(robot, SHELL)
+      // blackenEyes(robot, SHELL) // off for now: the head keeps the plain shell material
       robot.rotation.x = -Math.PI / 2 // URDF is Z-up, three.js is Y-up
       this.scene.add(robot)
       robot.updateMatrixWorld(true)
