@@ -98,6 +98,8 @@ def main():
     what.add_argument("--text", default="Hello, I am Perceus.", help="sentence to speak (default: %(default)s)")
     what.add_argument("--wav", help="play this WAV file instead (16 kHz, mono, 16-bit)")
     parser.add_argument("--chinese", action="store_true", help="use the Chinese voice (speaker_id 0)")
+    parser.add_argument("--speaker", type=int, metavar="ID",
+                        help="any speaker_id (documented: 0 Chinese, 1 English; others untested)")
     parser.add_argument("--volume", type=parse_volume, metavar="0-100", help="set the volume first (default: leave it)")
     parser.add_argument("--led", type=parse_rgb, metavar="R,G,B", help="set the light strip, e.g. 0,0,255")
     parser.add_argument("--timeout", type=float, default=10.0, help="seconds to wait for each answer (default: %(default)s)")
@@ -127,7 +129,7 @@ def main():
     if pcm is not None:
         play_wav(client, pcm)
     else:
-        speaker = CHINESE if args.chinese else ENGLISH
+        speaker = args.speaker if args.speaker is not None else (CHINESE if args.chinese else ENGLISH)
         print(f"TtsMaker({args.text!r}, {speaker}): {explain(client.TtsMaker(args.text, speaker))}")
         # TtsMaker returns once the request is accepted; the speech plays on its own afterwards.
 
