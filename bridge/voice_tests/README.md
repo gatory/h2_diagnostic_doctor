@@ -1,0 +1,28 @@
+# Voice tests
+
+First steps towards talking with the H2. Standalone scripts: not part of `h2_bridge` and never imported by it. They never move the robot.
+
+The speaker, the 4-microphone array and the light strip hang off Unitree's PC1 (192.168.123.161), run by `vui_service`. The Thor has no audio hardware of its own, so everything here goes through that service over DDS, or through its microphone multicast. API: Unitree's H2 "VuiClient Service Interface" page (the G1 `AudioClient`; needs `vui_service >= 2.3.0.1`).
+
+| File | Does | Changes anything? |
+|---|---|---|
+| `say.py` | GetVolume, then speaks (`TtsMaker`, English voice) or plays a WAV (`PlayStream`) | plays sound; sets volume/LED only with `--volume` / `--led` |
+| `listen.py` | prints `rt/audio_msg` (recognised speech, speaker start/stop); `--mic` shows the microphone level, `--record N` saves N s to a WAV | no, read-only |
+
+## First run (on the Thor, from `bridge/`)
+
+1. Turn the microphone **on** (wake-up mode, in the Unitree app or with the remote). Without it, `listen.py` gets nothing.
+2. Terminal 1: `uv run python voice_tests/listen.py eth10 --mic`
+3. Terminal 2: `uv run python voice_tests/say.py eth10`
+   - `GetVolume: ok {...}` means the voice service answers.
+   - The robot says "Hello, I am H2". Terminal 1 should show `[speaker STARTED]` / `[speaker stopped]`.
+4. Speak English to the robot and watch terminal 1: `heard: '...'` shows how well Unitree's offline speech recognition copes with English. That decides whether we need Whisper later.
+5. Optional: `listen.py eth10 --record 5`, then play the WAV back on the laptop to hear what the microphone gets.
+
+## Known SDK quirks
+
+- `TtsMaker`'s message index never counts up (`self.tts_index += self.tts_index`, starting at 0). If the first sentence plays and later ones in the same process don't, this is the first suspect.
+- `PlayStream` wants raw PCM (16 kHz, mono, 16-bit, no WAV header) and returns `(code, data)`. `PlayStop` always returns 0.
+- Don't copy `SetVolume(100)` from Unitree's example: it's a 10 W speaker.
+
+Recordings contain voices: don't commit `*.wav` files from here.
