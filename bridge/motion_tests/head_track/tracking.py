@@ -79,15 +79,18 @@ def valid_detection(detection):
     return math.isfinite(ex) and math.isfinite(ey) and abs(ex) <= 1 and abs(ey) <= 1
 
 
-def target_for(slot, current, error):
-    """Target angle for one head joint from its current angle and the person's offset on that axis."""
+def target_for(slot, current, error, gain_scale=1.0):
+    """Target angle for one head joint from its current angle and the person's offset on that axis.
+
+    gain_scale (0..1) weakens the reaction, e.g. 0.5 for the first gantry runs.
+    """
     if abs(error) < DEADBAND:
         return clamp(slot, current)
     sign = YAW_SIGN if slot == HEAD_YAW else PITCH_SIGN
-    return clamp(slot, current + sign * GAIN[slot] * error)
+    return clamp(slot, current + sign * GAIN[slot] * gain_scale * error)
 
 
-def decide(now, detection, detection_at, last_person_at, current):
+def decide(now, detection, detection_at, last_person_at, current, gain_scale=1.0):
     """Head targets {slot: rad} and a short reason, from the newest detection message.
 
     detection: the newest message from detect_person.py (a dict) or None; detection_at: when it arrived;
@@ -109,8 +112,8 @@ def decide(now, detection, detection_at, last_person_at, current):
             return hold, "person lost -> hold"
         return dict(HOME), f"nobody for {RETURN_AFTER_S:g} s -> back to centre"
     return {
-        HEAD_YAW: target_for(HEAD_YAW, current[HEAD_YAW], detection["ex"]),
-        HEAD_PITCH: target_for(HEAD_PITCH, current[HEAD_PITCH], detection["ey"]),
+        HEAD_YAW: target_for(HEAD_YAW, current[HEAD_YAW], detection["ex"], gain_scale),
+        HEAD_PITCH: target_for(HEAD_PITCH, current[HEAD_PITCH], detection["ey"], gain_scale),
     }, "tracking"
 
 
