@@ -1,6 +1,8 @@
-"""Have a conversation with the H2: you type (or speak), Claude answers, the robot says it.
+"""Have a conversation with the H2: you type (or speak), a language model answers, the robot says it.
 
-    uv run --with anthropic python voice_tests/chat.py eth10            # you type, the robot speaks
+    uv run python voice_tests/chat.py eth10 --local llama3.2:3b --asr   # free: local model via Ollama, you speak
+    uv run python voice_tests/chat.py eth10 --local llama3.2:3b         # free: local model, you type
+    uv run --with anthropic python voice_tests/chat.py eth10            # Claude (paid API), you type
     uv run --with anthropic python voice_tests/chat.py eth10 --asr      # you speak (needs the microphone ON)
     uv run --with anthropic python voice_tests/chat.py eth10 --led      # also show listening/thinking on the light strip
     uv run --with anthropic python voice_tests/chat.py --no-robot       # no robot: replies are only printed
@@ -9,7 +11,8 @@
         -> Claude (cloud API, needs internet)  -> reply text
         -> TtsMaker(reply, English voice)       -> the robot's speaker
 
-Needs ANTHROPIC_API_KEY in the environment (or an `ant auth login` profile). Never
+--local needs Ollama running on this machine (`ollama pull <model>` first); no key, no internet.
+Without --local: needs ANTHROPIC_API_KEY in the environment (or an `ant auth login` profile). Never
 put the key in the repo. `--with anthropic` adds the SDK for this run only; it's not
 a dependency of h2_bridge.
 
@@ -173,19 +176,65 @@ class Brain:
         return text or "Sorry, I lost my train of thought."
 
 
+class LocalBrain:
+    """A local model served by Ollama on this machine (free, offline). Same interface as Brain."""
+
+    URL = "http://127.0.0.1:11434/api/chat"
+    KEEP_MESSAGES = 20  # recent turns sent along; older ones are dropped to keep replies fast
+
+    def __init__(self, model):
+        self.model = model
+        self.messages = []
+
+    def reply(self, text):
+        import re
+        import urllib.error
+        import urllib.request
+
+        self.messages.append({"role": "user", "content": text})
+        body = json.dumps({
+            "model": self.model,
+            "messages": [{"role": "system", "content": SYSTEM}] + self.messages[-self.KEEP_MESSAGES:],
+            "stream": False,
+            "keep_alive": "30m",  # keep the model loaded between turns
+            "options": {"num_ctx": 4096},
+        }).encode()
+        request = urllib.request.Request(self.URL, data=body, headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:
+                data = json.load(response)
+        except urllib.error.HTTPError as e:
+            self.messages.pop()
+            print(f"  (Ollama error {e.code}: {e.read().decode(errors='replace')[:200]})")
+            return "Sorry, something went wrong on my side."
+        except (urllib.error.URLError, TimeoutError) as e:
+            self.messages.pop()
+            print(f"  (can't reach Ollama at {self.URL}: {e}; is it running? `ollama serve`)")
+            return "My local brain isn't running."
+
+        answer = data.get("message", {}).get("content", "")
+        answer = re.sub(r"<think>.*?</think>", "", answer, flags=re.DOTALL).strip()  # thinking models
+        if not answer:
+            self.messages.pop()
+            return "Sorry, I lost my train of thought."
+        self.messages.append({"role": "assistant", "content": answer})
+        return answer
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("interface", nargs="?", help="network interface to the robot, e.g. eth10")
     parser.add_argument("--asr", action="store_true", help="listen with Unitree's speech recognition instead of typing")
     parser.add_argument("--led", action="store_true", help="light strip: blue listening, orange thinking, green speaking")
     parser.add_argument("--no-robot", action="store_true", help="don't touch the robot: just print the replies")
+    parser.add_argument("--local", metavar="MODEL", help="use this Ollama model on the Thor instead of Claude, e.g. llama3.2:3b")
     args = parser.parse_args()
     if not args.no_robot and not args.interface:
         parser.error("give the interface (e.g. eth10), or --no-robot")
     if args.no_robot and args.asr:
         parser.error("--asr needs the robot")
 
-    brain = Brain()
+    brain = LocalBrain(args.local) if args.local else Brain()
     robot = None if args.no_robot else Robot(args.interface, args.led)
     print("Talk to the robot. " + ("Speak to it." if args.asr else "Type and press Enter.") + " Ctrl-C to quit.\n")
 

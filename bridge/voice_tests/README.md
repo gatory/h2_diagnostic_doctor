@@ -12,7 +12,14 @@ The speaker, the 4-microphone array and the light strip hang off Unitree's PC1 (
 
 ## Conversation (`chat.py`)
 
-Needs internet on the Thor and an Anthropic API key in the environment (`export ANTHROPIC_API_KEY=...` in the shell, never in the repo). The `anthropic` SDK is added for the run only:
+**Free, local (recommended):** Ollama on the Thor runs the model on its GPU (checked 2026-12-01: GPU power ~2 W -> ~30 W while answering, CPU idle). Install once with `curl -fsSL https://ollama.com/install.sh | sh`, then `ollama pull llama3.2:3b`:
+
+```bash
+uv run python voice_tests/chat.py eth10 --local llama3.2:3b --asr   # you speak (wake-up mode, L1+L2)
+uv run python voice_tests/chat.py eth10 --local llama3.2:3b         # you type
+```
+
+**Claude (paid API):** needs internet on the Thor and an Anthropic API key in the environment (`export ANTHROPIC_API_KEY=...` in the shell, never in the repo). The `anthropic` SDK is added for the run only:
 
 ```bash
 uv run --with anthropic python voice_tests/chat.py eth10          # you type, the robot speaks
