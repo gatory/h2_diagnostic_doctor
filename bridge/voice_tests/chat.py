@@ -9,7 +9,9 @@
 
     you -> text (keyboard, or Unitree's speech recognition on rt/audio_msg)
         -> Claude (cloud API, needs internet)  -> reply text
-        -> TtsMaker(reply, English voice)       -> the robot's speaker
+        -> TtsMaker(reply, English or Chinese voice, picked from the reply) -> the robot's speaker
+
+English and Mandarin both work: the model answers in the language you used.
 
 --local needs Ollama running on this machine (`ollama pull <model>` first); no key, no internet.
 Without --local: needs ANTHROPIC_API_KEY in the environment (or an `ant auth login` profile). Never
@@ -30,19 +32,39 @@ import time
 MODEL = "claude-opus-5-5"
 EFFORT = "low"  # chat: quick answers; raise it if the replies are too shallow
 MAX_TOKENS = 4000  # includes thinking; the prompt keeps spoken replies short anyway
-ENGLISH = 1  # TtsMaker speaker_id: 1 English, 0 Chinese
+# TtsMaker speaker_id per language. Documented: 0 Chinese, 1 English; 6 picked by ear (2026-12-01).
+ENGLISH_VOICE = 6
+CHINESE_VOICE = 0
 
 SYSTEM = """You are the voice of a Unitree H2 humanoid robot, talking with people in a lab.
 Everything you write is read aloud by a text-to-speech engine, so:
 - Answer in one to three short spoken sentences unless asked for more.
 - Plain words only: no markdown, lists, emoji, code, or URLs. Write numbers and units as they're spoken.
-- English only (the voice can't mix languages).
+- Reply in the language the person used: English, or Mandarin Chinese in simplified characters.
+- Never mix languages in one reply (the voice can only speak one): in Chinese replies, write names
+  and numbers in Chinese characters too, not in Latin letters or digits.
 You can talk, but you can't move, see, or act: if asked to, say so briefly.
 The input may come from speech recognition and contain mistakes; if it makes no sense, ask them to repeat."""
 
 LED_LISTEN, LED_THINK, LED_SPEAK, LED_OFF = (0, 0, 255), (255, 160, 0), (0, 255, 0), (0, 0, 0)
 ECHO_GUARD_S = 1.0  # ignore speech recognised this soon after the robot stops talking (it hears itself)
-MIN_LETTERS = 2  # an utterance needs at least this many latin letters, else it's noise
+MIN_LETTERS = 2  # an utterance needs at least this many latin letters or Chinese characters, else it's noise
+
+
+def is_han(c):
+    """A Chinese character (CJK unified ideograph)."""
+    return "一" <= c <= "鿿"
+
+
+def count_letters(text):
+    """(latin letters, Chinese characters) in `text`."""
+    return sum(c.isascii() and c.isalpha() for c in text), sum(is_han(c) for c in text)
+
+
+def is_chinese(text):
+    """True if `text` is mostly Chinese: decides which TTS voice reads it."""
+    latin, han = count_letters(text)
+    return han > 0 and han >= latin / 3  # a Chinese character carries about a word; latin counts letters
 
 
 class Robot:
@@ -90,11 +112,11 @@ class Robot:
             lang = str(d.get("language") or "").strip("<|>")
             self.heard.put((time.monotonic(), d["text"].strip(), lang))
 
-    def say(self, text):
-        """Speak `text` and wait until the robot has finished (play_state), or a word-count estimate."""
+    def say(self, text, speaker):
+        """Speak `text` with voice `speaker`; wait until the robot has finished (play_state), or an estimate."""
         # Our own TtsMaker call: the SDK's never counts its message index up (tts_index += tts_index from 0).
         self._tts_index += 1
-        request = json.dumps({"index": self._tts_index, "text": text, "speaker_id": ENGLISH})
+        request = json.dumps({"index": self._tts_index, "text": text, "speaker_id": speaker})
         code, _ = self.client._Call(self._tts_api, request)
         if code != 0:
             print(f"  (TtsMaker error {code})")
@@ -120,9 +142,9 @@ class Robot:
             if self.speaking.is_set() or at - self.stopped_at < ECHO_GUARD_S:
                 print(f"  (ignored while/just after speaking: {text!r})")
                 continue
-            # Noise comes out as '1？', '。', '更.': keep only text with at least MIN_LETTERS latin letters.
-            # (confidence is always 0.5 on this robot, so it can't be used to filter.)
-            if sum(c.isascii() and c.isalpha() for c in text) < MIN_LETTERS:
+            # Noise comes out as '1？', '。', '更.': keep only text with at least MIN_LETTERS latin
+            # letters or Chinese characters. (confidence is always 0.5 on this robot: useless as a filter.)
+            if sum(count_letters(text)) < MIN_LETTERS:
                 print(f"  (ignored as noise [{lang}]: {text!r})")
                 continue
             return text
@@ -185,27 +207,44 @@ class LocalBrain:
     def __init__(self, model):
         self.model = model
         self.messages = []
+        # Thinking models (qwen3, ...) would reason before every reply: slow for speech, so ask for it off.
+        # Models without thinking reject the field; then we stop sending it.
+        self.think_off = True
 
-    def reply(self, text):
-        import re
-        import urllib.error
+    def _post(self):
         import urllib.request
 
-        self.messages.append({"role": "user", "content": text})
-        body = json.dumps({
+        body = {
             "model": self.model,
             "messages": [{"role": "system", "content": SYSTEM}] + self.messages[-self.KEEP_MESSAGES:],
             "stream": False,
             "keep_alive": "30m",  # keep the model loaded between turns
             "options": {"num_ctx": 4096},
-        }).encode()
-        request = urllib.request.Request(self.URL, data=body, headers={"Content-Type": "application/json"})
+        }
+        if self.think_off:
+            body["think"] = False
+        request = urllib.request.Request(self.URL, data=json.dumps(body).encode(),
+                                         headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(request, timeout=120) as response:
+            return json.load(response)
+
+    def reply(self, text):
+        import re
+        import urllib.error
+
+        self.messages.append({"role": "user", "content": text})
         try:
-            with urllib.request.urlopen(request, timeout=120) as response:
-                data = json.load(response)
+            try:
+                data = self._post()
+            except urllib.error.HTTPError as e:
+                detail = e.read().decode(errors="replace")
+                if not (self.think_off and "think" in detail.lower()):
+                    raise urllib.error.HTTPError(e.url, e.code, detail, e.headers, None)
+                self.think_off = False  # this model doesn't think: send requests without the field
+                data = self._post()
         except urllib.error.HTTPError as e:
             self.messages.pop()
-            print(f"  (Ollama error {e.code}: {e.read().decode(errors='replace')[:200]})")
+            print(f"  (Ollama error {e.code}: {str(e.msg)[:200]})")
             return "Sorry, something went wrong on my side."
         except (urllib.error.URLError, TimeoutError) as e:
             self.messages.pop()
@@ -228,6 +267,10 @@ def main():
     parser.add_argument("--led", action="store_true", help="light strip: blue listening, orange thinking, green speaking")
     parser.add_argument("--no-robot", action="store_true", help="don't touch the robot: just print the replies")
     parser.add_argument("--local", metavar="MODEL", help="use this Ollama model on the Thor instead of Claude, e.g. llama3.2:3b")
+    parser.add_argument("--en-voice", type=int, default=ENGLISH_VOICE, metavar="ID",
+                        help="TtsMaker speaker_id for English replies (default: %(default)s)")
+    parser.add_argument("--zh-voice", type=int, default=CHINESE_VOICE, metavar="ID",
+                        help="TtsMaker speaker_id for Chinese replies (default: %(default)s)")
     args = parser.parse_args()
     if not args.no_robot and not args.interface:
         parser.error("give the interface (e.g. eth10), or --no-robot")
@@ -256,7 +299,7 @@ def main():
             print(f"robot ({time.monotonic() - started:.1f} s): {answer}")
             if robot:
                 robot.led(LED_SPEAK)
-                robot.say(answer)
+                robot.say(answer, args.zh_voice if is_chinese(answer) else args.en_voice)
     except (KeyboardInterrupt, EOFError):
         print()
     finally:
