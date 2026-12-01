@@ -95,7 +95,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("interface", help="network interface to the robot, e.g. eth10")
     what = parser.add_mutually_exclusive_group()
-    what.add_argument("--text", default="Hello, I am H2.", help="sentence to speak (default: %(default)s)")
+    what.add_argument("--text", default="Hello, I am Perceus.", help="sentence to speak (default: %(default)s)")
     what.add_argument("--wav", help="play this WAV file instead (16 kHz, mono, 16-bit)")
     parser.add_argument("--chinese", action="store_true", help="use the Chinese voice (speaker_id 0)")
     parser.add_argument("--volume", type=parse_volume, metavar="0-100", help="set the volume first (default: leave it)")
