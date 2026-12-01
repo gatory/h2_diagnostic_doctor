@@ -9,4 +9,7 @@ Dashboard can be ran anywhere
 
 ## Documents
 
+- [checklist.md](checklist.md): the backlog as a dated checklist (what's done, what's next)
+- [cameras.md](cameras.md): where the cameras are (head stereo on the Thor, two wrist cameras on PC2) and how to bring them up, test and view them by hand
+- [vendor/camera_driver_readme.md](vendor/camera_driver_readme.md): the camera adapter board's driver readme, copied from the Thor (not our text)
 - [robot_findings.md](robot_findings.md): facts about the H2 learned from the bridge's tools and spec sheets (e.g. topics whose readers use the wrong message type, how the Dex5 hand spec maps onto its data)
