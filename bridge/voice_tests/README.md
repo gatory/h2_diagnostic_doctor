@@ -1,5 +1,7 @@
 # Voice tests
 
+**Full write-up with every command: [`docs/voice.md`](../../docs/voice.md).**
+
 First steps towards talking with the H2. Standalone scripts: not part of `h2_bridge` and never imported by it. They never move the robot.
 
 The speaker, the 4-microphone array and the light strip hang off Unitree's PC1 (192.168.123.161), run by `vui_service`. The Thor has no audio hardware of its own, so everything here goes through that service over DDS, or through its microphone multicast. API: Unitree's H2 "VuiClient Service Interface" page (the G1 `AudioClient`; needs `vui_service >= 2.3.0.1`).
