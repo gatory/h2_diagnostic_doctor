@@ -75,9 +75,10 @@ def mic_thread(local_ip, record_s, wav_path, show_level, done):
     print(f"microphone: joined {MIC_GROUP}:{MIC_PORT} on {local_ip}", flush=True)
     while not done.is_set():
         try:
-            packet = sock.recv(4096)
+            # Max UDP size: a smaller buffer silently cuts packets (the H2 sends 5120 B, 160 ms each).
+            packet = sock.recv(65535)
         except socket.timeout:
-            print("microphone: nothing for 2 s (is the microphone ON in the app/remote?)", flush=True)
+            print("microphone: nothing for 2 s (mic off (L1+L2), or not in a listening window)", flush=True)
             continue
         if want and len(recorded) < want:
             recorded += packet

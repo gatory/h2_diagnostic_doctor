@@ -8,6 +8,19 @@ The speaker, the 4-microphone array and the light strip hang off Unitree's PC1 (
 |---|---|---|
 | `say.py` | GetVolume, then speaks (`TtsMaker`, English voice) or plays a WAV (`PlayStream`) | plays sound; sets volume/LED only with `--volume` / `--led` |
 | `listen.py` | prints `rt/audio_msg` (recognised speech, speaker start/stop); `--mic` shows the microphone level, `--record N` saves N s to a WAV | no, read-only |
+| `chat.py` | conversation: you type (or speak, `--asr`) -> Claude (cloud API) -> the robot says the reply | plays sound; light strip only with `--led` |
+
+## Conversation (`chat.py`)
+
+Needs internet on the Thor and an Anthropic API key in the environment (`export ANTHROPIC_API_KEY=...` in the shell, never in the repo). The `anthropic` SDK is added for the run only:
+
+```bash
+uv run --with anthropic python voice_tests/chat.py eth10          # you type, the robot speaks
+uv run --with anthropic python voice_tests/chat.py eth10 --asr    # you speak (microphone must be ON)
+uv run --with anthropic python voice_tests/chat.py --no-robot     # try the conversation without the robot
+```
+
+Model `claude-opus-5-5` at effort `low`, with replies kept to 1-3 spoken sentences by the system prompt (`MODEL`, `EFFORT`, `SYSTEM` at the top of the file). Each reply waits for the robot to finish speaking (`play_state`). With `--asr` it ignores what it hears while speaking and for 1 s after (the robot hearing itself), and anything under 0.5 confidence. Claude gets no tools: the conversation can't move the robot.
 
 ## First run (on the Thor, from `bridge/`)
 
