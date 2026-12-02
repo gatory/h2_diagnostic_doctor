@@ -2,6 +2,7 @@
 
 import gzip
 import json
+import re
 
 import pytest
 
@@ -162,6 +163,34 @@ def test_loop_hands_every_message_to_every_consumer_in_order():
     run(source, [a, b], poll_secs=0)
     assert a.calls == b.calls and len(a.calls) == 8
     assert sum(n for n, _ in a.calls) == 4 * (2 * 20 + 1) + 2 * (2 * 100 + 1)  # both ends included
+
+
+class _StartWatcher(FakeSource):
+    def __init__(self):
+        super().__init__(duration=1.0)
+        self.started = False
+
+    def start(self):
+        self.started = True
+        return self
+
+
+@pytest.mark.parametrize("consumers, says", [
+    ([_Recorder(), object()], "consumer 1 (object)"),  # no add() at all
+    ([type("NotCallable", (), {"add": 3})()], "consumer 0 (NotCallable)"),  # add, but not a method
+    (_Recorder(), "not a single _Recorder"),  # forgot the list
+])
+def test_loop_refuses_a_bad_consumer_before_starting_the_source(consumers, says):
+    source = _StartWatcher()
+    with pytest.raises(TypeError, match=re.escape(says)):
+        run(source, consumers, poll_secs=0)
+    assert not source.started  # failed before DDS / the server would be up
+
+
+def test_loop_takes_consumers_from_a_generator():
+    seen = _Recorder()
+    run(FakeSource(duration=1.0), (c for c in [seen]), poll_secs=0)
+    assert len(seen.calls) == 4  # the check didn't use the generator up
 
 
 def test_loop_duration_is_on_the_sources_clock():

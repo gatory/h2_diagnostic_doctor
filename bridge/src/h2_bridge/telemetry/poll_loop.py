@@ -7,6 +7,10 @@ source's clock at that moment. A consumer is any object with
 
     add(messages, now)    called once per poll, messages oldest first (may be empty)
 
+(the Consumer protocol below; no base class to inherit). run() checks every
+consumer has it before starting the source, so a mistake fails at once, not
+after DDS or the server is already up.
+
 `watch`, `replay` and `checkup` all run this loop; they differ only in the
 source and the consumers. Order matters when one consumer reads another
 (e.g. checkup reads the snapshot builder): put the one being read first.
@@ -17,9 +21,33 @@ through a consumer's work (a recorder writing a line); a second Ctrl-C stops at 
 
 import signal
 import time
+from typing import Protocol, runtime_checkable
 
 # How often the loop polls the source (and consumers redraw).
 POLL_SECS = 0.25
+
+
+@runtime_checkable
+class Consumer(Protocol):
+    """Anything run() can hand batches to. A class fits by having add(); it doesn't inherit this.
+
+    isinstance(x, Consumer) only checks that `add` exists, not its arguments.
+    """
+
+    def add(self, messages, now):
+        """Take one poll's messages (oldest first, may be empty) and the source's clock."""
+        ...
+
+
+def check_consumers(consumers):
+    """Return `consumers` as a list, or raise TypeError if it isn't a list of Consumers."""
+    if isinstance(consumers, Consumer):
+        raise TypeError(f"consumers must be a list, not a single {type(consumers).__name__}")
+    consumers = list(consumers)  # a generator would be used up by the check below
+    for i, consumer in enumerate(consumers):
+        if not isinstance(consumer, Consumer) or not callable(consumer.add):
+            raise TypeError(f"consumer {i} ({type(consumer).__name__}) has no add(messages, now) method")
+    return consumers
 
 
 def run(source, consumers, duration=None, poll_secs=POLL_SECS):
@@ -31,8 +59,10 @@ def run(source, consumers, duration=None, poll_secs=POLL_SECS):
     the next (0 for a replay that steps its own clock): the loop sleeps only for
     what's left of it after the consumers' work, so a slow redraw doesn't stretch
     every poll (and with it every warning's delay). If the work takes longer, the
-    next poll starts at once. Returns True if stopped by Ctrl-C.
+    next poll starts at once. Returns True if stopped by Ctrl-C. Raises TypeError, before
+    starting the source, if `consumers` isn't a list of Consumers (check_consumers()).
     """
+    consumers = check_consumers(consumers)
     stop = False
 
     def on_ctrl_c(signum, frame):

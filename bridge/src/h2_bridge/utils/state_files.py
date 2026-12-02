@@ -1,7 +1,7 @@
 """The program's own state, kept between runs in bridge/cache/ (vs. results in outputs/).
 
-    data = read_json("topics.json", default={})
-    write_json("topics.json", data)
+    data = read_json("state.json", default={})
+    write_json("state.json", data)
 
 A cache can always be rebuilt, so a missing or unreadable file reads as
 `default` instead of failing. Writes are atomic: a crash or two processes
@@ -16,7 +16,7 @@ from h2_bridge.constants import CACHE_DIR
 
 
 def cache_path(name):
-    """Path of cache file `name` (e.g. "topics.json"), creating bridge/cache/ if needed."""
+    """Path of cache file `name` (e.g. "state.json"), creating bridge/cache/ if needed."""
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     return CACHE_DIR / name
 
