@@ -4,6 +4,7 @@
     queries = RobotQueries()
     queries.ask("fsm_id")        # Answer(name="fsm_id", code=0, value=4, seconds=0.012)
     queries.ask_all()            # every query in QUERIES, in order
+    fsm_names(queries.ask("available_fsms"))   # {1: "Passive", 4: "FixStand", ...}
 
 The SDK's MotionSwitcherClient and LocoClient carry both getters and commands
 (SelectMode, ReleaseMode, SetFsmId, Move...). This module is the only place
@@ -102,3 +103,11 @@ class RobotQueries:
     def ask_all(self):
         """Every query in QUERIES, in order."""
         return [self.ask(name) for name in QUERIES]
+
+
+def fsm_names(answer):
+    """{fsm id: name} from an `available_fsms` Answer ((ids, names)); {} if it wasn't answered."""
+    if not answer.ok or not isinstance(answer.value, tuple) or len(answer.value) != 2:
+        return {}
+    ids, names = answer.value
+    return dict(zip(ids, names))

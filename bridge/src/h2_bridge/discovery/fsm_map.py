@@ -13,6 +13,8 @@ import time
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 
+from h2_bridge.robot_queries import fsm_names  # noqa: F401  (part of this module's API)
+
 # The modes the dashboard's gear row shows, in the order to step through them with the remote.
 # Which FSM id each one is: what a --map run finds out (the 2026-11-27 answers are in robot/fsm.py).
 WALKTHROUGH = [
@@ -32,14 +34,6 @@ class FsmReading:
     stable: bool  # every reading agreed (False: it was still changing, or some went unanswered)
     seen: list = field(default_factory=list)  # every reading, in order (None = no answer)
     motion_mode: str | None = None  # CheckMode's "name", e.g. "ai"
-
-
-def fsm_names(answer):
-    """{fsm id: name} from an `available_fsms` Answer; {} if it wasn't answered."""
-    if not answer.ok or not isinstance(answer.value, tuple) or len(answer.value) != 2:
-        return {}
-    ids, names = answer.value
-    return dict(zip(ids, names))
 
 
 def read_fsm(queries, samples=3, gap_s=0.5):
