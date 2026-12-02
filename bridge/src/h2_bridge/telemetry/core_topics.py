@@ -24,3 +24,10 @@ _CORE = [
     TopicSpec("rt/dex5/right/state", HandState_, 100.0),  # right hand: motors, pressure pads
 ]
 CORE_TOPICS = {spec.name: spec for spec in _CORE}  # name -> TopicSpec
+
+# Not a DDS topic: the live source's FSM poller (sources/fsm_poller.py) asks the robot for its
+# FSM state about once a second and hands each answer out as a message on this name, so the
+# snapshot, the recorder and a replay treat it like any other message. Kept out of CORE_TOPICS
+# on purpose: topic checks (rates, dropped) are for DDS topics; whether the robot answered is in
+# the message itself. "h2doctor/" (not "rt/") so it's never mistaken for one of the robot's topics.
+FSM_TOPIC = "h2doctor/fsm"

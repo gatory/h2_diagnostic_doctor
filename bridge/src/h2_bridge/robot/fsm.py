@@ -7,9 +7,10 @@ Source: `h2-doctor discovery modes --map` on the H2, 2026-11-27: each mode set w
 remote, the FSM id read 3 times, all stable. The names are the robot's own, from
 LocoClient.GetAvailableFsmIds.
 
-Plain data. Today only `discovery modes` reads it (MOTION_CLIP_IDS); the FSM
-poller (telemetry, not built yet) and the server will read GEARS. The dashboard gets the
-gear id, never the FSM numbers.
+Plain data. The snapshot (telemetry/snapshot.py read_fsm) turns the FSM poller's
+answers into a gear with gear_of(); `discovery modes` reads MOTION_CLIP_IDS. The
+dashboard lights its gear row from the gear id, and shows the robot's name for
+any other state.
 """
 
 # gear id -> (FSM id, the robot's name for it). Order: the flow, Zero torque -> ... -> Walk 2.
