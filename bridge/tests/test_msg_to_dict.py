@@ -1,9 +1,11 @@
-"""msg_to_dict: SDK-style dataclasses -> plain JSON-safe data, with its two speed shortcuts."""
+"""msg_to_dict (SDK-style dataclasses -> plain JSON-safe data, two speed shortcuts) and Message's lazy .data."""
 
 import json
 import math
 from dataclasses import dataclass, field
 
+from h2_bridge.telemetry import models
+from h2_bridge.telemetry.models import Message
 from h2_bridge.utils.msg_to_dict import msg_to_dict
 
 
@@ -60,3 +62,49 @@ def test_the_same_class_converts_the_same_way_twice():
     # The second call uses the field names kept from the first.
     assert msg_to_dict(Motor(q=1.5)) == {"q": 1.5, "temperature": [0, 0]}
     assert msg_to_dict(Motor(q=2.5)) == {"q": 2.5, "temperature": [0, 0]}
+
+
+# ---------------------------------------------------------------- Message: lazy conversion
+
+
+def _count_conversions(monkeypatch):
+    """Replace models.msg_to_dict with a counting copy; returns the counter list."""
+    calls = []
+
+    def counting(obj):
+        calls.append(obj)
+        return msg_to_dict(obj)
+
+    monkeypatch.setattr(models, "msg_to_dict", counting)
+    return calls
+
+
+def test_an_sdk_message_is_converted_only_when_read_and_only_once(monkeypatch):
+    calls = _count_conversions(monkeypatch)
+    msg = Message.from_sdk(1.0, "rt/x", Motor(q=math.nan))
+    assert calls == [] and "not converted yet" in repr(msg)
+    assert msg.data == {"q": None, "temperature": [0, 0]}
+    assert msg.data is msg.data  # the same dict every time: kept, not rebuilt
+    assert len(calls) == 1
+
+
+def test_plain_and_sdk_messages_compare_by_their_data():
+    assert Message.from_sdk(1.0, "rt/x", Motor(q=2.0)) == Message(1.0, "rt/x", {"q": 2.0, "temperature": [0, 0]})
+    assert Message(1.0, "rt/x", {}) != Message(2.0, "rt/x", {})
+
+
+def test_the_snapshot_builder_converts_only_the_newest_message_per_topic(monkeypatch):
+    from fakes import START
+
+    from h2_bridge.telemetry.core_topics import CORE_TOPICS
+    from h2_bridge.telemetry.snapshot import SnapshotBuilder
+
+    calls = _count_conversions(monkeypatch)
+    builder = SnapshotBuilder(CORE_TOPICS)
+    batch = [Message.from_sdk(START + i / 100, "rt/lf/bmsstate", Motor(q=float(i))) for i in range(25)]
+    builder.add(batch, START + 0.25)
+    builder.snapshot(START + 0.25)  # reads .data of the newest only (the shape is wrong for a battery: fine)
+    builder.snapshot(START + 0.25)  # cached snapshot
+    builder.add([], START + 0.5)
+    builder.snapshot(START + 0.5)  # same newest message again: already converted
+    assert len(calls) == 1 and calls[0].q == 24.0

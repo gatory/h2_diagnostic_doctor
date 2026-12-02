@@ -1,7 +1,8 @@
 """LiveSource: messages from the robot over DDS. Read-only: it only subscribes.
 
     DDS thread    our handler stamps the arrival time and drops the message in the inbox
-    main thread   poll() empties the inbox and converts each message to a dict
+    main thread   poll() empties the inbox and wraps each message in a Message;
+                  it becomes a dict only when someone reads .data (models.Message)
 
 The handler must stay tiny, or DDS overwrites messages before we take them.
 The inbox is capped; overflow drops the oldest and counts it in `dropped`.
@@ -13,7 +14,6 @@ from collections import deque
 
 from h2_bridge.telemetry.models import Message
 from h2_bridge.telemetry.sources.base_source import Source, TopicError
-from h2_bridge.utils.msg_to_dict import msg_to_dict
 
 # Inbox cap (~30 s of core topics) so a stalled poll() can't use unbounded memory
 MAX_PENDING = 10_000
@@ -85,10 +85,10 @@ class LiveSource(Source):
         return handle
 
     def poll(self):
-        """Empty the inbox and convert each message to a Message, oldest first."""
+        """Empty the inbox and hand out every message as a Message, oldest first (converted on first .data)."""
         with self._lock:  # swap in an empty inbox; hold the lock briefly
             inbox, self._inbox = self._inbox, deque()
-        return [Message(t, topic, msg_to_dict(msg)) for t, topic, msg in inbox]
+        return [Message.from_sdk(t, topic, msg) for t, topic, msg in inbox]
 
     def now(self):
         """Wall-clock time, the same clock the handler stamps arrivals with."""
