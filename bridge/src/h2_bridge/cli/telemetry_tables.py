@@ -308,11 +308,15 @@ def _fields_grid():
 
 
 def _fsm_text(fsm):
-    """"4 FixStand", "no answer", or the age when the poller has stopped answering in time."""
+    """"4 FixStand", "no answer", "no loco service" (3102: e.g. development mode), or the age when
+    the poller has stopped answering in time."""
+    from h2_bridge.robot_queries import NO_SERVICE
     from h2_bridge.telemetry.sources.fsm_poller import FSM_STALE_S
 
     if fsm.age_s > FSM_STALE_S:
         return f"[{DIM}]none for {fsm.age_s:.0f} s[/]"
+    if fsm.code == NO_SERVICE:
+        return f"[{DIM}]no loco service[/]"
     if not fsm.answered:
         return f"[{DIM}]no answer[/]"
     return f"{fsm.fsm_id} {escape(fsm.name or '?')}"

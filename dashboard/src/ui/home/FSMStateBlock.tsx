@@ -10,8 +10,8 @@
 // state comes from the bridge's FSM poller (snapshot.fsm: it asks the robot ~1 Hz, query-only).
 //   - one of the five gears: that gear lights up, with its name under the row
 //   - another state (Sit, Protection, a mimic clip): no gear lit, the robot's own name under the row
-//   - unknown (bridge offline, the robot didn't answer, or no answer for FSM_STALE_S): outlined in red,
-//     no name; hovering says why
+//   - unknown (bridge offline, no walking controller to ask, the robot didn't answer, or no answer for
+//     FSM_STALE_S): outlined in red, no name; hovering says why
 
 import { CaretRight } from '@phosphor-icons/react'
 import type { Fsm } from '../../bridge/protocol'
@@ -31,11 +31,16 @@ const isGear = (value: string | null): value is Gear => GEARS.some((g) => g.id =
 // bridge/src/h2_bridge/telemetry/sources/fsm_poller.py (3 missed rounds of ~1 s).
 const FSM_STALE_S = 3
 
+// The query never went out: nothing listens on rt/api/sport/request, i.e. Unitree's walking
+// controller isn't running (seen in development mode). NO_SERVICE in bridge/src/h2_bridge/robot_queries.py.
+const NO_SERVICE = 3102
+
 /** Why the state is unknown, or null when it's known. */
 function unknownWhy(fsm: Fsm | null | undefined, online: boolean): string | null {
   if (!online) return 'Bridge offline'
   if (!fsm) return 'No FSM state from the bridge yet'
   if (fsm.age_s === null || fsm.age_s > FSM_STALE_S) return `No FSM answer for ${Math.round(fsm.age_s ?? 0)} s`
+  if (fsm.code === NO_SERVICE) return 'No walking controller to ask (development mode?)'
   if (!fsm.answered) return `The robot didn't answer (error ${fsm.code})`
   return null
 }

@@ -113,11 +113,19 @@ def test_fsm_messages_share_the_live_sources_inbox(monkeypatch):
     ({"fsm_id": 601, "name": None, "code": 0}, 601, "HybridWalk", "walk1", True),  # names not answered yet
     ({"fsm_id": 999, "name": None, "code": 0}, 999, None, None, True),  # unknown and unnamed
     ({"fsm_id": None, "name": None, "code": 3104}, None, None, None, False),  # no answer
+    ({"fsm_id": None, "name": None, "code": 3102}, None, None, None, False),  # no walking controller (development mode)
 ])
 def test_read_fsm(data, fsm_id, name, gear, answered):
     fsm = read_fsm(data, 0.4)
     assert (fsm.fsm_id, fsm.name, fsm.gear, fsm.answered, fsm.age_s) == (fsm_id, name, gear, answered, 0.4)
     assert fsm.code == data["code"]
+
+
+@pytest.mark.parametrize("code, text", [(3104, "no answer"), (3102, "no loco service")])
+def test_the_watch_view_tells_no_service_from_no_answer(code, text):
+    from h2_bridge.cli.telemetry_tables import _fsm_text
+
+    assert text in _fsm_text(read_fsm({"fsm_id": None, "name": None, "code": code}, 0.4))
 
 
 def _builder_with(*fsm_messages):

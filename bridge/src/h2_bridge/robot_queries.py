@@ -51,6 +51,11 @@ ERROR_NAMES = {
     3207: "lease already exists",
 }
 
+# 3102 in practice: the SDK waited the whole timeout and found no service listening on
+# rt/api/<service>/request (it never sent). For "loco", that's Unitree's walking controller
+# ("sport") not running, e.g. in development mode. 3104 instead: it's listening but didn't answer.
+NO_SERVICE = 3102
+
 
 @dataclass(frozen=True)
 class Answer:

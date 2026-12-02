@@ -155,7 +155,7 @@ class Fsm:
     name: str | None  # the robot's own name for it ("FixStand"); None if unanswered or not known yet
     gear: str | None  # robot/fsm.py gear id ("ready"); None for any other state (Sit, a mimic clip...)
     answered: bool  # the query got an answer (code 0)
-    code: int  # 0, or the RPC error (robot_queries.ERROR_NAMES; 3104 = no answer)
+    code: int  # 0, or the RPC error (robot_queries.ERROR_NAMES; 3102 = no service listening, 3104 = no answer)
     age_s: float  # since that answer, on the source's clock: grows if the poller stops
 
 

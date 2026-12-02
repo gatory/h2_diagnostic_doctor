@@ -74,7 +74,7 @@ export type Fsm = {
   name: string | null // the robot's own name for it, e.g. "FixStand"
   gear: string | null // "zero_torque" | "damp" | "ready" | "walk1" | "walk2", or null for any other state
   answered: boolean
-  code: number // 0, or the RPC error (3104 = no answer)
+  code: number // 0, or the RPC error (3102 = no walking controller listening, 3104 = no answer)
   age_s: number | null // since that answer, on the source's clock: grows if the poller stops
 }
 
