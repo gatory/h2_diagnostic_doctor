@@ -92,6 +92,8 @@ def _cmd_live(args):
     err = Console(stderr=True)
     try:
         with LiveSource(args.interface, args.domain_id, CORE_TOPICS) as source:
+            if source.fsm_error:
+                err.print(f"[yellow]{source.fsm_error}[/]: serving without the FSM state")
             what = f"the {len(CORE_TOPICS)} core topics on [bold]{args.interface}[/] (domain {args.domain_id})"
             return _serve(err, source, what, args)
     except (TopicError, DDSError) as e:
