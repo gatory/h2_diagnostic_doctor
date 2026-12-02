@@ -112,9 +112,10 @@ class FixedImage:
 class VisionChat:
     """The conversation with the Ollama model. Only the newest question carries a picture, to keep it fast."""
 
-    def __init__(self, model, url):
+    def __init__(self, model, url, system=SYSTEM):
         self.model = model
         self.url = url
+        self.system = system
         self.messages = []  # text only: {"role", "content"}
         self.think_off = True  # thinking models (qwen3-vl) would reason first: slow; dropped if the model refuses it
 
@@ -133,7 +134,7 @@ class VisionChat:
         latest = {"role": "user", "content": question, "images": [base64.b64encode(jpeg).decode()]}
         body = {
             "model": self.model,
-            "messages": [{"role": "system", "content": SYSTEM}] + self.messages[-KEEP_MESSAGES:] + [latest],
+            "messages": [{"role": "system", "content": self.system}] + self.messages[-KEEP_MESSAGES:] + [latest],
             "stream": True,
             "keep_alive": "30m",  # keep the model loaded between questions
             "options": {"num_ctx": 8192},
