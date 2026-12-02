@@ -6,6 +6,7 @@
     snap.body.joints[18].name              # "L_elbow"
     snap.battery.cell_spread               # 14 (mV)
     snap.topics["rt/lf/lowstate"].hz       # 20.1
+    snap.fsm.gear                          # "ready" (the FSM poller's newest answer)
 
 A Snapshot turns raw messages (motor_state[18]["temperature"][0]) into named
 values once, using the robot facts in h2_bridge.robot, so the dashboard,
@@ -22,7 +23,8 @@ Not to be confused with discovery.models.Snapshot (one discovery run).
 
 from dataclasses import dataclass
 
-from h2_bridge.robot import joints, sensors
+from h2_bridge.robot import fsm, joints, sensors
+from h2_bridge.telemetry.core_topics import FSM_TOPIC
 from h2_bridge.telemetry.rate_meter import RateMeter, latest
 
 # Core topic names, as in telemetry/core_topics.py.
@@ -146,6 +148,18 @@ class Board:
 
 
 @dataclass(frozen=True)
+class Fsm:
+    """The robot's FSM state: the live source's FSM poller's newest answer (FSM_TOPIC)."""
+
+    fsm_id: int | None  # None if the robot didn't answer
+    name: str | None  # the robot's own name for it ("FixStand"); None if unanswered or not known yet
+    gear: str | None  # robot/fsm.py gear id ("ready"); None for any other state (Sit, a mimic clip...)
+    answered: bool  # the query got an answer (code 0)
+    code: int  # 0, or the RPC error (robot_queries.ERROR_NAMES; 3104 = no answer)
+    age_s: float  # since that answer, on the source's clock: grows if the poller stops
+
+
+@dataclass(frozen=True)
 class Snapshot:
     t: float  # the source's clock when it was taken
     topics: dict  # name -> TopicStatus, in the source's order
@@ -154,6 +168,7 @@ class Snapshot:
     hands: dict  # "left"/"right" -> Hand | None
     battery: Battery | None
     board: Board | None
+    fsm: Fsm | None  # None before the first FSM message (always None from a recording made without it)
     bad: frozenset  # topics whose newest message has an unexpected shape
 
     @property
@@ -214,10 +229,15 @@ class SnapshotBuilder:
             hands={side: part(topic, read_hand, side) for side, topic in HANDS.items()},
             battery=part(BATTERY, read_battery),
             board=part(MAIN_BOARD, read_board),
+            fsm=part(FSM_TOPIC, read_fsm, self._age(FSM_TOPIC, now)),
             bad=frozenset(bad),
         )
         self._cached = (now, snap)
         return snap
+
+    def _age(self, topic, now):
+        message = self.newest.get(topic)
+        return None if message is None else now - message.t
 
     def _topic_status(self, name, spec, now):
         message = self.newest.get(name)
@@ -286,6 +306,19 @@ def read_board(board):
     """A MainBoardState_ dict -> Board, temperatures trimmed to the real ones (robot/sensors.py)."""
     return Board(tuple(board["temperature"][: sensors.NUM_MAINBOARD_TEMPS]), tuple(board["fan_state"]),
                  tuple(board["state"]), tuple(board["value"]))
+
+
+def read_fsm(data, age_s):
+    """An FSM_TOPIC message's data (sources/fsm_poller.py) -> Fsm."""
+    fsm_id, code = data["fsm_id"], data["code"]
+    if not isinstance(code, int) or (fsm_id is not None and not isinstance(fsm_id, int)):
+        raise TypeError(f"fsm_id/code aren't ints: {fsm_id!r}, {code!r}")
+    answered = code == 0 and fsm_id is not None
+    gear = fsm.gear_of(fsm_id) if answered else None
+    name = data["name"]
+    if name is None and gear is not None:  # the FSM list wasn't answered yet: the five gears' names are known
+        name = fsm.GEARS[gear][1]
+    return Fsm(fsm_id if answered else None, name if answered else None, gear, answered, code, age_s)
 
 
 def _trim_zeros(values):
