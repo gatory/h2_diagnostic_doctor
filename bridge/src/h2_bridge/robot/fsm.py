@@ -7,7 +7,8 @@ Source: `h2-doctor discovery modes --map` on the H2, 2026-11-27: each mode set w
 remote, the FSM id read 3 times, all stable. The names are the robot's own, from
 LocoClient.GetAvailableFsmIds.
 
-Plain data: the FSM poller (telemetry) and the server read it. The dashboard gets the
+Plain data. Today only `discovery modes` reads it (MOTION_CLIP_IDS); the FSM
+poller (telemetry, not built yet) and the server will read GEARS. The dashboard gets the
 gear id, never the FSM numbers.
 """
 

@@ -83,6 +83,17 @@ uv run h2-doctor discovery show --list                 # every saved snapshot
 
 `uv run h2-doctor discovery show -h` prints the same views and examples.
 
+`h2-doctor discovery modes` asks Unitree's services which mode the robot is in: the motion switcher's mode, the FSM id and mode, the list of FSM states, balance mode, stand/swing height and arm_sdk status. Every call is a **query-only** getter from the allowlist in `src/h2_bridge/robot_queries.py`: nothing on the robot changes. "no answer (timeout)" usually means that service isn't running in the current mode.
+
+```bash
+uv run h2-doctor discovery modes              # ask every query once (motion clips summed up in one line)
+uv run h2-doctor discovery modes --all        # ... and list every motion clip FSM (ids 100000+)
+uv run h2-doctor discovery modes --watch      # print the FSM state each time it changes, until Ctrl-C
+uv run h2-doctor discovery modes --map        # guided: set each gear with the remote, press Enter, get its FSM id
+```
+
+`--map` saves its answers to `outputs/discovery/<date>/fsm_map_<time>_<iface>.json`. The ids found on 2026-11-27 (Zero torque 0, Damp 1, Ready 4, Walk 1 601, Walk 2 703) are in `src/h2_bridge/robot/fsm.py`.
+
 ### `telemetry`: the robot's live data
 
 ```bash
@@ -151,9 +162,22 @@ It listens to the core topics (or replays a recording), runs every rule on each 
 
 Every limit, and where its number came from, is in `src/h2_bridge/checkup/limits.py`; the healthy-robot measurements behind them are in `docs/robot_findings.md`. Temperatures and fields of unknown meaning (`fan_state`, `bmsstate`, `mode`, the hand IMU temperature) are never judged. **Timing:** problems are flagged **at once**, on the first poll that sees them (like the MVP). A value that can hover at a threshold (joint limits, cell spread, charge, the IMU leftover) has **hysteresis** instead: once on, it stays on until the value is a margin back on the good side (`*_MARGIN` in `limits.py`, `checkup/rules/bands.py`), so it doesn't flicker. Only `imu_agreement` still waits 1 s, because the two IMUs' messages are a few ms apart and one snapshot can disagree during fast motion.
 
+### `server`: stream to the dashboard
+
+```bash
+uv run h2-doctor server live                         # the robot's core topics, on ws://0.0.0.0:8765, until Ctrl-C
+uv run h2-doctor server replay                       # the newest recording (no robot needed)
+uv run h2-doctor server replay FILE -s 4             # a given recording, 4x faster
+uv run h2-doctor server --port 9000 --rate 10 live   # server options go before live/replay
+```
+
+It runs the same poll loop as `watch`, with the snapshot builder, checkup and a publisher, and sends each connected browser one complete message per poll: the whole `Snapshot` plus checkup's verdicts (`src/h2_bridge/server/messages.py` is the format; `dashboard/src/bridge/protocol.ts` mirrors it). It polls at `--rate` (30 Hz by default, `SERVER_DEFAULTS` in `constants.py`), not the usual 4 Hz, so the 3D robot moves smoothly. A slow browser gets the newest message, never a queue, and one that connects late gets it at once. It's one way: anything a browser sends is ignored. On the Thor it runs at boot as a systemd service: `docs/deploy.md`.
+
+`--foxglove` (a spike, the Foxglove trial) also serves the same data to Foxglove on `ws://localhost:8766`; it needs the `foxglove-sdk` dev dependency (`uv sync`).
+
 ### `motion_tests/`: scripts that move the robot
 
-Not part of `h2-doctor`, which only ever listens. These standalone scripts **send commands**:
+Not part of `h2-doctor`, which only ever listens (and asks, with `discovery modes`). These standalone scripts **send commands**:
 
 ```bash
 uv run python motion_tests/head_lowcmd.py --dry-run   # print the planned head targets, no robot
@@ -161,6 +185,13 @@ uv run python motion_tests/head_lowcmd.py eth10       # on the Jetson; robot on 
 ```
 
 `head_lowcmd.py` moves only the head (yaw ±10°, pitch ±5°, slowly) through `rt/lowcmd`. That **releases Unitree's motion control**, so nothing balances the robot: gantry only, someone at the e-stop. Every other motor is held in damping. **Ctrl-C stops it at once** (head soft, all damping), and it stops itself if `rt/lowstate` goes quiet, a head motor reports an error, or the head leaves its clamped range. At the end it asks before handing control back to Unitree's mode. It needs the SDK's CRC library: install the SDK editable on the Jetson (see `docs/robot_findings.md`).
+
+```bash
+uv run python motion_tests/set_fsm.py --dry-run       # try the menu with a pretend robot
+uv run python motion_tests/set_fsm.py eth10           # on the Jetson; robot on the gantry, remote in hand
+```
+
+`set_fsm.py` switches the FSM state (`LocoClient.SetFsmId`), one confirmed step at a time: it offers only the core states (ids below 100000, never motion clips), and you type each target twice. With `--allow-mimic` it also offers the HumanMimic players 502/503, only from Ready (4), typed by name, then watched for 15 s. It never sends Move or velocity, and Ctrl-C sends nothing: Unitree's controller keeps holding the robot between requests.
 
 ### Saved files
 
@@ -195,12 +226,14 @@ src/h2_bridge/
   cli/telemetry_tables.py    # the live dashboard those commands draw (from a Snapshot + checkup's verdicts)
   cli/checkup_commands.py    # `checkup`  ->  calls h2_bridge.checkup
   cli/checkup_tables.py      # the report table it prints
+  cli/server_commands.py     # `server`  ->  runs the poll loop with h2_bridge.server
   discovery/        # discovery logic (no argparse):
                     #   models.py   = Snapshot dataclasses (the raw facts)
                     #   collect.py  = DDS -> Snapshot (the only discovery module that touches DDS)
                     #   snapshot_views.py = Snapshot -> views (group_by_topic, endpoints_by_participant, participant_ips)
                     #   snapshot_files.py = Snapshot <-> JSON in outputs/ (save_snapshot, load_snapshot)
                     #   topic_cache.py = topic -> type, learned from snapshots (bridge/cache/topics.json); unused for now, kept for watching topics by name later
+                    #   fsm_map.py  = reading the FSM state while a person changes it (discovery modes --watch / --map)
   telemetry/        # telemetry logic (no argparse):
                     #   models.py   = TopicSpec (a topic we read) and Message (one received message)
                     #   core_topics.py = CORE_TOPICS (SDK class, expected Hz)
@@ -217,16 +250,25 @@ src/h2_bridge/
                     #   limits.py  = every threshold, with where its number came from
                     #   engine.py  = Checkup (a consumer): runs the rules each poll, debounces them into findings
                     #   report.py  = the report as data, saving it to outputs/checkup/, exit codes
+  server/           # the WebSocket server (no argparse, no rich, no DDS):
+                    #   messages.py  = Snapshot + checkup -> one JSON message (the API contract, PROTOCOL)
+                    #   ws_server.py = WebSocketServer: asyncio in its own thread, publish() from any thread, newest wins
+                    #   publisher.py = SnapshotPublisher (a consumer): one message per poll, skipped with no clients
+                    #   foxglove_publisher.py = FoxglovePublisher: SPIKE, the same data to Foxglove (--foxglove)
   robot/            # robot facts, plain data (no telemetry imports):
                     #   joints.py  = body and hand slots -> joint names and limits
                     #   sensors.py = battery cell and main board temperature counts, IMU notes
+                    #   motors.py  = motorstate error bits (decode_motorstate)
+                    #   remote.py  = the 40-byte wireless_remote -> buttons and sticks (decode_remote)
+                    #   fsm.py     = FSM ids of the five gears (GEARS, gear_of), MOTION_CLIP_IDS
+  robot_queries.py  # query-only Unitree service calls (RobotQueries.ask, allowlist in QUERIES); the only RPC clients
   dds_setup.py      # shared DDS setup (init_dds, make_participant)
   utils/            # small shared helpers (no DDS, no argparse):
                     #   msg_to_dict.py = SDK message -> plain dict (msg_to_dict)
                     #   output_paths.py = paths for saved files (outputs/<group>/<date>/...)
                     #   sdk_type_lookup.py = DDS type name -> SDK class (lookup_type)
                     #   state_files.py = the program's own state in bridge/cache/ (cache_path, read_json, atomic write_json)
-  constants.py      # defaults (DDS_DEFAULTS) and paths (BRIDGE_ROOT, OUTPUT_DIR, CACHE_DIR)
+  constants.py      # defaults (DDS_DEFAULTS, SERVER_DEFAULTS) and paths (BRIDGE_ROOT, OUTPUT_DIR, CACHE_DIR)
 ```
 
 To add a group, create `cli/<group>_commands.py` with a `register(commands)` function and call it from `build_parser()` in `cli/root_parser.py`.
@@ -236,11 +278,11 @@ To add a checkup rule: write a `check(snapshot, memory)` function returning `Obs
 ### Tests
 
 ```bash
-uv run pytest            # from bridge/: ~35 tests, a few seconds, no robot needed
+uv run pytest            # from bridge/: ~70 tests, a few seconds, no robot needed
 ```
 
-`tests/fakes.py` makes healthy fake core-topic messages and a `FakeSource` that steps its clock; each scenario in `tests/test_checkup.py` injects one fault (a topic stopping, a NaN joint, a frozen joint, a bad cell...) and checks that exactly the right rule reports it. `tests/test_telemetry.py` covers the rate meter, the recording format, the replay clock, the poll loop and the snapshot.
+`tests/fakes.py` makes healthy fake core-topic messages and a `FakeSource` that steps its clock; each scenario in `tests/test_checkup.py` injects one fault (a topic stopping, a NaN joint, a frozen joint, a bad cell...) and checks that exactly the right rule reports it. `tests/test_telemetry.py` covers the rate meter, the recording format, the replay clock, the poll loop and the snapshot; `tests/test_server.py` the message format and the WebSocket server; `tests/test_robot_queries.py` the query allowlist and the FSM map, with fake SDK clients.
 
 ### Planned
 
-Not built yet: `serve` for the dashboard and `--json` output.
+Not built yet: the FSM poller (the FSM state in the snapshot and the dashboard) and `--json` output.

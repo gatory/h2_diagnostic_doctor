@@ -47,7 +47,7 @@ def register(commands):
         "--rate", type=_positive, default=SERVER_DEFAULTS["rate_hz"], metavar="HZ",
         help="snapshots sent per second (default: %(default)g)",
     )
-    server.add_argument(  # SPIKE (spike/foxglove)
+    server.add_argument(  # SPIKE (Foxglove trial, server/foxglove_publisher.py)
         "--foxglove", action="store_true",
         help="also serve to Foxglove on ws://localhost:8766 (spike; needs the foxglove-sdk dev dependency)",
     )
@@ -144,7 +144,7 @@ def _serve(err, source, what, args):
         publisher = SnapshotPublisher(builder, checkup, server, source.live)
         consumers = [builder, checkup, publisher]
         foxglove = None
-        if args.foxglove:  # SPIKE (spike/foxglove)
+        if args.foxglove:  # SPIKE (Foxglove trial, server/foxglove_publisher.py)
             from h2_bridge.server.foxglove_publisher import FOXGLOVE_PORT, FoxglovePublisher
 
             foxglove = FoxglovePublisher(builder, checkup, source.live)

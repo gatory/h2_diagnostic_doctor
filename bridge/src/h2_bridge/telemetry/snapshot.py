@@ -9,7 +9,7 @@
 
 A Snapshot turns raw messages (motor_state[18]["temperature"][0]) into named
 values once, using the robot facts in h2_bridge.robot, so the dashboard,
-checkup and (later) the server never repeat that mapping. It is the newest
+checkup and the server never repeat that mapping. It is the newest
 message per topic, not history, and it holds facts, not verdicts: "spread
 14 mV", never "battery OK" (that's checkup's job).
 

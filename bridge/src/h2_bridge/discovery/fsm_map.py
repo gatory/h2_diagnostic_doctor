@@ -14,7 +14,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 
 # The modes the dashboard's gear row shows, in the order to step through them with the remote.
-# Which FSM id each one is: unknown until a --map run says so.
+# Which FSM id each one is: what a --map run finds out (the 2026-11-27 answers are in robot/fsm.py).
 WALKTHROUGH = [
     ("zero_torque", "Zero torque"),
     ("damp", "Damp"),

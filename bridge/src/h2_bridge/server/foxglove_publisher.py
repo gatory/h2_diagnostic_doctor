@@ -1,4 +1,4 @@
-"""FoxglovePublisher: SPIKE (spike/foxglove), the poll-loop consumer that streams to Foxglove.
+"""FoxglovePublisher: SPIKE (Foxglove trial), the poll-loop consumer that streams to Foxglove.
 
 Trying Foxglove as an alternative viewer. Runs next to SnapshotPublisher on the
 same snapshot and verdicts, so both viewers show the same thing:
@@ -11,8 +11,8 @@ Two topics per poll:
 - /snapshot: the dashboard's own message (snapshot_message) as JSON, for plots
   and raw messages without a schema per field.
 
-foxglove-sdk is a dev dependency on this branch only, hence the import inside
-__init__. Must come after the builder and checkup in the consumer list.
+foxglove-sdk is only a dev dependency (not installed with the package), hence
+the import inside __init__: without --foxglove nothing imports it. Must come after the builder and checkup in the consumer list.
 """
 
 from h2_bridge.server.messages import snapshot_message

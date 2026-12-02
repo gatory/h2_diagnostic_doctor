@@ -4,7 +4,7 @@ The viewer half of the project. It runs on any computer and never imports from `
 It shows the H2 as a 3D model, posed from the bridge's WebSocket server: the live robot
 (`h2-doctor server live`) or a recording (`h2-doctor server replay [FILE]`).
 
-**Stack:** React + TypeScript + Vite, Tailwind CSS v4 (styles as classes in the components), three.js + urdf-loader for the 3D view.
+**Stack:** React + TypeScript + Vite, Tailwind CSS v4 (styles as classes in the components), three.js + urdf-loader for the 3D view, Phosphor icons (`@phosphor-icons/react`).
 
 ## Run it
 

@@ -26,7 +26,7 @@ Three rules:
   values, DIM for units, "?", legends and placeholders. The one exception: the
   two hands' values are LEFT and RIGHT, so the sides can't be mixed up.
 - Only drawing happens here. Getting named values out of messages is
-  telemetry/snapshot.py's job, shared with checkup (and later the server).
+  telemetry/snapshot.py's job, shared with checkup and the server.
 """
 
 from rich import box
