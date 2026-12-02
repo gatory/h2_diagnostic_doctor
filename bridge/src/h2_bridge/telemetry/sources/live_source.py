@@ -1,8 +1,10 @@
-"""LiveSource: messages from the robot over DDS. Read-only: it only subscribes.
+"""LiveSource: messages from the robot over DDS. Read-only: it subscribes, and asks (query-only).
 
-    DDS thread    our handler stamps the arrival time and drops the message in the inbox
-    main thread   poll() empties the inbox and wraps each message in a Message;
-                  it becomes a dict only when someone reads .data (models.Message)
+    DDS thread    our handler stamps the arrival time and drops a Message.from_sdk(...) in the
+                  inbox; it becomes a dict only when someone reads .data (models.Message)
+    FSM thread    the FsmPoller (fsm_poller.py) asks the robot's FSM state about once a second
+                  and drops each answer in the same inbox, on FSM_TOPIC (core_topics.py)
+    main thread   poll() empties the inbox: every Message, oldest first
 
 The handler must stay tiny, or DDS overwrites messages before we take them.
 The inbox is capped; overflow drops the oldest and counts it in `dropped`.
@@ -30,23 +32,31 @@ class LiveSource(Source):
         DDS domain; must match the robot's.
     topics : dict[str, TopicSpec]
         Topics to subscribe to, e.g. CORE_TOPICS.
+    fsm : bool
+        Also ask the robot's FSM state about once a second (FsmPoller), as messages on FSM_TOPIC.
+        FSM_TOPIC isn't in `topics`: it's not a DDS topic, so the topic rules never judge it.
 
     Attributes
     ----------
     dropped : dict[str, int]
         Messages lost per topic because poll() fell behind (inbox over MAX_PENDING). Should stay 0.
+    fsm_error : str | None
+        Why the FSM poller couldn't start (the rest still runs: the snapshot's FSM then stays None).
     """
 
     live = True
 
-    def __init__(self, interface, domain_id, topics):
+    def __init__(self, interface, domain_id, topics, fsm=True):
         super().__init__(topics)
         self.interface = interface
         self.domain_id = domain_id
         self.dropped = dict.fromkeys(self.topics, 0)
-        self._inbox = deque()  # (arrival time, topic, SDK message)
-        self._lock = threading.Lock()  # for the DDS thread and poll() since they both touch the inbox
+        self.fsm_error = None
+        self._fsm = fsm
+        self._inbox = deque()  # Messages, oldest first
+        self._lock = threading.Lock()  # the DDS and FSM threads and poll() all touch the inbox
         self._subscribers = []
+        self._fsm_poller = None
 
     def start(self):
         """Start DDS and subscribe to every topic. Raises DDSError or TopicError; nothing is left subscribed on failure."""
@@ -69,33 +79,56 @@ class LiveSource(Source):
         except Exception:
             self.close()
             raise
+        if self._fsm:
+            self._start_fsm_poller()
         return self
+
+    def _start_fsm_poller(self):
+        """Start the FSM poller. If its clients can't be made, note why and carry on without it."""
+        from h2_bridge.robot_queries import RobotQueries
+        from h2_bridge.telemetry.sources.fsm_poller import FSM_TIMEOUT_S, FsmPoller
+
+        try:
+            queries = RobotQueries(timeout_s=FSM_TIMEOUT_S)  # after init_dds(): it uses the SDK's DDS setup
+        except Exception as e:  # the telemetry matters more than the FSM: don't fail the whole source
+            self.fsm_error = f"can't ask the FSM state: {e}"
+            return
+        self._fsm_poller = FsmPoller(queries, self._put).start()
 
     def _make_handler(self, topic):
         """Callback for one topic (the SDK passes only the message, not its topic)."""
 
-        def handle(msg):  # DDS thread: keep it tiny
-            arrived = time.time()
-            with self._lock:
-                if len(self._inbox) >= MAX_PENDING:
-                    _, lost, _ = self._inbox.popleft()
-                    self.dropped[lost] += 1
-                self._inbox.append((arrived, topic, msg))
+        def handle(msg):  # DDS thread: keep it tiny (no conversion here)
+            self._queue(Message.from_sdk(time.time(), topic, msg))
 
         return handle
 
+    def _put(self, t, topic, data):
+        """For the FSM poller (its own thread): one message that's already plain data."""
+        self._queue(Message(t, topic, data))
+
+    def _queue(self, message):
+        with self._lock:
+            if len(self._inbox) >= MAX_PENDING:
+                lost = self._inbox.popleft().topic
+                self.dropped[lost] = self.dropped.get(lost, 0) + 1  # FSM_TOPIC too, though not in `topics`
+            self._inbox.append(message)
+
     def poll(self):
-        """Empty the inbox and hand out every message as a Message, oldest first (converted on first .data)."""
+        """Empty the inbox and hand out every Message, oldest first (DDS ones convert on first .data)."""
         with self._lock:  # swap in an empty inbox; hold the lock briefly
             inbox, self._inbox = self._inbox, deque()
-        return [Message.from_sdk(t, topic, msg) for t, topic, msg in inbox]
+        return list(inbox)
 
     def now(self):
         """Wall-clock time, the same clock the handler stamps arrivals with."""
         return time.time()
 
     def close(self):
-        """Unsubscribe from every topic. Safe to call twice."""
+        """Stop the FSM poller and unsubscribe from every topic. Safe to call twice."""
+        poller, self._fsm_poller = self._fsm_poller, None
+        if poller is not None:
+            poller.stop()
         subscribers, self._subscribers = self._subscribers, []
         for sub in subscribers:
             sub.Close()
