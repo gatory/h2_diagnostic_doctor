@@ -121,7 +121,7 @@ The core topics are recorded. The file is flushed about 4 times a second, so a c
 |---|---|
 | Topics | per topic: Hz over the last 2 s / expected, colored by checkup's verdict (green: on rate, yellow: slow, red: silent or stale), Avg since the start, Last (age of the newest message), Dropped (live only) |
 | Warnings | checkup's current findings, worst first (at most 10, then "and N more"); "none" when every rule passes |
-| Body joints | the 31 joints by name (`robot/joints.py`): q, dq, tau, temperature (surface/winding), mode and error bits (`m/err`, hex when set); in the title: `mode_pr` (PR, or AB with `*` on the ankle/waist joints whose q is then a raw motor position), the model and the uptime from `tick`. Meanings from Unitree's H2 SDK docs (`docs/robot_findings.md`) |
+| Body joints | the 31 joints by name (`robot/joints.py`): q, dq, tau, temperature (surface/winding), mode and error bits (`m/err`, hex when set); in the title: the FSM state (`FSM 4 FixStand`, "no answer", or "none for N s" if the poller stopped), `mode_pr` (PR, or AB with `*` on the ankle/waist joints whose q is then a raw motor position), the model and the uptime from `tick`. Meanings from Unitree's H2 SDK docs (`docs/robot_findings.md`) |
 | Hands | one row per finger joint, left hand (orange) then right (blue): q, dq, tau, temperature (none for the position-only thumb), mode/motorstate; per hand: error, power, and the highest reading of each of the 16 pressure pads |
 | IMUs | pelvis (inside `rt/lf/lowstate`), torso (`rt/lf/secondary_imu`) and both hands: rpy, gyro, accel, temperature |
 | Battery | charge, health, voltage, current, cell min-max and spread, temperatures, cycles, raw state |
@@ -132,6 +132,8 @@ Apart from the topic colors and the Warnings panel (both from checkup), it shows
 The 6 topics, about 280 messages/s in total, are what the dashboard draws: `rt/lf/lowstate` (body, 20 Hz), `rt/lf/secondary_imu` (torso IMU), `rt/lf/bmsstate` (battery), `rt/lf/mainboardstate` (board temperatures, fans), `rt/dex5/left/state` and `rt/dex5/right/state` (hands, 100 Hz).
 
 **Why only these topics.** Every message costs Python time to decode, even on a background thread. Subscribing to everything, including the ~1 kHz `rt/lowstate` and `rt/lowcmd`, overloads Python and makes the rates read low (the MVP saw `rt/lf/*` at 10 Hz instead of 20). So `watch` uses the 20 Hz `rt/lf/...` copies and leaves the fast topics out. The caption shows how many messages were **dropped** (live only); if that isn't 0, the loop fell behind and its numbers can't be trusted.
+
+**The FSM state.** Besides the DDS topics, the live source asks the robot which FSM state it's in (`fsm_id`, query-only, `robot_queries.py`) about once a second, in its own thread (`telemetry/sources/fsm_poller.py`), and hands each answer out as a message on the pseudo-topic `h2doctor/fsm`, answered or not. So a recording keeps it and a replay plays it back, with no change to the file format. It isn't one of the core topics: the Topics panel and checkup's topic rules don't list it, and no checkup rule judges it. If the robot's RPC clients can't be created, the command says so and carries on without it.
 
 **How the data flows.** One poll loop (`telemetry/poll_loop.py`) polls a *source* about 4 times a second and hands every batch, in order, to each *consumer*: anything with `add(messages, now)`. The source is the robot (`LiveSource`) or a recording (`ReplaySource`), behind the same interface. The consumers: the snapshot builder (keeps the newest message per topic and every rate, and turns them into a `Snapshot` of named values), the recorder (writes every message), checkup's engine (judges each snapshot) and the dashboard (draws it). `watch`, `replay` and `checkup` differ only in their source and consumers.
 
@@ -171,7 +173,7 @@ uv run h2-doctor server replay FILE -s 4             # a given recording, 4x fas
 uv run h2-doctor server --port 9000 --rate 10 live   # server options go before live/replay
 ```
 
-It runs the same poll loop as `watch`, with the snapshot builder, checkup and a publisher, and sends each connected browser one complete message per poll: the whole `Snapshot` plus checkup's verdicts (`src/h2_bridge/server/messages.py` is the format; `dashboard/src/bridge/protocol.ts` mirrors it). It polls at `--rate` (30 Hz by default, `SERVER_DEFAULTS` in `constants.py`), not the usual 4 Hz, so the 3D robot moves smoothly. A slow browser gets the newest message, never a queue, and one that connects late gets it at once. It's one way: anything a browser sends is ignored. On the Thor it runs at boot as a systemd service: `docs/deploy.md`.
+It runs the same poll loop as `watch`, with the snapshot builder, checkup and a publisher, and sends each connected browser one complete message per poll: the whole `Snapshot` (including `fsm`, the robot's FSM state, which drives the dashboard's gear row) plus checkup's verdicts (`src/h2_bridge/server/messages.py` is the format; `dashboard/src/bridge/protocol.ts` mirrors it). It polls at `--rate` (30 Hz by default, `SERVER_DEFAULTS` in `constants.py`), not the usual 4 Hz, so the 3D robot moves smoothly. A slow browser gets the newest message, never a queue, and one that connects late gets it at once. It's one way: anything a browser sends is ignored. On the Thor it runs at boot as a systemd service: `docs/deploy.md`.
 
 `--foxglove` (a spike, the Foxglove trial) also serves the same data to Foxglove on `ws://localhost:8766`; it needs the `foxglove-sdk` dev dependency (`uv sync`).
 
@@ -238,11 +240,12 @@ src/h2_bridge/
                     #   core_topics.py = CORE_TOPICS (SDK class, expected Hz)
                     #   sources/base_source.py = Source (the shared interface) and TopicError
                     #   sources/live_source.py = LiveSource: the robot over DDS (the only telemetry module that touches DDS)
+                    #   sources/fsm_poller.py = FsmPoller: LiveSource's thread asking the FSM state ~1 Hz (messages on h2doctor/fsm)
                     #   sources/replay_source.py = ReplaySource: a recording, at its original pace or stepped (step_s per poll)
                     #   recording_format.py = the .jsonl.gz format: RecordingWriter, RecordingReader
                     #   rate_meter.py = RateMeter (recent and average rates), latest()
                     #   poll_loop.py = run(source, consumers): the one poll loop (Ctrl-C flag, duration on the source's clock)
-                    #   snapshot.py = SnapshotBuilder (a consumer) -> Snapshot: named joints, hands, IMUs, battery, board, topic rates
+                    #   snapshot.py = SnapshotBuilder (a consumer) -> Snapshot: named joints, hands, IMUs, battery, board, FSM, topic rates
   checkup/          # health checks (no argparse, no rich, no DDS):
                     #   models.py  = Status, Observation, Rule, Finding
                     #   rules/     = the rules, by area (topics, joints, power, imus); RULES in rules/__init__.py
@@ -260,7 +263,7 @@ src/h2_bridge/
                     #   motors.py  = motorstate error bits (decode_motorstate)
                     #   remote.py  = the 40-byte wireless_remote -> buttons and sticks (decode_remote)
                     #   fsm.py     = FSM ids of the five gears (GEARS, gear_of), MOTION_CLIP_IDS
-  robot_queries.py  # query-only Unitree service calls (RobotQueries.ask, allowlist in QUERIES); the only RPC clients
+  robot_queries.py  # query-only Unitree service calls (RobotQueries.ask, allowlist in QUERIES, fsm_names); the only RPC clients
   dds_setup.py      # shared DDS setup (init_dds, make_participant)
   utils/            # small shared helpers (no DDS, no argparse):
                     #   msg_to_dict.py = SDK message -> plain dict (msg_to_dict)
@@ -277,11 +280,11 @@ To add a checkup rule: write a `check(snapshot, memory)` function returning `Obs
 ### Tests
 
 ```bash
-uv run pytest            # from bridge/: ~70 tests, a few seconds, no robot needed
+uv run pytest            # from bridge/: ~100 tests, a few seconds, no robot needed
 ```
 
-`tests/fakes.py` makes healthy fake core-topic messages and a `FakeSource` that steps its clock; each scenario in `tests/test_checkup.py` injects one fault (a topic stopping, a NaN joint, a frozen joint, a bad cell...) and checks that exactly the right rule reports it. `tests/test_telemetry.py` covers the rate meter, the recording format, the replay clock, the poll loop and the snapshot; `tests/test_server.py` the message format and the WebSocket server; `tests/test_robot_queries.py` the query allowlist and the FSM map, with fake SDK clients.
+`tests/fakes.py` makes healthy fake core-topic messages and a `FakeSource` that steps its clock; each scenario in `tests/test_checkup.py` injects one fault (a topic stopping, a NaN joint, a frozen joint, a bad cell...) and checks that exactly the right rule reports it. `tests/test_telemetry.py` covers the rate meter, the recording format, the replay clock, the poll loop and the snapshot; `tests/test_server.py` the message format and the WebSocket server; `tests/test_robot_queries.py` the query allowlist and the FSM map, with fake SDK clients; `tests/test_fsm.py` the FSM poller (a scripted fake robot), the live source's inbox, the snapshot's `Fsm`, recording and replay, and the server message; `tests/test_msg_to_dict.py` the message conversion and `Message`'s lazy `.data`.
 
 ### Planned
 
-Not built yet: the FSM poller (the FSM state in the snapshot and the dashboard) and `--json` output.
+Not built yet: `--json` output.

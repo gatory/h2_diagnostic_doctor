@@ -6,7 +6,7 @@ import type { Theme } from '../../robot/backdrop'
 import { HUD_BOX } from '../styles'
 import { BatteryBlock } from './BatteryBlock'
 import { Clock } from './Clock'
-import { FSMStateBlock, previewGear } from './FSMStateBlock'
+import { FSMStateBlock } from './FSMStateBlock'
 import { homeState, type HomeState } from './homeState'
 // import { StatusBlock } from './StatusBlock' // TODO: re-enable with <StatusBlock /> below
 import { RatesHud } from './RatesHud'
@@ -29,11 +29,10 @@ export function HomeOverlay({ view, fps, theme, focused, onToggleTheme, onFocus 
     <div className="pointer-events-none absolute inset-0 text-hud">
       {/* Top-left column: the gear row, then the status lines under it. items-start: each box only as wide as it needs. */}
       <div className="absolute top-5 left-5 flex flex-col items-start gap-3">
-        {/* The bridge doesn't send the FSM state yet (robot_queries.py, not streamed): null shows "FSM unknown".
-            previewGear() reads ?fsm=... from the URL so the row can be tried out meanwhile. */}
+        {/* The FSM state from the bridge's poller (snapshot.fsm); outlined red while it's unknown. */}
         {/* items-stretch: the battery box is as tall as the FSM box beside it */}
         <div className="flex items-stretch gap-3">
-          <FSMStateBlock current={previewGear()} />
+          <FSMStateBlock fsm={view.latest?.snapshot.fsm} online={view.state === 'open'} />
           <BatteryBlock view={view} />
         </div>
         {/* TODO: re-enable this later */}

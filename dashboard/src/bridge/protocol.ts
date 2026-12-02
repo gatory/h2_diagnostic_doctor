@@ -68,6 +68,16 @@ export type Finding = {
   since: number | null // the source's clock
 }
 
+/** The robot's FSM state: the live source's FSM poller's newest answer (snapshot.py Fsm). */
+export type Fsm = {
+  fsm_id: number | null // null when the robot didn't answer
+  name: string | null // the robot's own name for it, e.g. "FixStand"
+  gear: string | null // "zero_torque" | "damp" | "ready" | "walk1" | "walk2", or null for any other state
+  answered: boolean
+  code: number // 0, or the RPC error (3104 = no answer)
+  age_s: number | null // since that answer, on the source's clock: grows if the poller stops
+}
+
 export type Snapshot = {
   topics: Record<string, TopicStatus>
   body: Body | null // null before the first message
@@ -75,6 +85,7 @@ export type Snapshot = {
   hands: { left: unknown; right: unknown } // not used by the dashboard yet
   battery: Battery | null
   board: unknown
+  fsm?: Fsm | null // null before the first answer; missing from bridges older than the FSM poller
   bad: string[] // topics whose newest message had an unexpected shape
 }
 
