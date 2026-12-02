@@ -31,6 +31,7 @@ Three rules:
 
 from rich import box
 from rich.console import Group
+from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 
@@ -75,7 +76,7 @@ def dashboard(snap, checkup=None):
     middle.add_column(ratio=1, min_width=24)
     # The body panel draws its rows with dashes before data, so it keeps its width and
     # the hands and IMUs don't jump sideways when the first message arrives.
-    middle.add_row(_body_panel(snap.body, LOWSTATE in snap.bad), right, _warnings_panel(checkup))
+    middle.add_row(_body_panel(snap.body, LOWSTATE in snap.bad, snap.fsm), right, _warnings_panel(checkup))
 
     return Group(top, middle)
 
@@ -153,18 +154,20 @@ def _warnings_panel(checkup):
                  subtitle=_legend("full report: h2-doctor checkup"), subtitle_align="left")
 
 
-def _body_panel(body, bad):
-    """The 31 joints; with no data yet (None), their names with dashes, at the same width."""
+def _body_panel(body, bad, fsm=None):
+    """The 31 joints; with no data yet (None), their names with dashes, at the same width. FSM state in the title."""
+    # The FSM first: a long title (AB mode's note) is cut at the end, and this is the part to keep.
+    title = "Body joints" if fsm is None else f"Body joints · {_kv('FSM', _fsm_text(fsm))}"
     if bad:
-        title = f"Body joints · [{DIM}](unexpected message shape)[/]"
+        title += f" · [{DIM}](unexpected message shape)[/]"
     elif body is None:
-        title = f"Body joints · {_WAITING}"
+        title += f" · {_WAITING}"
     else:
         # Field meanings: Unitree's H2 SDK docs, LowState_ (docs/robot_findings.md).
         ab = body.mode_pr == joints.MODE_AB
         mode_pr = f"{body.mode_pr} ({'AB: * = raw motor position, not an angle' if ab else 'PR'})"
-        title = (f"Body joints · {_kv('mode_pr', mode_pr)} · {_kv('model', body.mode_machine)} · "
-                 f"{_kv('up', f'{body.tick / 1000:.0f} s')}")
+        title += (f" · {_kv('mode_pr', mode_pr)} · {_kv('model', body.mode_machine)} · "
+                  f"{_kv('up', f'{body.tick / 1000:.0f} s')}")
 
     table = _table(expand=False)
     table.add_column("#", justify="right", style=DIM, no_wrap=True, min_width=2)
@@ -302,6 +305,17 @@ def _fields_grid():
     table.add_column(style=LABEL, no_wrap=True)
     table.add_column()
     return table
+
+
+def _fsm_text(fsm):
+    """"4 FixStand", "no answer", or the age when the poller has stopped answering in time."""
+    from h2_bridge.telemetry.sources.fsm_poller import FSM_STALE_S
+
+    if fsm.age_s > FSM_STALE_S:
+        return f"[{DIM}]none for {fsm.age_s:.0f} s[/]"
+    if not fsm.answered:
+        return f"[{DIM}]no answer[/]"
+    return f"{fsm.fsm_id} {escape(fsm.name or '?')}"
 
 
 def _kv(label, value):

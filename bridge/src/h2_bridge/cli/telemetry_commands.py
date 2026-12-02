@@ -134,6 +134,8 @@ def _cmd_watch(args):
             LiveSource(args.interface, args.domain_id, CORE_TOPICS) as source,
             RecordingWriter(source, args.record) if args.record else contextlib.nullcontext() as recorder,
         ):
+            if source.fsm_error:
+                err.print(f"[yellow]{source.fsm_error}[/]: watching without the FSM state")
             saving = f" to [bold]{recorder.path}[/]" if recorder else ""
             err.print(f"Watching the {len(CORE_TOPICS)} core topics on [bold]{args.interface}[/] "
                       f"(domain {args.domain_id}){saving}. Ctrl-C to stop.")
