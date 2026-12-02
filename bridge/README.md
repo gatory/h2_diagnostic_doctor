@@ -204,7 +204,7 @@ outputs/discovery/2026-11-23/snapshot_161435_eth10.json
 
 The time is when the run started. The interface in the name tells robot runs (`eth10`) apart from laptop tests. Every saved file gets its path from `h2_bridge/utils/output_paths.py`. You can choose the `<name>` part (letters, digits, `-`, `_`, `.`), but never the folder, so all results end up in this one place.
 
-The program's own state goes in `bridge/cache/` (also ignored by git), through `h2_bridge/utils/state_files.py`. Today that's `topics.json`, the topic cache: which DDS type each topic carries, learned from discovery runs. It's safe to delete; the next `discovery topics` rebuilds it. **Nothing reads it right now:** it fed `telemetry watch TOPIC` (watching any topic by name), which was removed because many topics use types the Python SDK lacks. It's kept, and still updated, for when that feature comes back (`telemetry/topic_lookup.py` in git history).
+The program's own state goes in `bridge/cache/` (also ignored by git), through `h2_bridge/utils/state_files.py`. Nothing uses it right now: its only user was the topic cache (`topics.json`, which DDS type each topic carries), removed along with watching topics by name (`discovery/topic_cache.py` and `telemetry/topic_lookup.py` are in git history). An old `bridge/cache/topics.json` is safe to delete.
 
 ### Output and exit codes
 
@@ -232,7 +232,6 @@ src/h2_bridge/
                     #   collect.py  = DDS -> Snapshot (the only discovery module that touches DDS)
                     #   snapshot_views.py = Snapshot -> views (group_by_topic, endpoints_by_participant, participant_ips)
                     #   snapshot_files.py = Snapshot <-> JSON in outputs/ (save_snapshot, load_snapshot)
-                    #   topic_cache.py = topic -> type, learned from snapshots (bridge/cache/topics.json); unused for now, kept for watching topics by name later
                     #   fsm_map.py  = reading the FSM state while a person changes it (discovery modes --watch / --map)
   telemetry/        # telemetry logic (no argparse):
                     #   models.py   = TopicSpec (a topic we read) and Message (one received message)
