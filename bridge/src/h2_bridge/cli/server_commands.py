@@ -47,6 +47,10 @@ def register(commands):
         "--rate", type=_positive, default=SERVER_DEFAULTS["rate_hz"], metavar="HZ",
         help="snapshots sent per second (default: %(default)g)",
     )
+    server.add_argument(  # SPIKE (spike/foxglove)
+        "--foxglove", action="store_true",
+        help="also serve to Foxglove on ws://localhost:8766 (spike; needs the foxglove-sdk dev dependency)",
+    )
     server_cmds = server.add_subparsers(dest="server_command", metavar="<command>", required=True)
 
     # h2-doctor server live
@@ -138,9 +142,21 @@ def _serve(err, source, what, args):
         return 1
     with server:
         publisher = SnapshotPublisher(builder, checkup, server, source.live)
+        consumers = [builder, checkup, publisher]
+        foxglove = None
+        if args.foxglove:  # SPIKE (spike/foxglove)
+            from h2_bridge.server.foxglove_publisher import FOXGLOVE_PORT, FoxglovePublisher
+
+            foxglove = FoxglovePublisher(builder, checkup, source.live)
+            consumers.append(foxglove)
+            err.print(f"Foxglove: connect to [bold]ws://localhost:{FOXGLOVE_PORT}[/]")
         err.print(f"Serving {what} on [bold]ws://{args.host}:{server.port}[/], "
                   f"{args.rate:g} snapshots/s. Ctrl-C to stop.")
-        run(source, [builder, checkup, publisher], poll_secs=1.0 / args.rate)
+        try:
+            run(source, consumers, poll_secs=1.0 / args.rate)
+        finally:
+            if foxglove is not None:
+                foxglove.close()
     ended = "Recording finished" if source.done else "Stopped"
     err.print(f"{ended}: sent {publisher.sent} snapshots.")
     return 0

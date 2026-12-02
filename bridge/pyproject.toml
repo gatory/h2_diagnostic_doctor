@@ -26,6 +26,7 @@ unitree-sdk2py = { path = "../../unitree_sdk2_python", editable = false }
 
 [dependency-groups]
 dev = [
+    "foxglove-sdk>=0.31.0",
     "pytest>=9.2.0",
 ]
 
