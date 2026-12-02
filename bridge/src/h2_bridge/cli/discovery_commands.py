@@ -61,8 +61,10 @@ examples:
 
 --watch and --map only read: change modes with the remote as usual (on the gantry).
 
-Each query is one request to a Unitree service (rt/api/<service>/request); a
-"no answer (timeout)" usually means that service isn't running in this mode.
+Each query is one request to a Unitree service (rt/api/<service>/request).
+"service not running" means nothing listens there (e.g. the loco queries in
+development mode, where Unitree's walking controller is off); "no answer
+(timeout)" means the service is there but didn't reply in time.
 """
 
 

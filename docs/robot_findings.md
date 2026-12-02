@@ -106,3 +106,11 @@ Unitree's own `example/h2/high_level/h2_arm_sdk_dds_example.py` (unitree_sdk2_py
 - Nothing else was disturbed: the legs and waist held still (L_knee 0.568-0.575, waist_yaw within ±0.006), no motor error bits, no dropped messages, `mode_pr` 0 throughout; checkup passed.
 - **Setup notes:** the example needs the SDK's CRC library, which a built (non-editable) install of `unitree_sdk2py` leaves out (its `setup.py` has no `package_data`); on the Jetson the bridge's environment installs the SDK editable for that. FSM 0 refuses `arm_sdk` (the example checks first).
 - *Open:* does FSM 703 hand the head to `arm_sdk`? Do Unitree's docs list which joints `arm_sdk` covers? The SDK's `LocoClient` has no head or gaze call.
+
+## Unitree service queries: what answers in which mode (2026-11-27, 2026-12-02)
+
+From `h2-doctor discovery modes` (query-only getters, `bridge/src/h2_bridge/robot_queries.py`).
+
+- **Normal mode (2026-11-27):** everything that's asked answers within milliseconds. CheckMode -> `{"form": "0", "name": "ai"}`; GetFsmId 0; GetArmSdkStatus True. GetBalanceMode / GetStandHeight / GetSwingHeight give error 7301. That code isn't in the SDK's list; it probably means "not available in this FSM" (*unconfirmed*). The five gears' FSM ids are in `bridge/src/h2_bridge/robot/fsm.py`.
+- **Development mode (2026-12-02):** only CheckMode answers, with the same `{"form": "0", "name": "ai"}`, so it can't tell the two modes apart. Every `loco` getter fails with 3102 after the whole timeout: the SDK found nobody listening on `rt/api/sport/request` and never sent. So Unitree's walking controller ("sport" service) isn't running, which fits a mode meant for low-level control. The FSM poller gets 3102 too; the dashboard's gear row stays red with "No walking controller to ask (development mode?)" on hover, and `telemetry watch` shows `FSM no loco service`. The SDK prints `[ClientStub] send request error` once per query.
+- *Open:* confirm with `discovery topics --save` then `discovery show -e rt/api/sport/request` in both modes (the sport service's reader should be missing in development mode). Is there a query that names development mode directly?

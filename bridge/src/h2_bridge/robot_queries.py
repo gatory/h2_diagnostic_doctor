@@ -36,7 +36,7 @@ QUERIES = {
 # The SDK's RPC error codes (unitree_sdk2py/rpc/internal.py), for messages.
 ERROR_NAMES = {
     3001: "unknown error",
-    3102: "couldn't send the request",
+    3102: "service not running (nothing listening)",  # NO_SERVICE below
     3103: "API not registered",
     3104: "no answer (timeout)",
     3105: "answer to another API",
@@ -51,8 +51,8 @@ ERROR_NAMES = {
     3207: "lease already exists",
 }
 
-# 3102 in practice: the SDK waited the whole timeout and found no service listening on
-# rt/api/<service>/request (it never sent). For "loco", that's Unitree's walking controller
+# 3102 (the SDK's "couldn't send the request") in practice: the SDK waited the whole timeout and
+# found no service listening on rt/api/<service>/request, so it never sent. For "loco", that's Unitree's walking controller
 # ("sport") not running, e.g. in development mode. 3104 instead: it's listening but didn't answer.
 NO_SERVICE = 3102
 
