@@ -63,8 +63,13 @@ git checkout --detach origin/main
 git log --oneline -1                 # the commit the service will run
 cd bridge && uv sync                 # only does work if the dependencies changed
 sudo systemctl restart h2-doctor
-systemctl status h2-doctor --no-pager
+sleep 5 && sudo journalctl -u h2-doctor --since "10 seconds ago" --no-pager   # expect "Serving the 6 core topics"
 ```
+
+`systemctl status` right after `restart` is too early: it shows `active (running)` before the
+server has said "Serving the 6 core topics" (about 2 s). The journal is read by time, not by
+line count, because in development mode the FSM poller adds a `send request error` line every
+second.
 
 If the commit changed `bridge/deploy/h2-doctor.service`, run the Install commands again instead of
 only `restart`. To go back, `git checkout --detach <older commit>`, `uv sync`, restart.
