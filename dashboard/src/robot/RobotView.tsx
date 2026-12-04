@@ -1,12 +1,13 @@
 // React wrapper for RobotScene: mounts it in a div, shows loading/error over it, and passes on
 // what React knows: panel state (camera framing), theme, checkup's findings (tags), and every
-// bridge message (pose). Esc flies back from a focused joint.
+// bridge message (pose, tilt, and the gear -> gantry stage). Esc flies back from a focused joint.
 
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { BridgeClient } from '../bridge/BridgeClient'
 import type { Finding } from '../bridge/protocol'
 import type { Theme } from './backdrop'
 import { RobotScene, type SceneStatus } from './RobotScene'
+import { START, nextStage } from './stage'
 
 const OVERLAY = 'pointer-events-none absolute inset-0 grid place-items-center text-placeholder'
 
@@ -50,10 +51,16 @@ export function RobotView({ panelOpen, client, theme, findings, dimmed, sceneRef
   // shouldn't re-render the page.
   useEffect(() => {
     if (!client) return
+    let stage = START // lives as long as this client: the page load is the session start
     return client.subscribe(() => {
-      const body = client.latest?.snapshot.body
+      const snapshot = client.latest?.snapshot
+      const body = snapshot?.body
       if (body?.joints) sceneRef.current?.setPose(body.joints)
       if (body?.imu) sceneRef.current?.setTilt(body.imu.rpy) // pelvis IMU
+      const next = nextStage(stage, snapshot?.fsm?.gear)
+      // Animate only a change seen while watching; the first stage is jumped to.
+      if (next.stage) sceneRef.current?.setStage(next.stage, stage.stage !== null)
+      stage = next
     })
   }, [client, sceneRef])
 
