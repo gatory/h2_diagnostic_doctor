@@ -95,6 +95,10 @@ export class RobotScene {
   private labelRenderer = new CSS2DRenderer() // HTML tags drawn over the canvas
   private projected = new THREE.Vector3()
   private scene = new THREE.Scene()
+  // The robot's place in the world: the URDF model is its only child. The robot keeps only its
+  // Z-up -> Y-up turn and its joint angles; whatever moves the whole robot (height now; IMU tilt,
+  // gantry, removal tween later) moves this group. Its origin ends up at the pelvis.
+  private base = new THREE.Group()
   private backdrop: Backdrop
   private camera = new THREE.PerspectiveCamera(40, 1, 0.05, 50)
   private controls: OrbitControls
@@ -139,6 +143,7 @@ export class RobotScene {
     const sun = new THREE.DirectionalLight(0xffffff, 1.5)
     sun.position.set(3, 5, 2)
     this.scene.add(sun)
+    this.scene.add(this.base) // empty until the model has loaded
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement)
     this.placeForIntro()
@@ -165,9 +170,11 @@ export class RobotScene {
       if (this.disposed || failed || !robot || pendingMeshes > 0) return
       this.applyMaterials(robot)
       robot.rotation.x = -Math.PI / 2 // URDF is Z-up, three.js is Y-up
-      this.scene.add(robot)
-      robot.updateMatrixWorld(true)
-      robot.position.y -= new THREE.Box3().setFromObject(robot).min.y // feet on the floor
+      this.base.add(robot)
+      this.base.updateMatrixWorld(true) // the base too: the robot's world positions depend on it
+      // Feet on the floor. -=: the box is in world space, so it already includes the base's height;
+      // move the base by however far the lowest point is from y = 0.
+      this.base.position.y -= new THREE.Box3().setFromObject(robot).min.y
       this.robot = robot
       if (this.pose) this.setPose(this.pose) // data arrived before the meshes
       this.flyTo(this.framing, INTRO_MS, true)
