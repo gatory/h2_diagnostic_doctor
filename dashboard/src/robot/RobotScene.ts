@@ -2,8 +2,10 @@
 // Plain class, not React: it owns the renderer, camera and animation loop.
 //
 //   scene.setPose(joints)          pose the model from the bridge (by joint name)
+//   scene.setTilt(rpy)             lean the whole robot from the pelvis IMU (roll, pitch)
+//   scene.setStage("gantry", true) hang the robot on the gantry / stand it on the floor (stage.ts)
 //   scene.setFindings(findings)    tag checkup's findings on the body (at most MAX_TAGS)
-//   scene.focusSubject("L_knee")   fly the camera to a joint; scene.unfocus() flies back
+//   scene.focusSubject("L_knee")   fly the camera to a joint; scene.resetView() flies back
 //   scene.setTheme("light")        repaint the backdrop
 
 import * as THREE from 'three'
@@ -14,10 +16,28 @@ import URDFLoader, { type URDFRobot, type URDFVisual } from 'urdf-loader'
 import type { Finding, Joint } from '../bridge/protocol'
 import { Backdrop, type Theme } from './backdrop'
 import { MAX_TAGS, createTag, findingAnchor, subjectSide } from './findingTags'
-// import { blackenEyes } from './head' // TODO: re-enable with blackenEyes() below
+import { Gantry } from './gantry'
+import type { Stage } from './stage'
 import { urdfJointName } from './jointNames'
 
 const URDF_URL = '/renders/h2_description/H2.urdf'
+
+// The feet: the last links of each leg (knee -> ankle_roll -> ankle_pitch), carrying the foot meshes.
+const FEET = ['left_ankle_pitch_link', 'right_ankle_pitch_link']
+
+// On the gantry the robot hangs by its strap point (torso_link's origin, at the waist), at a fixed
+// height: the one that puts the feet HANG_CLEARANCE above the floor with the legs straight. Bent
+// legs then lift the feet, as on the real gantry, instead of dropping the body.
+const STRAP_LINK = 'torso_link'
+// The gantry's straps are tied straight to the top of the torso, beside the neck. In torso_link's
+// own axes (x forward, y left, z up): ±0.10 m to the sides, where the shell's top is 0.415 m above
+// the link's origin (measured from the URDF meshes).
+const EYELETS = [new THREE.Vector3(0, 0.1, 0.415), new THREE.Vector3(0, -0.1, 0.415)] // left, right
+const HANG_CLEARANCE = 0.15 // metres (the cable in gantry.ts shortens to match; ~0.12 more is the limit)
+// Leaving the gantry: the robot lowers onto its feet during the first LOWER_PART of STAGE_MS, then
+// the gantry fades out. Coming back (zero_torque) plays the same backwards: fade in, then rise.
+const STAGE_MS = 1600
+const LOWER_PART = 0.625
 
 // The URDF only has flat greys ("white" 0.7 shell, "dark" 0.4 joints); swap in materials matched
 // to a photo of the real H2: satin silver shell, matte black actuators, hands and feet.
@@ -25,10 +45,11 @@ const SHELL = new THREE.MeshStandardMaterial({ color: 0xb0b3b7, roughness: 0.32,
 const JOINT = new THREE.MeshStandardMaterial({ color: 0x1c1d20, roughness: 0.6, metalness: 0.2 })
 const BLACK_LINKS = new Set(['waist_yaw_link', 'waist_roll_link']) // "white" in the URDF, black on the robot
 
-// Two framings, one per panel state. Panel open: the robot faces the camera, slid left into
-// the free 40% of the screen. Panel closed (Home): a 45° side view from the robot's left, close
-// enough that the knees sit just below the frame. The camera flies in to the first framing once
-// the model has loaded, and glides between them when the panel toggles.
+// Framings, one per panel state and stage, so what's there fits the frame. Panel closed (Home):
+// from the front-left; on the gantry the whole hoist (floor to boom tip, ~2.6 m), on the floor just
+// the robot (1.83 m), closer. Panel open: straight in front, the robot filling the height, slid left
+// into the free 40% of the screen. The camera flies in to the current framing once the model has
+// loaded, and glides to the new one when the panel toggles or the stage changes.
 const START_DISTANCE = 10
 const INTRO_MS = 2200
 const REFRAME_MS = 700
@@ -49,19 +70,16 @@ const FOG = { near: 6, far: 16 }
 // direction: from the target out to the camera (three.js axes: +X robot's front, -Z robot's left).
 // shiftX: how far the picture slides left, as a fraction of the view's width.
 type Framing = { targetY: number; distance: number; shiftX: number; direction: THREE.Vector3 }
-const FRAMING: Record<'panelOpen' | 'panelClosed', Framing> = {
+const HOME_DIRECTION = new THREE.Vector3(1, 0.1, -0.45).normalize() // ~24° to the robot's left (user's pick, 2026-12-04)
+const PANEL_DIRECTION = new THREE.Vector3(1, 0.05, 0).normalize() // straight in front (user's pick, 2026-12-04)
+const FRAMING: Record<'panelOpen' | 'panelClosed', Record<Stage, Framing>> = {
   panelOpen: {
-    targetY: 0.85,
-    distance: 2.9,
-    shiftX: 0.3,
-    direction: new THREE.Vector3(1, 0.1, -0.12).normalize(), // ~7° to the robot's left
+    gantry: { targetY: 1.2, distance: 3.3, shiftX: 0.3, direction: PANEL_DIRECTION }, // the robot fills the height
+    floor: { targetY: 0.92, distance: 2.8, shiftX: 0.3, direction: PANEL_DIRECTION }, // head to feet
   },
-  // Frame spans ~0.65 m (just above the knees, 0.57 m) to ~1.9 m (head top 1.82 m).
   panelClosed: {
-    targetY: 1.27,
-    distance: 1.75,
-    shiftX: 0,
-    direction: new THREE.Vector3(1, 0.1, -1).normalize(), // 45° to the robot's left
+    gantry: { targetY: 1.4, distance: 3.85, shiftX: 0, direction: HOME_DIRECTION },
+    floor: { targetY: 0.95, distance: 3.4, shiftX: 0, direction: HOME_DIRECTION },
   },
 }
 
@@ -96,12 +114,30 @@ export class RobotScene {
   private labelRenderer = new CSS2DRenderer() // HTML tags drawn over the canvas
   private projected = new THREE.Vector3()
   private scene = new THREE.Scene()
+  // The robot's place in the world: the URDF model is its only child. The robot keeps only its
+  // Z-up -> Y-up turn and its joint angles; whatever moves the whole robot (height now; IMU tilt,
+  // gantry, removal tween later) moves this group. Its origin ends up at the pelvis.
+  private base = new THREE.Group()
+  private feet: THREE.Object3D[] = [] // what placeBase() keeps on the floor
+  private baseDirty = false // pose or tilt changed: placeBase() before the next frame
+  private feetBox = new THREE.Box3() // scratch for placeBase()
+  private strap: THREE.Object3D | null = null // the strap point's link; null: hang by the feet instead
+  private strapY = 0 // world height of the strap point while hanging (measured at load)
+  private strapPos = new THREE.Vector3() // scratch for placeBase()
+  private gantry: Gantry | null = null // made at load: its tip goes over the eyelets' midpoint
+  private eyelets: THREE.Object3D[] = [] // children of torso_link, so they follow waist and tilt; empty: no rigging
+  private leftEnd = new THREE.Vector3() // scratch for the rigging
+  private rightEnd = new THREE.Vector3()
+  private stage: Stage = 'floor'
+  private stageT = 1 // 0 = hanging on the gantry, 1 = on the floor, in between while moving
+  private stageMove: { from: number; to: number; start: number; ms: number } | null = null
   private backdrop: Backdrop
   private camera = new THREE.PerspectiveCamera(40, 1, 0.05, 50)
   private controls: OrbitControls
   private resizeObserver: ResizeObserver
   private frame = 0
-  private framing = FRAMING.panelClosed
+  private panelOpen = false
+  private reframeAfterIntro = false // the stage changed during the intro: reframe once it lands
   private move: CameraMove | null = null
   private shiftX = 0
   private direction = new THREE.Vector3() // scratch for camera moves
@@ -140,6 +176,7 @@ export class RobotScene {
     const sun = new THREE.DirectionalLight(0xffffff, 1.5)
     sun.position.set(3, 5, 2)
     this.scene.add(sun)
+    this.scene.add(this.base) // empty until the model has loaded
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement)
     this.placeForIntro()
@@ -165,13 +202,30 @@ export class RobotScene {
     const finishIfLoaded = () => {
       if (this.disposed || failed || !robot || pendingMeshes > 0) return
       this.applyMaterials(robot)
-      // blackenEyes(robot, SHELL) // off for now: the head keeps the plain shell material
       robot.rotation.x = -Math.PI / 2 // URDF is Z-up, three.js is Y-up
-      this.scene.add(robot)
-      robot.updateMatrixWorld(true)
-      robot.position.y -= new THREE.Box3().setFromObject(robot).min.y // feet on the floor
+      this.base.add(robot)
+      this.feet = FEET.map((name) => robot!.links[name]).filter((link) => link !== undefined)
+      if (this.feet.length < FEET.length) {
+        console.warn(`foot links missing in the URDF (want ${FEET.join(', ')}): keeping the whole robot on the floor`)
+        this.feet = [robot]
+      }
+      this.strap = robot.links[STRAP_LINK] ?? null
+      if (!this.strap) console.warn(`no ${STRAP_LINK} in the URDF: hanging by the feet instead`)
+      const torso = this.strap // the strap link is torso_link
+      this.eyelets = torso
+        ? EYELETS.map((at) => {
+            const eyelet = new THREE.Object3D()
+            eyelet.position.copy(at)
+            torso.add(eyelet)
+            return eyelet
+          })
+        : []
       this.robot = robot
+      this.gantry = new Gantry(this.measureLoadPose()) // before any pose: the load pose has straight legs
+      this.scene.add(this.gantry.group)
+      this.applyStageT() // a stage set before the model loaded
       if (this.pose) this.setPose(this.pose) // data arrived before the meshes
+      this.placeBase() // now, not next frame: the intro starts in place
       this.flyTo(this.framing, INTRO_MS, true)
       this.updateTags()
       onStatus({ state: 'ready' })
@@ -236,6 +290,134 @@ export class RobotScene {
       }
       robot.setJointValue(name, joint.q)
     }
+    this.baseDirty = true
+  }
+
+  /**
+   * Tilt the whole robot about its pelvis from the pelvis IMU's rpy (rad, robot axes: x forward,
+   * y left, z up). Roll and pitch only: each IMU's yaw drifts (docs/robot_findings.md). A null roll
+   * or pitch keeps the last tilt. Works before the model has loaded (the base already exists).
+   *
+   * Robot axes -> three.js: x -> X, y (left) -> -Z, z -> Y. Assumes Unitree's usual Euler order
+   * (yaw, then pitch, then roll), which in three.js axes is 'YZX'. Signs and order still to be
+   * checked on the robot: +roll should lean it to its right, +pitch forward.
+   */
+  setTilt(rpy: (number | null)[]) {
+    const [roll, pitch] = rpy
+    if (roll == null || pitch == null) return
+    this.base.rotation.set(roll, 0, -pitch, 'YZX')
+    this.baseDirty = true
+  }
+
+  /**
+   * Show the robot hanging on the gantry or standing on the floor (stage.ts picks which from the
+   * gear). animate: glide there (lower, then fade the gantry; backwards for the way back), also from
+   * halfway through a glide. Otherwise jump: the first message, a late joiner, before the model loads.
+   */
+  setStage(stage: Stage, animate: boolean) {
+    if (stage === this.stage) return
+    this.stage = stage
+    const to = stage === 'floor' ? 1 : 0
+    if (animate && this.robot) {
+      const ms = STAGE_MS * Math.abs(to - this.stageT)
+      this.stageMove = { from: this.stageT, to, start: performance.now(), ms }
+    } else {
+      this.stageMove = null
+      this.stageT = to
+    }
+    this.applyStageT()
+    this.reframe(animate ? STAGE_MS : REFRAME_MS)
+  }
+
+  /** The framing for the panel state and stage now. */
+  private get framing(): Framing {
+    return FRAMING[this.panelOpen ? 'panelOpen' : 'panelClosed'][this.stage]
+  }
+
+  // Glide to the current framing after the stage changed. Not onto a focused joint (Esc returns to
+  // the new framing), not before the model has loaded (the intro starts there), and not into the
+  // intro's fog-clearing glide (it reframes when that lands).
+  private reframe(ms: number) {
+    if (!this.robot) return this.placeForIntro()
+    if (this.focused) return
+    if (this.move?.clearFog) {
+      this.reframeAfterIntro = true
+      return
+    }
+    this.flyTo(this.framing, ms)
+  }
+
+  private updateStage() {
+    const move = this.stageMove
+    if (!move) return
+    const t = move.ms > 0 ? Math.min(1, (performance.now() - move.start) / move.ms) : 1
+    this.stageT = move.from + (move.to - move.from) * t
+    if (t === 1) this.stageMove = null
+    this.applyStageT()
+  }
+
+  // stageT -> gantry opacity now, base height at the next placeBase().
+  private applyStageT() {
+    this.gantry?.setOpacity(1 - clamp01((this.stageT - LOWER_PART) / (1 - LOWER_PART)))
+    this.baseDirty = true
+  }
+
+  /**
+   * Height only: move the base up or down to the stage's anchor. On the floor: the lowest point of
+   * the feet at y = 0. On the gantry: the strap point at strapY. While moving, a blend of the two.
+   * Horizontal position stays fixed (no odometry). Runs once per frame at most, after setPose,
+   * setTilt and the stage glide (baseDirty), so their order doesn't matter.
+   */
+  private placeBase() {
+    if (!this.robot) return
+    this.baseDirty = false
+    this.base.updateMatrixWorld(true) // the robot's world positions depend on the base
+    const t = clamp01(this.stageT / LOWER_PART)
+    const lowered = t * t * (3 - 2 * t) // 0 hanging .. 1 standing, gentle at both ends
+    // How far the base must move for each anchor. -=/+=: world positions already include the base.
+    const toFloor = lowered > 0 || !this.strap ? -this.lowestFootY() : 0
+    let toHang = 0
+    if (lowered < 1) {
+      toHang = this.strap
+        ? this.strapY - this.strap.getWorldPosition(this.strapPos).y
+        : toFloor + HANG_CLEARANCE // no strap link: feet just above the floor
+    }
+    this.base.position.y += toHang + (toFloor - toHang) * lowered
+    if (this.gantry?.visible && this.eyelets.length) {
+      this.base.updateMatrixWorld(true) // the base just moved
+      const [left, right] = this.eyelets
+      this.gantry.updateRigging(left.getWorldPosition(this.leftEnd), right.getWorldPosition(this.rightEnd))
+    }
+  }
+
+  /** World height of the lowest point of the feet (the base's matrices must be up to date). */
+  private lowestFootY(): number {
+    const box = this.feetBox.makeEmpty()
+    // precise: every vertex (19,146 per foot, ~1.4 ms for both on the laptop). The default turns
+    // each mesh's own box, whose corners sit below the real sole once the foot is angled, so the
+    // robot would float.
+    for (const foot of this.feet) box.expandByObject(foot, true)
+    return box.isEmpty() ? 0 : box.min.y
+  }
+
+  /**
+   * From the load pose (straight legs, upright): sets strapY, the strap point's height when hanging
+   * with the feet HANG_CLEARANCE up (relative to the feet, so the base's height doesn't matter), and
+   * returns where the gantry's tip goes: above the eyelets' midpoint (only X and Z count).
+   */
+  private measureLoadPose(): THREE.Vector3 {
+    const tilt = this.base.rotation.clone() // setTilt() may have run before the model loaded
+    this.base.rotation.set(0, 0, 0)
+    this.base.updateMatrixWorld(true)
+    const footY = this.lowestFootY()
+    this.strapY = this.strap ? this.strap.getWorldPosition(this.strapPos).y - footY + HANG_CLEARANCE : 0
+    const over = new THREE.Vector3()
+    if (this.eyelets.length) {
+      for (const eyelet of this.eyelets) over.add(eyelet.getWorldPosition(this.strapPos))
+      over.multiplyScalar(1 / this.eyelets.length)
+    }
+    this.base.rotation.copy(tilt)
+    return over
   }
 
   /** Tag checkup's findings on the body: the worst MAX_TAGS that have a place on it (findings come worst first). */
@@ -294,17 +476,22 @@ export class RobotScene {
     return true
   }
 
-  /** Back to the normal framing after focusSubject(). */
-  unfocus() {
-    if (!this.focused) return
-    this.focused = null
+  /**
+   * Fly back to the current framing (Home's, or the panel's) from wherever the camera is: a focused
+   * joint, or wherever the user orbited, zoomed or panned to. Not during the intro fly-in.
+   */
+  resetView() {
+    if (!this.robot || this.move?.clearFog) return
+    if (this.focused) {
+      this.focused = null
+      this.options.onFocus?.(null)
+    }
     this.flyTo(this.framing, FOCUS_MS)
-    this.options.onFocus?.(null)
   }
 
   /** Reframe the robot for the side panel, and hide the tags while it's open. */
   setPanelOpen(open: boolean) {
-    this.framing = open ? FRAMING.panelOpen : FRAMING.panelClosed
+    this.panelOpen = open
     this.labelRenderer.domElement.classList.toggle('hidden', open)
     if (this.focused) {
       this.focused = null
@@ -367,6 +554,10 @@ export class RobotScene {
     if (t === 1) {
       this.move = null
       this.controls.enabled = true
+      if (move.clearFog && this.reframeAfterIntro) {
+        this.reframeAfterIntro = false
+        this.flyTo(this.framing, REFRAME_MS)
+      }
     }
   }
 
@@ -389,6 +580,8 @@ export class RobotScene {
   private animate = () => {
     if (this.disposed) return
     this.frame = requestAnimationFrame(this.animate)
+    this.updateStage()
+    if (this.baseDirty) this.placeBase()
     this.updateMove()
     this.controls.update()
     this.renderer.render(this.scene, this.camera)
@@ -427,4 +620,8 @@ export class RobotScene {
     this.renderer.domElement.remove()
     this.labelRenderer.domElement.remove()
   }
+}
+
+function clamp01(x: number): number {
+  return Math.min(1, Math.max(0, x))
 }

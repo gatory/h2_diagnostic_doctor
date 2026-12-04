@@ -20,6 +20,18 @@ export default function App() {
   const view = useBridgeView(client)
   const findings = view.latest?.checkup.findings ?? NO_FINDINGS
 
+  // Esc, anywhere: back to Home (the camera glides to Home's view), or on Home, the camera flies
+  // back to that view from wherever it was orbited, zoomed or focused. Not while typing in a field.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || isTyping(event.target)) return
+      if (tab !== 'home') setTab('home')
+      else sceneRef.current?.resetView()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [tab])
+
   return (
     <div className="grid h-full grid-rows-[1fr_auto]">
       {/* min-h-0: let the 3D view shrink to the row; overflow-hidden: closed panels hide past the right edge */}
@@ -81,4 +93,9 @@ function useTheme(): [Theme, (theme: Theme) => void] {
     }
   }, [theme])
   return [theme, setTheme]
+}
+
+function isTyping(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
 }
