@@ -2,6 +2,7 @@
 // Plain class, not React: it owns the renderer, camera and animation loop.
 //
 //   scene.setPose(joints)          pose the model from the bridge (by joint name)
+//   scene.setTilt(rpy)             lean the whole robot from the pelvis IMU (roll, pitch)
 //   scene.setFindings(findings)    tag checkup's findings on the body (at most MAX_TAGS)
 //   scene.focusSubject("L_knee")   fly the camera to a joint; scene.unfocus() flies back
 //   scene.setTheme("light")        repaint the backdrop
@@ -241,6 +242,21 @@ export class RobotScene {
       }
       robot.setJointValue(name, joint.q)
     }
+  }
+
+  /**
+   * Tilt the whole robot about its pelvis from the pelvis IMU's rpy (rad, robot axes: x forward,
+   * y left, z up). Roll and pitch only: each IMU's yaw drifts (docs/robot_findings.md). A null roll
+   * or pitch keeps the last tilt. Works before the model has loaded (the base already exists).
+   *
+   * Robot axes -> three.js: x -> X, y (left) -> -Z, z -> Y. Assumes Unitree's usual Euler order
+   * (yaw, then pitch, then roll), which in three.js axes is 'YZX'. Signs and order still to be
+   * checked on the robot: +roll should lean it to its right, +pitch forward.
+   */
+  setTilt(rpy: (number | null)[]) {
+    const [roll, pitch] = rpy
+    if (roll == null || pitch == null) return
+    this.base.rotation.set(roll, 0, -pitch, 'YZX')
   }
 
   /** Tag checkup's findings on the body: the worst MAX_TAGS that have a place on it (findings come worst first). */

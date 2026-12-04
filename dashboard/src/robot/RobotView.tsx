@@ -51,8 +51,9 @@ export function RobotView({ panelOpen, client, theme, findings, dimmed, sceneRef
   useEffect(() => {
     if (!client) return
     return client.subscribe(() => {
-      const joints = client.latest?.snapshot.body?.joints
-      if (joints) sceneRef.current?.setPose(joints)
+      const body = client.latest?.snapshot.body
+      if (body?.joints) sceneRef.current?.setPose(body.joints)
+      if (body?.imu) sceneRef.current?.setTilt(body.imu.rpy) // pelvis IMU
     })
   }, [client, sceneRef])
 
