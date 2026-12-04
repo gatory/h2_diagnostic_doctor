@@ -19,6 +19,9 @@ import { urdfJointName } from './jointNames'
 
 const URDF_URL = '/renders/h2_description/H2.urdf'
 
+// The feet: the last links of each leg (knee -> ankle_roll -> ankle_pitch), carrying the foot meshes.
+const FEET = ['left_ankle_pitch_link', 'right_ankle_pitch_link']
+
 // The URDF only has flat greys ("white" 0.7 shell, "dark" 0.4 joints); swap in materials matched
 // to a photo of the real H2: satin silver shell, matte black actuators, hands and feet.
 const SHELL = new THREE.MeshStandardMaterial({ color: 0xb0b3b7, roughness: 0.32, metalness: 0.75 })
@@ -100,6 +103,9 @@ export class RobotScene {
   // Z-up -> Y-up turn and its joint angles; whatever moves the whole robot (height now; IMU tilt,
   // gantry, removal tween later) moves this group. Its origin ends up at the pelvis.
   private base = new THREE.Group()
+  private feet: THREE.Object3D[] = [] // what placeBase() keeps on the floor
+  private baseDirty = false // pose or tilt changed: placeBase() before the next frame
+  private feetBox = new THREE.Box3() // scratch for placeBase()
   private backdrop: Backdrop
   private camera = new THREE.PerspectiveCamera(40, 1, 0.05, 50)
   private controls: OrbitControls
@@ -172,12 +178,14 @@ export class RobotScene {
       this.applyMaterials(robot)
       robot.rotation.x = -Math.PI / 2 // URDF is Z-up, three.js is Y-up
       this.base.add(robot)
-      this.base.updateMatrixWorld(true) // the base too: the robot's world positions depend on it
-      // Feet on the floor. -=: the box is in world space, so it already includes the base's height;
-      // move the base by however far the lowest point is from y = 0.
-      this.base.position.y -= new THREE.Box3().setFromObject(robot).min.y
+      this.feet = FEET.map((name) => robot!.links[name]).filter((link) => link !== undefined)
+      if (this.feet.length < FEET.length) {
+        console.warn(`foot links missing in the URDF (want ${FEET.join(', ')}): keeping the whole robot on the floor`)
+        this.feet = [robot]
+      }
       this.robot = robot
       if (this.pose) this.setPose(this.pose) // data arrived before the meshes
+      this.placeBase() // now, not next frame: the intro starts with the feet on the floor
       this.flyTo(this.framing, INTRO_MS, true)
       this.updateTags()
       onStatus({ state: 'ready' })
@@ -242,6 +250,7 @@ export class RobotScene {
       }
       robot.setJointValue(name, joint.q)
     }
+    this.baseDirty = true
   }
 
   /**
@@ -257,6 +266,26 @@ export class RobotScene {
     const [roll, pitch] = rpy
     if (roll == null || pitch == null) return
     this.base.rotation.set(roll, 0, -pitch, 'YZX')
+    this.baseDirty = true
+  }
+
+  /**
+   * Height only: move the base up or down so the lowest point of the feet touches the floor (y = 0).
+   * Horizontal position stays fixed (no odometry). Runs once per frame at most, after setPose and
+   * setTilt (baseDirty), so their order doesn't matter. Later the gantry stage picks another anchor here.
+   */
+  private placeBase() {
+    if (!this.robot) return
+    this.baseDirty = false
+    this.base.updateMatrixWorld(true) // the robot's world positions depend on the base
+    const box = this.feetBox.makeEmpty()
+    // precise: every vertex (19,146 per foot, ~1.4 ms for both on the laptop). The default turns
+    // each mesh's own box, whose corners sit below the real sole once the foot is angled, so the
+    // robot would float.
+    for (const foot of this.feet) box.expandByObject(foot, true)
+    if (box.isEmpty()) return
+    // -=: the box is in world space, so it already includes the base's current height.
+    this.base.position.y -= box.min.y
   }
 
   /** Tag checkup's findings on the body: the worst MAX_TAGS that have a place on it (findings come worst first). */
@@ -410,6 +439,7 @@ export class RobotScene {
   private animate = () => {
     if (this.disposed) return
     this.frame = requestAnimationFrame(this.animate)
+    if (this.baseDirty) this.placeBase()
     this.updateMove()
     this.controls.update()
     this.renderer.render(this.scene, this.camera)
