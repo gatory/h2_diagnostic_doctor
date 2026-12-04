@@ -1,4 +1,4 @@
-// Placeholder panel for tabs that aren't built yet (Replays, Checkup).
+// Placeholder panel for tabs that aren't built yet (used inside ui/<tab>/<Tab>Panel.tsx until that tab is built).
 
 import type { ReactNode } from 'react'
 import { Panel } from './Panel'

@@ -4,9 +4,11 @@ import type { Theme } from './robot/backdrop'
 import type { RobotScene } from './robot/RobotScene'
 import { RobotView } from './robot/RobotView'
 import { BottomNav, type Tab } from './ui/BottomNav'
-import { ComingSoon } from './ui/ComingSoon'
+import { CheckupPanel } from './ui/checkup/CheckupPanel'
 import { HomeOverlay } from './ui/home/HomeOverlay'
-import { MetricsPanel } from './ui/MetricsPanel'
+import { ReplaysPanel } from './ui/replays/ReplaysPanel'
+import { SettingsPanel } from './ui/settings/SettingsPanel'
+import { TelemetryPanel } from './ui/telemetry/TelemetryPanel'
 
 const THEME_KEY = 'h2-doctor.theme'
 
@@ -56,17 +58,11 @@ export default function App() {
             onFocus={(subject) => sceneRef.current?.focusSubject(subject) ?? false}
           />
         )}
-        <MetricsPanel open={tab === 'telemetry'} view={view} />
-        <ComingSoon open={tab === 'replays'} title="Replays">
-          Browsing and playing recordings from here needs a server command that lists them. For now, run
-          `h2-doctor server replay [FILE]` and watch it on Home.
-        </ComingSoon>
-        <ComingSoon open={tab === 'checkup'} title="Checkup">
-          Every rule with its status and history. For now, Home's verdict banner lists the current findings.
-        </ComingSoon>
-        <ComingSoon open={tab === 'settings'} title="Settings">
-          Nothing to set yet. The bridge address can be changed with ?bridge=ws://host:8765 in the page's URL.
-        </ComingSoon>
+        {/* One panel per tab, each in its own folder (ui/<tab>/), all with the same props (PanelProps) */}
+        <TelemetryPanel open={tab === 'telemetry'} view={view} />
+        <ReplaysPanel open={tab === 'replays'} view={view} />
+        <CheckupPanel open={tab === 'checkup'} view={view} />
+        <SettingsPanel open={tab === 'settings'} view={view} />
       </main>
       <BottomNav view={view} tab={tab} onTab={setTab} />
     </div>

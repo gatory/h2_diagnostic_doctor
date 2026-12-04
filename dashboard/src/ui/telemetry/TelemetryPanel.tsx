@@ -1,10 +1,10 @@
-// The Telemetry tab (for now): a few headline numbers from the bridge, and checkup's findings.
+// The Telemetry tab: a few headline numbers from the bridge, and checkup's findings (for now).
 // It only shows what the bridge sent: verdicts come from checkup, never judged here.
 
-import type { Status } from '../bridge/protocol'
-import type { BridgeView } from '../bridge/useBridge'
-import { Panel } from './Panel'
-import { STATUS_EDGE, STATUS_TEXT } from './styles'
+import type { Status } from '../../bridge/protocol'
+import type { BridgeView } from '../../bridge/useBridge'
+import { Panel, type PanelProps } from '../Panel'
+import { STATUS_EDGE, STATUS_TEXT } from '../styles'
 
 const STATUS_WORD: Record<Status, string> = { pass: 'Pass', warn: 'Warning', fail: 'Fail', 'no data': 'No data' }
 
@@ -22,10 +22,10 @@ function metrics({ state, latest }: BridgeView): { label: string; value: string;
   ]
 }
 
-export function MetricsPanel({ open, view }: { open: boolean; view: BridgeView }) {
+export function TelemetryPanel({ open, view }: PanelProps) {
   const findings = view.latest?.checkup.findings ?? []
   return (
-    <Panel open={open} title="Metrics">
+    <Panel open={open} title="Telemetry">
       {/* auto-fill: as many 160px+ columns as fit */}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-2">
         {metrics(view).map((m) => (

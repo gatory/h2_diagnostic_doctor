@@ -39,10 +39,11 @@ src/
   ui/home/                Home: homeState() (offline/connecting/waiting/preflight/pass/warn/fail),
                           FSMStateBlock (gear row from snapshot.fsm) + BatteryBlock (top left), Clock + ThemeToggle and
                           VerdictBanner (+ findings list) (top centre), RatesHud (top right), StatusBlock (off)
-  ui/MetricsPanel.tsx     the Telemetry tab (for now)
-  ui/ComingSoon.tsx       Replays and Checkup tabs (placeholders)
+  ui/<tab>/<Tab>Panel.tsx one folder per tab: telemetry/, replays/, checkup/, settings/; all take PanelProps
+                          ({ open, view }) and are rendered once in App.tsx
+  ui/ComingSoon.tsx       placeholder body for a tab that isn't built yet
   ui/BottomNav.tsx        connection, tabs
-  ui/Panel.tsx            the sliding side panel the Telemetry/Replays/Checkup tabs use
+  ui/Panel.tsx            the sliding side panel every tab but Home uses; PanelProps
   ui/styles.ts            class sets used in several places: STATUS_TEXT/EDGE/FILL, HUD_BOX
 public/renders/
   h2_description/         H2.urdf + its .stl meshes (served at /renders/...); see docs/robot_models.md
