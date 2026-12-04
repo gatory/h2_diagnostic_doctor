@@ -1,6 +1,6 @@
 // React wrapper for RobotScene: mounts it in a div, shows loading/error over it, and passes on
 // what React knows: panel state (camera framing), theme, checkup's findings (tags), and every
-// bridge message (pose, tilt, and the gear -> gantry stage). Esc flies back from a focused joint.
+// bridge message (pose, tilt, and the gear -> gantry stage). Esc is handled in App.
 
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { BridgeClient } from '../bridge/BridgeClient'
@@ -63,14 +63,6 @@ export function RobotView({ panelOpen, client, theme, findings, dimmed, sceneRef
       stage = next
     })
   }, [client, sceneRef])
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') sceneRef.current?.unfocus()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [sceneRef])
 
   return (
     // [&_canvas]: style the <canvas> three.js adds inside this div. Offline: grey and dim it,

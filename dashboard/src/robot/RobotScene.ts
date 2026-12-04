@@ -5,7 +5,7 @@
 //   scene.setTilt(rpy)             lean the whole robot from the pelvis IMU (roll, pitch)
 //   scene.setStage("gantry", true) hang the robot on the gantry / stand it on the floor (stage.ts)
 //   scene.setFindings(findings)    tag checkup's findings on the body (at most MAX_TAGS)
-//   scene.focusSubject("L_knee")   fly the camera to a joint; scene.unfocus() flies back
+//   scene.focusSubject("L_knee")   fly the camera to a joint; scene.resetView() flies back
 //   scene.setTheme("light")        repaint the backdrop
 
 import * as THREE from 'three'
@@ -45,10 +45,11 @@ const SHELL = new THREE.MeshStandardMaterial({ color: 0xb0b3b7, roughness: 0.32,
 const JOINT = new THREE.MeshStandardMaterial({ color: 0x1c1d20, roughness: 0.6, metalness: 0.2 })
 const BLACK_LINKS = new Set(['waist_yaw_link', 'waist_roll_link']) // "white" in the URDF, black on the robot
 
-// Two framings, one per panel state. Panel open: the robot faces the camera, slid left into
-// the free 40% of the screen. Panel closed (Home): a 45° side view from the robot's left, close
-// enough that the knees sit just below the frame. The camera flies in to the first framing once
-// the model has loaded, and glides between them when the panel toggles.
+// Framings, one per panel state and stage, so what's there fits the frame. Panel closed (Home):
+// from the front-left; on the gantry the whole hoist (floor to boom tip, ~2.6 m), on the floor just
+// the robot (1.83 m), closer. Panel open: straight in front, the robot filling the height, slid left
+// into the free 40% of the screen. The camera flies in to the current framing once the model has
+// loaded, and glides to the new one when the panel toggles or the stage changes.
 const START_DISTANCE = 10
 const INTRO_MS = 2200
 const REFRAME_MS = 700
@@ -69,19 +70,16 @@ const FOG = { near: 6, far: 16 }
 // direction: from the target out to the camera (three.js axes: +X robot's front, -Z robot's left).
 // shiftX: how far the picture slides left, as a fraction of the view's width.
 type Framing = { targetY: number; distance: number; shiftX: number; direction: THREE.Vector3 }
-const FRAMING: Record<'panelOpen' | 'panelClosed', Framing> = {
+const HOME_DIRECTION = new THREE.Vector3(1, 0.1, -0.45).normalize() // ~24° to the robot's left (user's pick, 2026-12-04)
+const PANEL_DIRECTION = new THREE.Vector3(1, 0.05, 0).normalize() // straight in front (user's pick, 2026-12-04)
+const FRAMING: Record<'panelOpen' | 'panelClosed', Record<Stage, Framing>> = {
   panelOpen: {
-    targetY: 0.85,
-    distance: 2.9,
-    shiftX: 0.3,
-    direction: new THREE.Vector3(1, 0.1, -0.12).normalize(), // ~7° to the robot's left
+    gantry: { targetY: 1.2, distance: 3.3, shiftX: 0.3, direction: PANEL_DIRECTION }, // the robot fills the height
+    floor: { targetY: 0.92, distance: 2.8, shiftX: 0.3, direction: PANEL_DIRECTION }, // head to feet
   },
-  // Frame spans ~0.65 m (just above the knees, 0.57 m) to ~1.9 m (head top 1.82 m).
   panelClosed: {
-    targetY: 1.27,
-    distance: 1.75,
-    shiftX: 0,
-    direction: new THREE.Vector3(1, 0.1, -1).normalize(), // 45° to the robot's left
+    gantry: { targetY: 1.4, distance: 3.85, shiftX: 0, direction: HOME_DIRECTION },
+    floor: { targetY: 0.95, distance: 3.4, shiftX: 0, direction: HOME_DIRECTION },
   },
 }
 
@@ -138,7 +136,8 @@ export class RobotScene {
   private controls: OrbitControls
   private resizeObserver: ResizeObserver
   private frame = 0
-  private framing = FRAMING.panelClosed
+  private panelOpen = false
+  private reframeAfterIntro = false // the stage changed during the intro: reframe once it lands
   private move: CameraMove | null = null
   private shiftX = 0
   private direction = new THREE.Vector3() // scratch for camera moves
@@ -327,6 +326,25 @@ export class RobotScene {
       this.stageT = to
     }
     this.applyStageT()
+    this.reframe(animate ? STAGE_MS : REFRAME_MS)
+  }
+
+  /** The framing for the panel state and stage now. */
+  private get framing(): Framing {
+    return FRAMING[this.panelOpen ? 'panelOpen' : 'panelClosed'][this.stage]
+  }
+
+  // Glide to the current framing after the stage changed. Not onto a focused joint (Esc returns to
+  // the new framing), not before the model has loaded (the intro starts there), and not into the
+  // intro's fog-clearing glide (it reframes when that lands).
+  private reframe(ms: number) {
+    if (!this.robot) return this.placeForIntro()
+    if (this.focused) return
+    if (this.move?.clearFog) {
+      this.reframeAfterIntro = true
+      return
+    }
+    this.flyTo(this.framing, ms)
   }
 
   private updateStage() {
@@ -458,17 +476,22 @@ export class RobotScene {
     return true
   }
 
-  /** Back to the normal framing after focusSubject(). */
-  unfocus() {
-    if (!this.focused) return
-    this.focused = null
+  /**
+   * Fly back to the current framing (Home's, or the panel's) from wherever the camera is: a focused
+   * joint, or wherever the user orbited, zoomed or panned to. Not during the intro fly-in.
+   */
+  resetView() {
+    if (!this.robot || this.move?.clearFog) return
+    if (this.focused) {
+      this.focused = null
+      this.options.onFocus?.(null)
+    }
     this.flyTo(this.framing, FOCUS_MS)
-    this.options.onFocus?.(null)
   }
 
   /** Reframe the robot for the side panel, and hide the tags while it's open. */
   setPanelOpen(open: boolean) {
-    this.framing = open ? FRAMING.panelOpen : FRAMING.panelClosed
+    this.panelOpen = open
     this.labelRenderer.domElement.classList.toggle('hidden', open)
     if (this.focused) {
       this.focused = null
@@ -531,6 +554,10 @@ export class RobotScene {
     if (t === 1) {
       this.move = null
       this.controls.enabled = true
+      if (move.clearFog && this.reframeAfterIntro) {
+        this.reframeAfterIntro = false
+        this.flyTo(this.framing, REFRAME_MS)
+      }
     }
   }
 
