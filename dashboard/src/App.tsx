@@ -64,7 +64,7 @@ export default function App() {
         <TelemetryPanel open={tab === 'telemetry'} view={view} />
         <ReplaysPanel open={tab === 'replays'} view={view} />
         <CheckupPanel open={tab === 'checkup'} view={view} />
-        <SettingsPanel open={tab === 'settings'} view={view} />
+        <SettingsPanel open={tab === 'settings'} view={view} address={address} theme={theme} onTheme={setTheme} />
       </main>
       <BottomNav view={view} tab={tab} onTab={setTab} />
     </div>
