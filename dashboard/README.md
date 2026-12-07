@@ -16,9 +16,10 @@ npm run build      # type-check (tsc) and build to dist/
 ```
 
 With data, from `bridge/` in another terminal: `uv run h2-doctor server replay` (the newest
-recording) or `uv run h2-doctor server live`. The page connects to port 8765 on the host that
-served it (`localhost` in dev) and retries every 2 s; `?bridge=ws://<host>:8765` points it elsewhere,
-e.g. at the Thor while the page runs on a laptop.
+recording) or `uv run h2-doctor server live`. Settings → Bridge says where the bridge runs:
+**Robot** (the default, `ws://172.16.68.113:8765`; the IP can be edited) or **This computer**
+(`ws://localhost:8765`, e.g. a local replay). The choice is remembered in the browser; the page retries
+every 2 s. `?bridge=ws://<host>:<port>` in the page's URL overrides it.
 
 ## Layout
 
@@ -28,7 +29,7 @@ src/
   index.css               colour tokens (dark default; data-theme="light" on <html>), the Tailwind theme
                           that turns them into classes (bg-panel, text-ok, ...), and the robot tags' placement
   bridge/protocol.ts      types of the server's messages (match bridge/src/h2_bridge/server/messages.py by hand)
-  bridge/BridgeClient.ts  the WebSocket: newest snapshot only, reconnects, receivedHz(); bridgeUrl()
+  bridge/BridgeClient.ts  the WebSocket: newest snapshot only, reconnects, receivedHz()
   bridge/useBridge.ts     useBridgeClient(), useBridgeView() (panels: re-render at most every 250 ms)
   robot/RobotScene.ts     the 3D view: scene, camera, fly-in through fog, setPose(), setFindings(),
                           focusSubject()/unfocus(), setTheme(), fps
