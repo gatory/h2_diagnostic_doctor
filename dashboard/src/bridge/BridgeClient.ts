@@ -1,7 +1,7 @@
 // The connection to the bridge's WebSocket server: keeps only the newest snapshot, and
 // reconnects on its own (the server may start after the page, or restart).
 //
-//   const client = new BridgeClient(bridgeUrl())
+//   const client = new BridgeClient('ws://172.16.68.113:8765')  // the url comes from useBridgeAddress()
 //   const stop = client.subscribe(() => draw(client.latest))   // after every message / state change
 //   client.close()
 
@@ -11,13 +11,6 @@ export type ConnectionState = 'connecting' | 'open' | 'closed'
 
 const RETRY_MS = 2000
 const RATE_WINDOW_MS = 2000 // receivedHz() averages over this
-const DEFAULT_PORT = 8765 // SERVER_DEFAULTS in bridge/src/h2_bridge/constants.py
-
-/** Where the bridge is: ?bridge=ws://host:port, else port 8765 on the host that served this page. */
-export function bridgeUrl(): string {
-  const fromQuery = new URLSearchParams(window.location.search).get('bridge')
-  return fromQuery ?? `ws://${window.location.hostname || 'localhost'}:${DEFAULT_PORT}`
-}
 
 export class BridgeClient {
   readonly url: string

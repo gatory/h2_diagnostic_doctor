@@ -2,11 +2,12 @@
 // message, no React render); panels use useBridgeView(), which re-renders a few times a second.
 
 import { useEffect, useState } from 'react'
-import { BridgeClient, bridgeUrl, type ConnectionState } from './BridgeClient'
+import { BridgeClient, type ConnectionState } from './BridgeClient'
 import type { SnapshotMessage } from './protocol'
 
-/** One BridgeClient for the component's lifetime (closed on unmount; StrictMode's double mount is fine). */
-export function useBridgeClient(url: string = bridgeUrl()): BridgeClient | null {
+/** One BridgeClient per url (a new url closes the old one; StrictMode's double mount is fine).
+ *  The url comes from useBridgeAddress() in ui/settings/settings.ts. */
+export function useBridgeClient(url: string): BridgeClient | null {
   const [client, setClient] = useState<BridgeClient | null>(null)
   useEffect(() => {
     const created = new BridgeClient(url)

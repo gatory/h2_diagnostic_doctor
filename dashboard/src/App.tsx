@@ -8,6 +8,7 @@ import { CheckupPanel } from './ui/checkup/CheckupPanel'
 import { HomeOverlay } from './ui/home/HomeOverlay'
 import { ReplaysPanel } from './ui/replays/ReplaysPanel'
 import { SettingsPanel } from './ui/settings/SettingsPanel'
+import { useBridgeAddress } from './ui/settings/settings'
 import { TelemetryPanel } from './ui/telemetry/TelemetryPanel'
 
 const THEME_KEY = 'h2-doctor.theme'
@@ -18,7 +19,8 @@ export default function App() {
   const [fps, setFps] = useState(0)
   const [focused, setFocused] = useState<string | null>(null)
   const sceneRef = useRef<RobotScene | null>(null)
-  const client = useBridgeClient()
+  const address = useBridgeAddress() // ?bridge=, else Robot / This computer from Settings (Robot at first)
+  const client = useBridgeClient(address.url)
   const view = useBridgeView(client)
   const findings = view.latest?.checkup.findings ?? NO_FINDINGS
 
