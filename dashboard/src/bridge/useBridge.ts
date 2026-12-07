@@ -22,16 +22,25 @@ export type BridgeView = {
   latest: SnapshotMessage | null
   url: string // where it connects, for "Connecting to ..."
   receivedHz: number // snapshots per second actually arriving
+  bridgeProtocol: number | null // the bridge's protocol number (BridgeClient.bridgeProtocol)
 }
+
+const NOTHING_YET: BridgeView = { state: 'connecting', latest: null, url: '', receivedHz: 0, bridgeProtocol: null }
 
 /** The client's state and newest snapshot, updated at most every `everyMs` (text doesn't need 30 Hz). */
 export function useBridgeView(client: BridgeClient | null, everyMs = 250): BridgeView {
-  const [view, setView] = useState<BridgeView>({ state: 'connecting', latest: null, url: '', receivedHz: 0 })
+  const [view, setView] = useState<BridgeView>(NOTHING_YET)
   useEffect(() => {
     if (!client) return
     let timer = 0
     const update = () =>
-      setView({ state: client.state, latest: client.latest, url: client.url, receivedHz: client.receivedHz() })
+      setView({
+        state: client.state,
+        latest: client.latest,
+        url: client.url,
+        receivedHz: client.receivedHz(),
+        bridgeProtocol: client.bridgeProtocol,
+      })
     update()
     const tick = window.setInterval(update, 1000) // so the rate falls to 0 when messages stop
     const unsubscribe = client.subscribe(() => {

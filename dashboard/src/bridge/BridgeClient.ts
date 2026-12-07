@@ -17,6 +17,8 @@ export class BridgeClient {
   state: ConnectionState = 'connecting'
   /** The newest snapshot; kept after a disconnect (the last thing the bridge said). */
   latest: SnapshotMessage | null = null
+  /** The protocol number in the bridge's newest snapshot message, also one that was ignored for it; null before any. */
+  bridgeProtocol: number | null = null
 
   private socket: WebSocket | null = null
   private listeners = new Set<() => void>()
@@ -82,8 +84,12 @@ export class BridgeClient {
       return // not JSON: ignore it rather than drop the connection
     }
     if (message.type !== 'snapshot') return
+    this.bridgeProtocol = message.protocol
     if (message.protocol !== PROTOCOL) {
-      if (!this.warnedProtocol) console.warn(`bridge speaks protocol ${message.protocol}, dashboard ${PROTOCOL}`)
+      if (!this.warnedProtocol) {
+        console.warn(`bridge speaks protocol ${message.protocol}, dashboard ${PROTOCOL}`)
+        this.notify() // once, so Settings can say why nothing arrives
+      }
       this.warnedProtocol = true
       return
     }
