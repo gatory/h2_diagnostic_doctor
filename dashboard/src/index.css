@@ -35,6 +35,9 @@
   --ok: #3fb950;
   --warn: #d29922;
   --fail: #f85149;
+
+  /* not a verdict: marks a field whose meaning or unit isn't confirmed yet (Telemetry's "?" tags) */
+  --unknown: #a78bfa;
 }
 
 :root[data-theme='light'] {
@@ -51,6 +54,7 @@
   --ok: #1a7f37;
   --warn: #9a6700;
   --fail: #cf222e;
+  --unknown: #6f42c1;
 }
 
 /* ------------------------------------------------------------------ 2. Tailwind theme
@@ -76,6 +80,7 @@
   --color-ok: var(--ok);
   --color-warn: var(--warn);
   --color-fail: var(--fail);
+  --color-unknown: var(--unknown);
 
   --radius-xs: 4px; /* tesla.design.md: one radius everywhere (`rounded-xs`) */
   --font-sans: Inter, -apple-system, system-ui, Arial, sans-serif;
