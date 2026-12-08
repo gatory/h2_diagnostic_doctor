@@ -25,7 +25,8 @@ e.g. at the Thor while the page runs on a laptop.
 ```
 src/
   main.tsx, App.tsx       page shell: tabs, theme (dark/light, remembered), the bridge client
-  index.css               colour tokens (dark default; data-theme="light" on <html>), the Tailwind theme
+  index.css               colour tokens (dark default; data-theme="light" on <html>; --unknown = violet for
+                          unconfirmed fields, not a verdict), the Tailwind theme
                           that turns them into classes (bg-panel, text-ok, ...), and the robot tags' placement
   bridge/protocol.ts      types of the server's messages (match bridge/src/h2_bridge/server/messages.py by hand)
   bridge/BridgeClient.ts  the WebSocket: newest snapshot only, reconnects, receivedHz(); bridgeUrl()
@@ -40,6 +41,18 @@ src/
                           FSMStateBlock (gear row from snapshot.fsm) + BatteryBlock (top left), Clock + ThemeToggle and
                           VerdictBanner (+ findings list) (top centre), RatesHud (top right), StatusBlock (off)
   ui/<tab>/<Tab>Panel.tsx one folder per tab: telemetry/, replays/, checkup/, settings/; all take PanelProps
+  ui/telemetry/           the Telemetry tab: everything in the newest snapshot, drawn rather than listed.
+                          TelemetryPanel.tsx (tiles: source, up time, battery, joints, topics; sticky section
+                          links; redraws only while open), then one file per section: TopicsTable, JointsTable
+                          (by limb), ImuTable (two levels), PowerCard (battery + main board), FsmCard (gear
+                          row), HandsSection (a hand drawn finger by finger, built only while open),
+                          UnknownsTable (switched off for now: UNKNOWNS-OFF in TelemetryPanel.tsx).
+                          marks.tsx = the drawn marks (range dot, bars, sparkline, level, bit grid, tracks);
+                          history.ts = the last 60 s of a few values, kept in the browser for the sparklines;
+                          findingIndex.ts = checkup's findings by subject (every finding, worst colours the
+                          row); unknowns.ts = fields whose meaning isn't confirmed, with a guess and a test.
+                          Rule: marks are neutral; green/amber/red only from a checkup finding; violet "?"
+                          (--unknown) marks an unconfirmed field and is not a verdict
                           ({ open, view }) and are rendered once in App.tsx
   ui/ComingSoon.tsx       placeholder body for a tab that isn't built yet
   ui/BottomNav.tsx        connection, tabs
