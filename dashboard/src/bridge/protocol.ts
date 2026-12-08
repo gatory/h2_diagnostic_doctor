@@ -1,6 +1,6 @@
 // The messages the bridge's WebSocket server sends (bridge/src/h2_bridge/server/messages.py).
-// Hand-written to match it: the dashboard never imports from bridge/. Only the parts the
-// dashboard reads are typed in detail; the rest are left loose until something uses them.
+// Hand-written to match it: the dashboard never imports from bridge/. Every part of the
+// snapshot is typed in detail (body, IMUs, hands, battery, board, FSM, topics) and so is checkup.
 // Every number can be null: NaN/inf from the robot arrive as null.
 
 /** Bump together with PROTOCOL in messages.py. A message with another protocol is ignored. */
@@ -68,6 +68,40 @@ export type Finding = {
   since: number | null // the source's clock
 }
 
+/** One Dex5 hand motor (snapshot.py HandMotor). */
+export type HandMotor = {
+  slot: number
+  name: string
+  q: number | null // rad
+  dq: number | null
+  tau: number | null
+  temperature: number | null // null for the position-only thumb slots
+  mode: number
+  motorstate: number
+  lower: number // rad, the spec range (robot/joints.py)
+  upper: number
+}
+
+/** One hand's state, rt/dex5/<side>/state (snapshot.py Hand). */
+export type Hand = {
+  side: string // "left" / "right"
+  motors: HandMotor[] // slots 0..19 in order
+  pad_max: (number | null)[] // the highest reading of each of the 16 pressure pads
+  error: number[] // [0, 0] on a healthy hand
+  power_v: number | null
+  power_a: number | null
+  system_v: number | null
+  imu: Imu
+}
+
+/** rt/lf/mainboardstate (snapshot.py Board). Which parts the temperatures are, and the rest: unknown. */
+export type Board = {
+  temperatures: number[]
+  fans: number[] // raw, meaning unknown
+  state: number[] // raw, meaning unknown
+  value: (number | null)[] // raw, meaning unknown
+}
+
 /** The robot's FSM state: the live source's FSM poller's newest answer (snapshot.py Fsm). */
 export type Fsm = {
   fsm_id: number | null // null when the robot didn't answer
@@ -82,9 +116,9 @@ export type Snapshot = {
   topics: Record<string, TopicStatus>
   body: Body | null // null before the first message
   torso_imu: Imu | null
-  hands: { left: unknown; right: unknown } // not used by the dashboard yet
+  hands: { left: Hand | null; right: Hand | null } // null before that hand's first message
   battery: Battery | null
-  board: unknown
+  board: Board | null
   fsm?: Fsm | null // null before the first answer; missing from bridges older than the FSM poller
   bad: string[] // topics whose newest message had an unexpected shape
 }
