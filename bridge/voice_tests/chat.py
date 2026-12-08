@@ -35,10 +35,14 @@ MAX_TOKENS = 4000  # includes thinking; the prompt keeps spoken replies short an
 # TtsMaker speaker_id per language. Documented: 0 Chinese, 1 English; 6 picked by ear (2026-12-01).
 ENGLISH_VOICE = 6
 CHINESE_VOICE = 0
+# Sampling temperature for the local (Ollama) model: higher = more varied and creative, lower = more
+# predictable. Around 0.2 is steady, 0.7 is typical, above 1.2 starts to ramble. Claude doesn't take it.
+TEMPERATURE = 1.0
 
-SYSTEM = """You are the voice of a Unitree H2 humanoid robot, talking with people in a lab.
+SYSTEM = """You are Perseus, a Unitree H2 humanoid robot, talking with patient in a dental office / environment. Perseus is your
+name: use it when asked who you are, and answer to it. In Chinese replies, call yourself 珀尔修斯.
 Everything you write is read aloud by a text-to-speech engine, so:
-- Answer in one to three short spoken sentences unless asked for more.
+- Keep answers short and simple, but polite and professional 
 - Plain words only: no markdown, lists, emoji, code, or URLs. Write numbers and units as they're spoken.
 - Reply in the language the person used: English, or Mandarin Chinese in simplified characters.
 - Never mix languages in one reply (the voice can only speak one): in Chinese replies, write names
@@ -204,8 +208,9 @@ class LocalBrain:
     URL = "http://127.0.0.1:11434/api/chat"
     KEEP_MESSAGES = 20  # recent turns sent along; older ones are dropped to keep replies fast
 
-    def __init__(self, model):
+    def __init__(self, model, temperature=TEMPERATURE):
         self.model = model
+        self.temperature = temperature
         self.messages = []
         # Thinking models (qwen3, ...) would reason before every reply: slow for speech, so ask for it off.
         # Models without thinking reject the field; then we stop sending it.
@@ -219,7 +224,7 @@ class LocalBrain:
             "messages": [{"role": "system", "content": SYSTEM}] + self.messages[-self.KEEP_MESSAGES:],
             "stream": False,
             "keep_alive": "30m",  # keep the model loaded between turns
-            "options": {"num_ctx": 4096},
+            "options": {"num_ctx": 4096, "temperature": self.temperature},
         }
         if self.think_off:
             body["think"] = False
@@ -271,13 +276,16 @@ def main():
                         help="TtsMaker speaker_id for English replies (default: %(default)s)")
     parser.add_argument("--zh-voice", type=int, default=CHINESE_VOICE, metavar="ID",
                         help="TtsMaker speaker_id for Chinese replies (default: %(default)s)")
+    parser.add_argument("--temperature", type=float, default=TEMPERATURE, metavar="T",
+                        help="how varied the --local model's replies are: higher = more creative, "
+                             "lower = more predictable (default: %(default)s; Claude ignores it)")
     args = parser.parse_args()
     if not args.no_robot and not args.interface:
         parser.error("give the interface (e.g. eth10), or --no-robot")
     if args.no_robot and args.asr:
         parser.error("--asr needs the robot")
 
-    brain = LocalBrain(args.local) if args.local else Brain()
+    brain = LocalBrain(args.local, args.temperature) if args.local else Brain()
     robot = None if args.no_robot else Robot(args.interface, args.led)
     print("Talk to the robot. " + ("Speak to it." if args.asr else "Type and press Enter.") + " Ctrl-C to quit.\n")
 

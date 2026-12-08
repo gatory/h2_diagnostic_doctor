@@ -104,7 +104,7 @@ you speak -> Unitree's ASR (PC1) -> rt/audio_msg (text)
           -> TtsMaker(reply, voice 6 or 0) -> the robot's speaker
 ```
 
-- **Instructions to the model** (`SYSTEM` at the top of `chat.py`): 1-3 short spoken sentences, no markdown, answer in the language the person used, never mix languages in one reply.
+- **Instructions to the model** (`SYSTEM` at the top of `chat.py`): its name is Perseus, 1-2 short and simple spoken sentences, no markdown, answer in the language the person used, never mix languages in one reply.
 - **Voice per reply:** mostly Chinese characters -> Chinese voice, otherwise the English voice.
 - **Filters on what it hears:** ignores what arrives while the robot speaks and for 1 s after (it hears itself), and anything with fewer than 2 Latin letters or Chinese characters (noise junk).
 - **Turn-taking:** after each reply it waits for `play_state` 0 before listening again.

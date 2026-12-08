@@ -29,7 +29,7 @@ uv run --with anthropic python voice_tests/chat.py eth10 --asr    # you speak (m
 uv run --with anthropic python voice_tests/chat.py --no-robot     # try the conversation without the robot
 ```
 
-Model `claude-opus-5-5` at effort `low`, with replies kept to 1-3 spoken sentences by the system prompt (`MODEL`, `EFFORT`, `SYSTEM` at the top of the file). Each reply waits for the robot to finish speaking (`play_state`). With `--asr` it ignores what it hears while speaking and for 1 s after (the robot hearing itself), and anything under 0.5 confidence. Claude gets no tools: the conversation can't move the robot.
+Model `claude-opus-5-5` at effort `low`, with the robot's name (Perseus) and short, simple replies (1-2 spoken sentences) set by the system prompt (`MODEL`, `EFFORT`, `SYSTEM` at the top of the file). `--temperature T` (default `TEMPERATURE` = 1.0) sets how varied a `--local` model's replies are: higher is more creative, lower more predictable; Claude doesn't take a temperature. Each reply waits for the robot to finish speaking (`play_state`). With `--asr` it ignores what it hears while speaking and for 1 s after (the robot hearing itself), and anything under 0.5 confidence. Claude gets no tools: the conversation can't move the robot.
 
 ## First run (on the Thor, from `bridge/`)
 
