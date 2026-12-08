@@ -114,3 +114,20 @@ From `h2-doctor discovery modes` (query-only getters, `bridge/src/h2_bridge/robo
 - **Normal mode (2026-11-27):** everything that's asked answers within milliseconds. CheckMode -> `{"form": "0", "name": "ai"}`; GetFsmId 0; GetArmSdkStatus True. GetBalanceMode / GetStandHeight / GetSwingHeight give error 7301. That code isn't in the SDK's list; it probably means "not available in this FSM" (*unconfirmed*). The five gears' FSM ids are in `bridge/src/h2_bridge/robot/fsm.py`.
 - **Development mode (2026-12-02):** only CheckMode answers, with the same `{"form": "0", "name": "ai"}`, so it can't tell the two modes apart. Every `loco` getter fails with 3102 after the whole timeout: the SDK found nobody listening on `rt/api/sport/request` and never sent. So Unitree's walking controller ("sport" service) isn't running, which fits a mode meant for low-level control. The FSM poller gets 3102 too; the dashboard's gear row stays red with "No walking controller to ask (development mode?)" on hover, and `telemetry watch` shows `FSM no loco service`. The SDK prints `[ClientStub] send request error` once per query.
 - *Open:* confirm with `discovery topics --save` then `discovery show -e rt/api/sport/request` in both modes (the sport service's reader should be missing in development mode). Is there a query that names development mode directly?
+
+## Battery, main board and hand IMU fields: what's settled (2026-12-07)
+
+Hands, battery and main board aren't in Unitree's SDK docs (see "Official LowState_ field meanings"), so these come from watching the robot with the dashboard's Telemetry tab. Its "Unknowns" section (`dashboard/src/ui/telemetry/unknowns.ts`) keeps the list of what is still open, with a guess and a test for each.
+
+| Field | Finding | In the dashboard |
+|---|---|---|
+| `BmsState_.temperature` (5 values, 20-28 at rest) | **°C** | dots on a 0-100 °C track |
+| `MainBoardState_.temperature` (4 values, 29-53 at rest) | **°C** | dots on a 0-100 °C track |
+| `MotorState_.temperature` (body: surface and winding; hands: one per motor) | **taken as °C.** A working default, not measured against a thermometer; the docs give no unit | bars, full at 100 °C |
+| `MainBoardState_.fan_state` (6 values) | **never filled in:** all six read 0 while the fans can be heard running. It isn't a fan speed we can use | hidden while all 0 |
+| `MainBoardState_.value` (6 values) | **never filled in:** always 0.0 | hidden while all 0 |
+| hand `IMUState_.rpy` (both hands) | **never filled in:** always `[0, 0, 0]`, while the hand's gyro and accel do change | hidden while all 0 |
+
+- A field that is hidden while 0 shows up again by itself if it ever reads something else, so a firmware update that starts filling one in won't go unnoticed.
+- **Checkup still judges none of these.** The battery and main board temperatures are now a confirmed unit, so a temperature rule is possible; it needs limits first (Unitree publishes none), which means recording what a healthy robot reaches under load.
+- *Still open* (each with a test in the Unknowns section): the body IMUs' `temperature` (78-81: °C of a heated chip, or °F), the hand IMUs' `temperature` (6489-6509, probably hundredths of a °C), `MotorState_.mode` (10 on the body, 1 on the hands, 0 on the thumbs), `BmsState_.current` (probably mA, negative while discharging), `BmsState_.bmsstate` and `MainBoardState_.state` (look like status flags), the hands' `power_v` / `system_v` (~2.4, maybe tens of volts), the pressure pads' unit, `tau_est`'s unit, and `mode_machine`.
