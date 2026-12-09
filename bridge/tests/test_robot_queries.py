@@ -31,14 +31,14 @@ class _FakeClient:
 
 
 def _queries(**fake):
-    clients = {"motion_switcher": _FakeClient(**fake), "loco": _FakeClient(**fake)}
+    clients = {"motion_switcher": _FakeClient(**fake), "loco": _FakeClient(**fake), "voice": _FakeClient(**fake)}
     return RobotQueries(clients=clients), clients
 
 
 def test_only_allowlisted_getters_are_called():
     queries, clients = _queries()
     queries.ask_all()
-    called = clients["motion_switcher"].calls + clients["loco"].calls
+    called = clients["motion_switcher"].calls + clients["loco"].calls + clients["voice"].calls
     assert sorted(called) == sorted(method for _, method, _ in QUERIES.values())
     assert all(m.startswith(("Get", "Check")) for m in called)
 
