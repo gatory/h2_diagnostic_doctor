@@ -195,6 +195,22 @@ uv run python motion_tests/set_fsm.py eth10           # on the Jetson; robot on 
 
 `set_fsm.py` switches the FSM state (`LocoClient.SetFsmId`), one confirmed step at a time: it offers only the core states (ids below 100000, never motion clips), and you type each target twice. With `--allow-mimic` it also offers the HumanMimic players 502/503, only from Ready (4), typed by name, then watched for 15 s. It never sends Move or velocity, and Ctrl-C sends nothing: Unitree's controller keeps holding the robot between requests.
 
+### `features/`: scripts that add an ability to the robot
+
+Also not part of `h2-doctor`, and never imported by it. Same rules as `motion_tests/`. Run them from `bridge/`. Each folder has its own README with every command:
+
+| Folder | Does | Moves the robot? |
+|---|---|---|
+| `features/head_track/` | the head follows a person: YOLO in a container finds people in the head camera, `head_follow.py` turns the head (uses `head_lowcmd.py`'s `HeadTest`). `head_shadow.py` only prints what it would do | **yes**, the head, through `rt/lowcmd`: gantry only (`docs/head_tracking_runbook.md`) |
+| `features/voice/` | speak (`say.py`), listen (`listen.py`), hold a conversation (`chat.py`, Ollama or Claude) | no; sets volume and light strip (`docs/voice.md`) |
+| `features/vision/` | ask what the head camera sees, typed (`look_chat.py`) or spoken (`look_talk.py`), through an Ollama vision model | no; plays sound and sets the light strip |
+
+```bash
+uv run python features/head_track/head_follow.py --dry-run   # no robot: print what it would send
+uv run python features/voice/say.py eth10                    # the robot says hello
+uv run python features/vision/look_chat.py --help
+```
+
 ### Saved files
 
 Saved files go in `bridge/outputs/` (ignored by git), organized by group and date:

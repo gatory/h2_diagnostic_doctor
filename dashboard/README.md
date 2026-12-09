@@ -42,6 +42,7 @@ src/
                           FSMStateBlock (gear row from snapshot.fsm) + BatteryBlock (top left), Clock + ThemeToggle and
                           VerdictBanner (+ findings list) (top centre), RatesHud (top right), StatusBlock (off)
   ui/<tab>/<Tab>Panel.tsx one folder per tab: telemetry/, replays/, checkup/, settings/; all take PanelProps
+                          ({ open, view }) and are rendered once in App.tsx
   ui/telemetry/           the Telemetry tab: everything in the newest snapshot, drawn rather than listed.
                           TelemetryPanel.tsx (tiles: source, up time, battery, joints, topics; sticky section
                           links; redraws only while open), then one file per section: TopicsTable, JointsTable
@@ -54,7 +55,15 @@ src/
                           row); unknowns.ts = fields whose meaning isn't confirmed, with a guess and a test.
                           Rule: marks are neutral; green/amber/red only from a checkup finding; violet "?"
                           (--unknown) marks an unconfirmed field and is not a verdict
-                          ({ open, view }) and are rendered once in App.tsx
+  ui/checkup/             the Checkup tab, from what the server already sends (checkup.now, worst, running_s,
+                          preflight, findings): summary tiles, preflight bar, current findings grouped by rule
+                          (RuleRow), and EpisodeLog: when each finding started and cleared since this page opened
+                          (episodes.ts, pure, kept in the browser). words.ts = status and rule-id words.
+                          No list of passing rules yet: the bridge doesn't send one
+  ui/settings/            the Settings tab: bridge address (AddressField: Robot / This computer, Thor IP;
+                          settings.ts = useBridgeAddress(), the one way to change the bridge URL, called once in
+                          App.tsx), theme, connection info; controls.tsx = shared Row and Segmented
+  ui/replays/             placeholder (ComingSoon) until the bridge can list and play recordings
   ui/ComingSoon.tsx       placeholder body for a tab that isn't built yet
   ui/BottomNav.tsx        connection, tabs
   ui/Panel.tsx            the sliding side panel every tab but Home uses; PanelProps

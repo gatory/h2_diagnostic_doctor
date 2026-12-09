@@ -1,6 +1,6 @@
 # Head tracking (sanity check)
 
-The head follows a person seen by the head camera. Throwaway experiment; see `docs/checklist.md`.
+The head follows a person seen by the head camera. Started as a throwaway experiment; now one of the robot's features (`bridge/features/`).
 
 | File | Runs where | Does |
 |---|---|---|
