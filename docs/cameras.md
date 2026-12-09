@@ -197,3 +197,43 @@ ffplay -fflags nobuffer -flags low_delay -framedrop \
 6. **Boot:** the camera bring-up (`set_i2c3.sh`, `load_modules.sh`) and the relay as systemd services. *Open:* does the normal `nvargus-daemon` service work, or does it need the readme's settings (`enableCamInfiniteTimeout=1`)? Test by capturing with only the normal service running.
 
 **Measure along the way:** Thor CPU of the relay and pipelines (step 4, `top`), PC2 CPU of ffmpeg (step 2), and the delay as seen in the dashboard.
+
+## Unitree stereo/depth service (not on this robot yet, checked 2026-12-09)
+
+Unitree's H2 SDK guide, page "Bilateral Data Stream Acquisition Interface" (updated 2026-11-26), describes a service on PC1 that streams the head stereo pair and a **depth map**. **Our robot's firmware doesn't have it**: `robot_state`'s service list has no "Stereo patch PC1" or other stereo/depth service. The guide says to ask Unitree support for an upgrade in that case. Until then this section is only the plan.
+
+### What the service provides
+
+| Stream | How | Format |
+|---|---|---|
+| Right eye, full size, not undistorted | RTP/H.264 over **UDP 5002**, pushed to one receiver | 1920 x 1080 @ 15 fps |
+| Left eye | RTP/H.264, **UDP 5004** | 544 x 448 @ 10 fps |
+| Right eye | RTP/H.264, **UDP 5006** | 544 x 448 @ 10 fps |
+| Depth | **TCP 192.168.123.161:5000**, the receiver connects | 544 x 448 @ 10 fps, 16-bit, millimetres |
+
+- **Receiver IP:** the video goes to one address only, default `192.168.123.170`. Set it with `curl "http://192.168.123.161:9080/set?ip=<receiver>"` (or the page at `http://192.168.123.161:9080/`), then restart the service.
+- **`video_hub` must be stopped first**, because it probably uses the same cameras. Only do that when starting this service; on its own it gives nothing and stops the app's camera view.
+- **Unitree's depth client** (`unitree-dep-img`, x86 `.deb`) writes the frames into a fake camera, `/dev/video-dep` (`v4l2loopback`), for `ffplay` and their `depth16_show.py`. We don't need it: the protocol is simple (C source in `/opt/dep_img_send/` on the lab Ubuntu PC, 172.16.68.6). Each frame is a header starting with the magic `'Y16 '` (0x59313620), with width, height and a sequence number, then width x height `uint16` pixels in mm (487,424 bytes for 544 x 448). Read it directly over TCP; it works on the Thor (ARM) too.
+
+### Where it has to run: the Thor
+
+- **PC1 (`.161`) is locked** (no SSH) and only exposes services. The Thor's `eth10` (`192.168.123.163`) reaches it (ping, DDS).
+- **The lab PC's robot cable doesn't:** its USB Ethernet port (`192.168.123.170`, the service's default receiver) reaches PC2 and the Thor but not PC1, and sees no DDS traffic.
+- So the receiver IP becomes the Thor, `192.168.123.163`, and the depth reader runs there. Like the other video, it goes through the camera relay, not `h2_bridge` (see the plan above).
+
+### Switching services: `RobotStateClient` (instead of the app)
+
+`unitree_sdk2py.go2.robot_state.robot_state_client.RobotStateClient`: `ServiceList()` (read-only) and `ServiceSwitch(name, on)`. It answers from the Thor on `eth10`; wait ~1.5 s after `Init()` (DDS discovery) or calls fail with 3102.
+
+- **`status`: 0 = running, 1 = stopped** (`basic_service`, `robot_state`, `vui_service` all show 0).
+- **`protect=1`:** can't be switched (`basic_service`, `robot_state`, `webrtc_bridge`, `webrtc_signal_server`).
+- On 2026-12-09, 27 services; stopped: `auto_test_arm`, `auto_test_low`, `ota_box`, `shoujuan_service`. `video_hub` running.
+
+### Steps once Unitree's update is in
+
+1. `ServiceList()` again: find the stereo service's exact name.
+2. `ServiceSwitch("video_hub", False)`, then switch the stereo service on.
+3. `curl "http://192.168.123.161:9080/set?ip=192.168.123.163"`, restart the stereo service.
+4. On the Thor: check the RGB streams (the guide's `udpsrc port=5002 ! application/x-rtp,...` pipelines, with `fakesink` instead of a window) and that TCP 5000 accepts a connection.
+5. Check whether our own Argus head streams still work while the service runs (does it use the same sensors?).
+6. Add depth to the relay and a depth tile to the camera panel (raw mm values, coloured in the browser, so the distance under the cursor can be shown).
