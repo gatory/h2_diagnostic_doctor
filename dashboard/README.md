@@ -47,7 +47,7 @@ src/
                           links; redraws only while open), then one file per section: TopicsTable, JointsTable
                           (by limb), ImuTable (two levels), PowerCard (battery + main board), FsmCard (gear
                           row), HandsSection (a hand drawn finger by finger, built only while open),
-                          UnknownsTable (switched off for now: UNKNOWNS-OFF in TelemetryPanel.tsx).
+                          UnknownsTable.
                           marks.tsx = the drawn marks (range dot, bars, sparkline, level, bit grid, tracks);
                           history.ts = the last 60 s of a few values, kept in the browser for the sparklines;
                           findingIndex.ts = checkup's findings by subject (every finding, worst colours the

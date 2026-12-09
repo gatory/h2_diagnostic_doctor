@@ -1,6 +1,5 @@
 // The Telemetry tab: everything the robot reports right now, from the newest snapshot. Headline tiles,
-// then topics, joints, IMUs, battery, board, FSM, hands (and the unknown fields: switched off for now,
-// see UNKNOWNS-OFF). Checkup's own results
+// then topics, joints, IMUs, battery, board, FSM, hands and the unknown fields. Checkup's own results
 // (its verdict, the list of findings) live in the Checkup tab; here they only colour the rows they are about.
 // Values are drawn (marks.tsx: dots in a range, bars, the last minute as a line) so they read at a glance;
 // the numbers are still there, mostly on hover.
@@ -26,8 +25,7 @@ import { BatteryCard, BoardCard } from './PowerCard'
 import { Section } from './Section'
 import { TopicsTable } from './TopicsTable'
 import { guessTitle } from './unknowns'
-// UNKNOWNS-OFF (1/3). TODO(2026-12-08): the Unknowns section is switched off for now. To bring it back, uncomment the three places marked UNKNOWNS-OFF in this file (the import, the nav entry, the section).
-// import { UnknownsTable } from './UnknownsTable'
+import { UnknownsTable } from './UnknownsTable'
 
 // In AB mode (mode_pr 1) these body slots (ankles, waist) report a raw motor position, not an angle.
 // PR_LINKAGE_JOINTS / MODE_AB in bridge/src/h2_bridge/robot/joints.py.
@@ -42,8 +40,7 @@ const SECTIONS = [
   ['tm-board', 'Board'],
   ['tm-fsm', 'FSM'],
   ['tm-hands', 'Hands'],
-  // UNKNOWNS-OFF (2/3)
-  // ['tm-unknowns', 'Unknowns'],
+  ['tm-unknowns', 'Unknowns'],
 ] as const
 
 // The Source tile's look per source. These are identity colours (which kind of data this is), not
@@ -228,13 +225,11 @@ const PanelBody = memo(function PanelBody({ view, history }: { view: BridgeView;
         </>
       )}
 
-      {/* UNKNOWNS-OFF (3/3)
       {snap && (
         <Section id="tm-unknowns" title="Unknowns" aside="guesses to check, not verdicts · easiest test first; steps 1 to 3 fit in one recording">
           <UnknownsTable snap={snap} />
         </Section>
       )}
-      */}
     </>
   )
 })
