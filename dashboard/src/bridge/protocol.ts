@@ -123,6 +123,15 @@ export type Snapshot = {
   bad: string[] // topics whose newest message had an unexpected shape
 }
 
+/** The Features tab's controls: CommandDesk.state() in bridge/src/h2_bridge/server/commands.py. */
+export type Controls = {
+  enabled: boolean // commands accepted (with the key): a live bridge with H2_COMMAND_KEY set
+  off_reason: string | null // why not, in words
+  busy: number // commands waiting or running on the bridge
+  volume: { value: number | null; code: number; age_s: number | null } | null // asked every 2 s; value = last good
+  led: number[] | null // [r, g, b] last set through the bridge (the robot can't be asked)
+}
+
 export type SnapshotMessage = {
   type: 'snapshot'
   protocol: number
@@ -137,4 +146,33 @@ export type SnapshotMessage = {
     preflight: boolean // still in preflight: show progress, not a verdict
     findings: Finding[] // worst first
   }
+  controls?: Controls | null // null on a bridge without commands; missing from older bridges
+}
+
+/** The commands the bridge accepts (robot_commands.COMMANDS), with their arguments. */
+export type CommandArgs = {
+  set_volume: { volume: number } // 0-100
+  set_led: { r: number; g: number; b: number } // 0-255 each
+}
+export type CommandName = keyof CommandArgs
+
+/** What the browser sends; only this browser gets the reply. */
+export type CommandMessage<N extends CommandName = CommandName> = {
+  type: 'command'
+  id: string // echoed in the reply
+  key: string // the command key from Settings
+  name: N
+  args: CommandArgs[N]
+}
+
+/** The bridge's answer to one command, to the browser that sent it. */
+export type ReplyMessage = {
+  type: 'reply'
+  protocol: number
+  id: string | null
+  name: string
+  status: 'done' | 'failed' | 'refused' // refused: never reached the robot; failed: the robot said no
+  error: string // '' when done
+  code: number | null // the robot's RPC code, when it was asked
+  seconds: number | null
 }

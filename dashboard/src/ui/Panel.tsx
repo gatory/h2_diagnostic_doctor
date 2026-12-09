@@ -1,10 +1,10 @@
-// The side panel used by the Telemetry, Replays, Checkup and Settings tabs: a card over the right 60% of
+// The side panel used by the Telemetry, Replays, Checkup, Features and Settings tabs: a card over the right 60% of
 // the screen that slides in from the right edge (0.7 s, matching the camera's REFRAME_MS).
 
 import type { ReactNode } from 'react'
 import type { BridgeView } from '../bridge/useBridge'
 
-/** What App.tsx gives every tab's panel (ui/<tab>/<Tab>Panel.tsx). Same for all four, so App.tsx stays put. */
+/** What App.tsx gives every tab's panel (ui/<tab>/<Tab>Panel.tsx). Settings and Features add their own extras. */
 export type PanelProps = { open: boolean; view: BridgeView }
 
 export function Panel({ open, title, children }: { open: boolean; title: string; children: ReactNode }) {

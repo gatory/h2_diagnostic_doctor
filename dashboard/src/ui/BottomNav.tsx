@@ -7,7 +7,7 @@
 // None of them grow; justify-between puts the free space between them. On a narrow screen the side
 // texts shrink and end in "…" (min-w-0 + truncate) instead of pushing the tabs out of the bar.
 
-import { ClockCounterClockwise, GearSix, House, Pulse, Stethoscope, type Icon } from '@phosphor-icons/react'
+import { ClockCounterClockwise, GearSix, House, Pulse, SlidersHorizontal, Stethoscope, type Icon } from '@phosphor-icons/react'
 import type { BridgeView } from '../bridge/useBridge'
 
 // Each tab's tile colour. Green, amber and red are left out on purpose: on this dashboard they
@@ -17,7 +17,7 @@ export const TABS = [
   { id: 'telemetry', label: 'Telemetry', Icon: Pulse, colour: 'bg-violet-500' },
   { id: 'replays', label: 'Replays', Icon: ClockCounterClockwise, colour: 'bg-pink-500' },
   { id: 'checkup', label: 'Checkup', Icon: Stethoscope, colour: 'bg-cyan-600' },
-  // Settings: a placeholder for now (its panel says "coming soon"); it makes five, so Replays sits in the middle.
+  { id: 'features', label: 'Features', Icon: SlidersHorizontal, colour: 'bg-blue-600' }, // controls for bridge/features/
   { id: 'settings', label: 'Settings', Icon: GearSix, colour: 'bg-indigo-500' },
 ] as const satisfies readonly { id: string; label: string; Icon: Icon; colour: string }[]
 export type Tab = (typeof TABS)[number]['id']
@@ -50,7 +50,7 @@ export function BottomNav({ view, tab, onTab }: Props) {
         <span className="truncate">{text}</span>
       </span>
 
-      <div className="flex flex-none gap-20">
+      <div className="flex flex-none gap-16">
         {TABS.map(({ id, label, Icon, colour }) => (
           // group: the label below reacts to this button's hover/focus (group-hover, group-focus-visible)
           <button

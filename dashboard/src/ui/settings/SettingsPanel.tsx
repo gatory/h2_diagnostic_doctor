@@ -1,5 +1,6 @@
-// The Settings tab: the bridge address, the theme, and what the connection is doing right now.
-// The address logic is in settings.ts (useBridgeAddress, called once in App.tsx); this only draws it.
+// The Settings tab: the bridge address, the command key, the theme, and what the connection is doing
+// right now. The address logic is in settings.ts and the key's in commandKey.ts (both hooks called once
+// in App.tsx); this only draws them.
 
 import type { ReactNode } from 'react'
 import { PROTOCOL } from '../../bridge/protocol'
@@ -7,11 +8,14 @@ import type { BridgeView } from '../../bridge/useBridge'
 import type { Theme } from '../../robot/backdrop'
 import { Panel, type PanelProps } from '../Panel'
 import { AddressField } from './AddressField'
+import { CommandKeyField } from './CommandKeyField'
+import type { CommandKey } from './commandKey'
 import { Row, Segmented, type Option } from './controls'
 import type { BridgeAddress } from './settings'
 
 type SettingsProps = PanelProps & {
   address: BridgeAddress
+  commandKey: CommandKey
   theme: Theme
   onTheme: (theme: Theme) => void
 }
@@ -22,12 +26,15 @@ const THEMES: Option<Theme>[] = [
   { value: 'light', label: 'Light' },
 ]
 
-export function SettingsPanel({ open, view, address, theme, onTheme }: SettingsProps) {
+export function SettingsPanel({ open, view, address, commandKey, theme, onTheme }: SettingsProps) {
   return (
     <Panel open={open} title="Settings">
       <div className="grid max-w-[640px] gap-8">
         <Section title="Bridge">
           <AddressField address={address} />
+        </Section>
+        <Section title="Commands">
+          <CommandKeyField commandKey={commandKey} controls={view.latest?.controls} />
         </Section>
         <Section title="Appearance">
           <Row label="Theme">
