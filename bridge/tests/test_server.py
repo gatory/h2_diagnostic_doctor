@@ -163,3 +163,14 @@ def _wait_for_client(server, timeout=2.0):
     while not server.clients:
         assert time.monotonic() < end, "client never registered"
         time.sleep(0.005)
+
+
+def test_controls_are_null_without_a_desk_and_sent_with_one():
+    from h2_bridge.server.commands import CommandDesk
+
+    source, builder, checkup = _judged()
+    assert snapshot_message(builder.snapshot(source.now()), checkup, live=False)["controls"] is None
+    controls = CommandDesk(None, live=False).state()
+    msg = snapshot_message(builder.snapshot(source.now()), checkup, live=False, controls=controls)
+    assert msg["controls"]["enabled"] is False and msg["controls"]["off_reason"]
+    json.dumps(msg, allow_nan=False)

@@ -7,6 +7,10 @@
 Both run the one poll loop with the snapshot builder, checkup and the
 SnapshotPublisher, at --rate polls (and messages) a second. This module only
 parses arguments and picks the source; the server is h2_bridge.server.
+
+`server live` also takes the dashboard's commands (server/commands.py) when a
+command key is set (H2_COMMAND_KEY, in the environment or bridge/.env); without
+one, and always on a replay, every command is refused.
 """
 
 import argparse
@@ -21,8 +25,12 @@ examples:
   h2-doctor server --port 9000 --rate 10 live   another port, 10 messages a second
 
 Each message is one complete snapshot plus checkup's verdicts (see
-h2_bridge/server/messages.py). Read-only: nothing sent to the robot, and
-anything a browser sends is ignored.
+h2_bridge/server/messages.py).
+
+Commands from the dashboard (speaker volume, light strip colour) are
+accepted only by `server live`, only with H2_COMMAND_KEY set (environment or
+bridge/.env, 8+ characters), and only from a browser that sends the same key.
+Each one is logged to outputs/commands/. Without a key: read-only.
 """
 
 
@@ -58,7 +66,8 @@ def register(commands):
         "live",
         help="Serve the robot's core topics",
         description="Subscribe to the core topics and serve them until Ctrl-C. Needs the robot's "
-                    "network (see the global --iface / --domain). Read-only.",
+                    "network (see the global --iface / --domain). Takes the dashboard's commands "
+                    "only if H2_COMMAND_KEY is set; read-only otherwise.",
     )
     live.set_defaults(func=_cmd_live)
 
@@ -95,7 +104,8 @@ def _cmd_live(args):
             if source.fsm_error:
                 err.print(f"[yellow]{source.fsm_error}[/]: serving without the FSM state")
             what = f"the {len(CORE_TOPICS)} core topics on [bold]{args.interface}[/] (domain {args.domain_id})"
-            return _serve(err, source, what, args)
+            with _live_desk(err, args.interface) as desk:  # after the source started DDS
+                return _serve(err, source, what, args, desk)
     except (TopicError, DDSError) as e:
         err.print(f"[bold red]Can't watch:[/] {e}")
         return 1
@@ -124,10 +134,67 @@ def _cmd_replay(args):
         err.print(f"[bold red]Can't replay:[/] {e}")
         return 1
     with source:
-        return _serve(err, source, f"[bold]{path}[/] at {args.speed:g}x", args)
+        from h2_bridge.server.commands import CommandDesk
+
+        return _serve(err, source, f"[bold]{path}[/] at {args.speed:g}x", args, CommandDesk(None, live=False))
 
 
-def _serve(err, source, what, args):
+def _live_desk(err, interface):
+    """The CommandDesk for `server live`: the key, the voice clients, and the log. Needs init_dds() first.
+    Without a key it still asks the volume (a getter), but never makes the setters' client."""
+    from h2_bridge.robot_commands import RobotCommands
+    from h2_bridge.robot_queries import RobotQueries
+    from h2_bridge.server.command_key import KEY_VARIABLE, BadKeyError, load_key
+    from h2_bridge.server.commands import CommandDesk
+
+    try:
+        key = load_key()
+    except BadKeyError as e:
+        err.print(f"[yellow]{e}[/]: commands are off")
+        key = None
+    queries = robot = robot_error = None
+    try:
+        queries = RobotQueries(timeout_s=1.0, services=("voice",))
+        if key is not None:
+            robot = RobotCommands()
+    except Exception as e:  # the telemetry matters more: serve without them
+        robot_error = f"can't reach the voice service client: {e}"
+        err.print(f"[yellow]{robot_error}[/]")
+    if key is None:
+        err.print(f"Commands: [bold]off[/] (no {KEY_VARIABLE}); read-only.")
+    else:
+        err.print("Commands: [bold]on[/] for browsers that send the key; logged to outputs/commands/.")
+    return CommandDesk(key, live=True, robot=robot, queries=queries, robot_error=robot_error,
+                       log=_CommandLog(err, interface)).start()
+
+
+class _CommandLog:
+    """Each command as one JSON line in outputs/commands/<date>/commands_<time>_<iface>.jsonl, and one line
+    on the console. The file is made at the first command (none: no file)."""
+
+    def __init__(self, err, interface):
+        self.err = err
+        self.interface = interface
+        self.path = None
+
+    def __call__(self, entry):
+        import json
+
+        from rich.markup import escape
+
+        from h2_bridge.utils.output_paths import output_path
+
+        if self.path is None:
+            self.path = output_path("commands", "commands", self.interface, ext="jsonl")
+        with open(self.path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        colour = {"done": "green", "failed": "red"}.get(entry["status"], "yellow")
+        detail = f": {escape(entry['error'])}" if entry["error"] else ""
+        self.err.print(f"command [bold]{escape(entry['name'])}[/] {escape(str(entry['args'] or ''))} "
+                       f"from {escape(entry['who'])}: [{colour}]{entry['status']}[/]{detail}", highlight=False)
+
+
+def _serve(err, source, what, args, desk):
     """Start the server, run the poll loop with builder, checkup and publisher, then print a summary."""
     from h2_bridge.checkup.engine import Checkup
     from h2_bridge.server.publisher import SnapshotPublisher
@@ -138,12 +205,12 @@ def _serve(err, source, what, args):
     builder = SnapshotBuilder(source.topics, source.dropped)
     checkup = Checkup(builder)
     try:
-        server = WebSocketServer(args.host, args.port).start()
+        server = WebSocketServer(args.host, args.port, on_message=desk.submit).start()
     except OSError as e:  # port in use, bad address
         err.print(f"[bold red]Can't serve on {args.host}:{args.port}:[/] {e.strerror or e}")
         return 1
     with server:
-        publisher = SnapshotPublisher(builder, checkup, server, source.live)
+        publisher = SnapshotPublisher(builder, checkup, server, source.live, desk)
         consumers = [builder, checkup, publisher]
         foxglove = None
         if args.foxglove:  # SPIKE (Foxglove trial, server/foxglove_publisher.py)

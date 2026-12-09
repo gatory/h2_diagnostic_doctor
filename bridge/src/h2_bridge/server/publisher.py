@@ -24,8 +24,10 @@ class SnapshotPublisher:
         Messages published so far.
     """
 
-    def __init__(self, builder, checkup, server, live):
+    def __init__(self, builder, checkup, server, live, desk=None):
+        """desk: the CommandDesk, whose state() goes in each message as "controls" (None: null)."""
         self.builder = builder
+        self.desk = desk
         self.checkup = checkup
         self.server = server
         self.live = live
@@ -34,6 +36,7 @@ class SnapshotPublisher:
     def add(self, messages, now):
         if not self.server.clients:
             return  # nobody to send to: skip the JSON work (checkup still runs as its own consumer)
-        message = snapshot_message(self.builder.snapshot(now), self.checkup, self.live)
+        controls = None if self.desk is None else self.desk.state()
+        message = snapshot_message(self.builder.snapshot(now), self.checkup, self.live, controls)
         self.server.publish(json.dumps(message, allow_nan=False, separators=(",", ":")))
         self.sent += 1
