@@ -1,8 +1,8 @@
 """Listen to the H2: print what Unitree's speech recognition hears, and optionally record the microphone.
 
-    uv run python voice_tests/listen.py eth10                 # print rt/audio_msg (recognised text, play state)
-    uv run python voice_tests/listen.py eth10 --mic           # also show the microphone level once a second
-    uv run python voice_tests/listen.py eth10 --record 5      # also save 5 s of microphone audio to a WAV
+    uv run python features/voice/listen.py eth10                 # print rt/audio_msg (recognised text, play state)
+    uv run python features/voice/listen.py eth10 --mic           # also show the microphone level once a second
+    uv run python features/voice/listen.py eth10 --record 5      # also save 5 s of microphone audio to a WAV
 
 READ-ONLY: subscribes to rt/audio_msg and joins the microphone multicast group.
 Sends nothing to the robot. Test script, not part of h2_bridge.

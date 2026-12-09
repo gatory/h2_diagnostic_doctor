@@ -17,16 +17,16 @@ The speaker, the 4-microphone array and the light strip hang off Unitree's PC1 (
 **Free, local (recommended):** Ollama on the Thor runs the model on its GPU (checked 2026-12-01: GPU power ~2 W -> ~30 W while answering, CPU idle). Install once with `curl -fsSL https://ollama.com/install.sh | sh`, then `ollama pull llama3.2:3b`:
 
 ```bash
-uv run python voice_tests/chat.py eth10 --local llama3.2:3b --asr   # you speak (wake-up mode, L1+L2)
-uv run python voice_tests/chat.py eth10 --local llama3.2:3b         # you type
+uv run python features/voice/chat.py eth10 --local llama3.2:3b --asr   # you speak (wake-up mode, L1+L2)
+uv run python features/voice/chat.py eth10 --local llama3.2:3b         # you type
 ```
 
 **Claude (paid API):** needs internet on the Thor and an Anthropic API key in the environment (`export ANTHROPIC_API_KEY=...` in the shell, never in the repo). The `anthropic` SDK is added for the run only:
 
 ```bash
-uv run --with anthropic python voice_tests/chat.py eth10          # you type, the robot speaks
-uv run --with anthropic python voice_tests/chat.py eth10 --asr    # you speak (microphone must be ON)
-uv run --with anthropic python voice_tests/chat.py --no-robot     # try the conversation without the robot
+uv run --with anthropic python features/voice/chat.py eth10          # you type, the robot speaks
+uv run --with anthropic python features/voice/chat.py eth10 --asr    # you speak (microphone must be ON)
+uv run --with anthropic python features/voice/chat.py --no-robot     # try the conversation without the robot
 ```
 
 Model `claude-opus-5-5` at effort `low`, with replies kept to 1-3 spoken sentences by the system prompt (`MODEL`, `EFFORT`, `SYSTEM` at the top of the file). Each reply waits for the robot to finish speaking (`play_state`). With `--asr` it ignores what it hears while speaking and for 1 s after (the robot hearing itself), and anything under 0.5 confidence. Claude gets no tools: the conversation can't move the robot.
@@ -34,8 +34,8 @@ Model `claude-opus-5-5` at effort `low`, with replies kept to 1-3 spoken sentenc
 ## First run (on the Thor, from `bridge/`)
 
 1. Turn the microphone **on** (wake-up mode, in the Unitree app or with the remote). Without it, `listen.py` gets nothing.
-2. Terminal 1: `uv run python voice_tests/listen.py eth10 --mic`
-3. Terminal 2: `uv run python voice_tests/say.py eth10`
+2. Terminal 1: `uv run python features/voice/listen.py eth10 --mic`
+3. Terminal 2: `uv run python features/voice/say.py eth10`
    - `GetVolume: ok {...}` means the voice service answers.
    - The robot says "Hello, I am H2". Terminal 1 should show `[speaker STARTED]` / `[speaker stopped]`.
 4. Speak English to the robot and watch terminal 1: `heard: '...'` shows how well Unitree's offline speech recognition copes with English. That decides whether we need Whisper later.

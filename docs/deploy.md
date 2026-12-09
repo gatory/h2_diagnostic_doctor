@@ -18,7 +18,7 @@ whatever branch the dev checkout was on, and on 2026-12-02 an old branch made it
   `../../unitree_sdk2_python` (from `bridge/`), so the worktree must share the dev checkout's parent
   folder (`~/dev/`).
 - **Its own venv:** `~/dev/h2-doctor-service/bridge/.venv`, separate from the dev one. Run scripts that
-  command the robot (`motion_tests/`) from the dev checkout, never from the service's.
+  command the robot (`motion_tests/`, `features/`) from the dev checkout, never from the service's.
 
 Create it once, from the dev checkout:
 

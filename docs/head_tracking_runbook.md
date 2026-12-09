@@ -16,7 +16,7 @@ Every command for the head-tracking demo, in order, in one place. Written 2026-1
 - [ ] Scripts copied to the Thor (laptop, from the repo root; only needed if they changed):
 
   ```bash
-  scp -r bridge/motion_tests/head_track unitree@172.16.68.113:~/dev/h2_diagnostic_doctor/bridge/motion_tests/
+  scp -r bridge/features/head_track unitree@172.16.68.113:~/dev/h2_diagnostic_doctor/bridge/features/
   ```
 
 ## 1. Thor, terminal A: camera daemon (leave running)
@@ -50,7 +50,7 @@ gst-launch-1.0 nvarguscamerasrc sensor-id=0 \
 ## 3. Thor, terminal C: person detector (leave running)
 
 ```bash
-mkdir -p ~/headtrack && cp ~/dev/h2_diagnostic_doctor/bridge/motion_tests/head_track/detect_person.py ~/headtrack/
+mkdir -p ~/headtrack && cp ~/dev/h2_diagnostic_doctor/bridge/features/head_track/detect_person.py ~/headtrack/
 docker run -it --rm --runtime nvidia --gpus all --network host --ipc host \
   -v ~/headtrack:/work -w /work nvcr.io/nvidia/pytorch:25.08-py3 bash
 ```
@@ -68,8 +68,8 @@ python detect_person.py
 
 ```bash
 cd ~/dev/h2_diagnostic_doctor/bridge
-uv run python motion_tests/head_track/head_follow.py --dry-run     # optional: nothing sent, Ctrl-C to end
-uv run python motion_tests/head_track/head_follow.py eth10         # the real thing
+uv run python features/head_track/head_follow.py --dry-run     # optional: nothing sent, Ctrl-C to end
+uv run python features/head_track/head_follow.py eth10         # the real thing
 ```
 
 Type `follow` + Enter. Sequence: releases Unitree's control -> eases the head in (2 s) -> holds still (3 s) -> tracks.
@@ -81,13 +81,13 @@ Type `follow` + Enter. Sequence: releases Unitree's control -> eases the head in
 Faster version (only after a calm run):
 
 ```bash
-uv run python motion_tests/head_track/head_follow.py eth10 --gain-scale 1 --max-speed 0.4
+uv run python features/head_track/head_follow.py eth10 --gain-scale 1 --max-speed 0.4
 ```
 
 Without moving anything (shadow mode: prints what it would do, the robot can be in any state):
 
 ```bash
-uv run python motion_tests/head_track/head_shadow.py eth10
+uv run python features/head_track/head_shadow.py eth10
 ```
 
 ## 5. Optional: show it to the audience (laptop)
@@ -132,4 +132,4 @@ Then open `http://localhost:5173/?bridge=ws://172.16.68.113:8765` in Chromium.
 | D: the head doesn't move, lines say `no person` | check C is printing `people 1`; stand in front of the head camera |
 | D: the head moves the wrong way | Ctrl-C at once; the directions were confirmed 2026-11-30, so check the camera is sensor 0 and nothing was changed in `tracking.py` |
 
-Details if needed: `bridge/motion_tests/head_track/README.md` (scripts and safety rules), `docs/cameras.md` (cameras).
+Details if needed: `bridge/features/head_track/README.md` (scripts and safety rules), `docs/cameras.md` (cameras).

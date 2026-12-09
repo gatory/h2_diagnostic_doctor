@@ -1,9 +1,9 @@
 """Make the H2 speak through Unitree's voice service (vui_service on PC1).
 
-    uv run python voice_tests/say.py eth10                              # volume check + "Hello, I am H2"
-    uv run python voice_tests/say.py eth10 --text "Good morning"        # your own sentence (English voice)
-    uv run python voice_tests/say.py eth10 --wav hello.wav              # play a WAV file instead
-    uv run python voice_tests/say.py eth10 --volume 60 --led 0,0,255    # also set volume / light strip
+    uv run python features/voice/say.py eth10                              # volume check + "Hello, I am H2"
+    uv run python features/voice/say.py eth10 --text "Good morning"        # your own sentence (English voice)
+    uv run python features/voice/say.py eth10 --wav hello.wav              # play a WAV file instead
+    uv run python features/voice/say.py eth10 --volume 60 --led 0,0,255    # also set volume / light strip
 
 WHAT IT DOES: asks the volume (GetVolume, read-only), then plays sound on the
 robot's speaker (TtsMaker or PlayStream). Only with --volume / --led does it change

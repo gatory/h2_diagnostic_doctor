@@ -1,6 +1,6 @@
 # Voice: talking with the H2
 
-How the H2 speaks and listens, and how to hold a spoken conversation with it (English or Chinese). Worked out on 2026-12-01 by testing on the robot. The scripts are in `bridge/voice_tests/`: standalone test scripts, not part of `h2_bridge` and never imported by it. They play sound and can set the volume and light strip, but **never move the robot**.
+How the H2 speaks and listens, and how to hold a spoken conversation with it (English or Chinese). Worked out on 2026-12-01 by testing on the robot. The scripts are in `bridge/features/voice/`: standalone test scripts, not part of `h2_bridge` and never imported by it. They play sound and can set the volume and light strip, but **never move the robot**.
 
 ## Summary
 
@@ -66,21 +66,21 @@ All on the Thor, from `~/dev/h2_diagnostic_doctor/bridge`, with the interface `e
 
 **Make it speak:**
 ```bash
-uv run python voice_tests/say.py eth10                                  # prints the volume, says the default sentence
-uv run python voice_tests/say.py eth10 --text "Good morning"            # your own sentence (English voice 1)
-uv run python voice_tests/say.py eth10 --speaker 6 --text "Hello"       # any voice id
-uv run python voice_tests/say.py eth10 --chinese --text "你好"          # Chinese voice (0)
-uv run python voice_tests/say.py eth10 --volume 60 --text "Loud enough?" # set the volume first (0-100), then speak
-uv run python voice_tests/say.py eth10 --wav hello.wav                  # play a WAV (16 kHz mono 16-bit)
-uv run python voice_tests/say.py eth10 --led 0,0,255                    # light strip colour
+uv run python features/voice/say.py eth10                                  # prints the volume, says the default sentence
+uv run python features/voice/say.py eth10 --text "Good morning"            # your own sentence (English voice 1)
+uv run python features/voice/say.py eth10 --speaker 6 --text "Hello"       # any voice id
+uv run python features/voice/say.py eth10 --chinese --text "你好"          # Chinese voice (0)
+uv run python features/voice/say.py eth10 --volume 60 --text "Loud enough?" # set the volume first (0-100), then speak
+uv run python features/voice/say.py eth10 --wav hello.wav                  # play a WAV (16 kHz mono 16-bit)
+uv run python features/voice/say.py eth10 --led 0,0,255                    # light strip colour
 ```
 Convert any audio for `--wav` with `ffmpeg -i in.mp3 -ar 16000 -ac 1 -sample_fmt s16 out.wav`.
 
 **Listen (read-only):**
 ```bash
-uv run python voice_tests/listen.py eth10                # recognised speech + speaker start/stop
-uv run python voice_tests/listen.py eth10 --mic          # + microphone level once a second
-uv run python voice_tests/listen.py eth10 --record 10    # + save 10 s of microphone audio to mic_<time>.wav
+uv run python features/voice/listen.py eth10                # recognised speech + speaker start/stop
+uv run python features/voice/listen.py eth10 --mic          # + microphone level once a second
+uv run python features/voice/listen.py eth10 --record 10    # + save 10 s of microphone audio to mic_<time>.wav
 sudo tcpdump -i eth10 -n -c 10 udp port 5555             # is PC1 sending microphone audio at all?
 ```
 Recordings contain voices: don't commit `mic_*.wav`.
@@ -89,8 +89,8 @@ Recordings contain voices: don't commit `mic_*.wav`.
 1. Put the voice assistant in **wake-up mode** (L1 + L2).
 2. Start the conversation (Ollama running, model pulled, see below):
    ```bash
-   uv run python voice_tests/chat.py eth10 --local qwen3:32b --asr   # you speak
-   uv run python voice_tests/chat.py eth10 --local qwen3:32b         # you type
+   uv run python features/voice/chat.py eth10 --local qwen3:32b --asr   # you speak
+   uv run python features/voice/chat.py eth10 --local qwen3:32b         # you type
    ```
 3. Wake the robot and talk. Speak English and it answers in English (voice 6); speak Chinese and it answers in Chinese (voice 0). You can switch from one sentence to the next.
 

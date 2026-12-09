@@ -1,8 +1,8 @@
 """Head tracking, GANTRY TEST: the head follows the person that detect_person.py sees. Ctrl-C stops it at once.
 
-    uv run python motion_tests/head_track/head_follow.py eth10                  # from bridge/, robot on the gantry
-    uv run python motion_tests/head_track/head_follow.py eth10 --gain-scale 1 --max-speed 0.4   # full (after calm runs)
-    uv run python motion_tests/head_track/head_follow.py --dry-run              # no robot: print what it would send
+    uv run python features/head_track/head_follow.py eth10                  # from bridge/, robot on the gantry
+    uv run python features/head_track/head_follow.py eth10 --gain-scale 1 --max-speed 0.4   # full (after calm runs)
+    uv run python features/head_track/head_follow.py --dry-run              # no robot: print what it would send
 
     ┌──────────────────────────────────────────────────────────────────────────┐
     │  Ctrl-C AT ANY TIME = STOP. The head goes soft (no stiffness) at once,     │
@@ -39,7 +39,7 @@ from pathlib import Path
 import tracking
 from tracking import HEAD_PITCH, HEAD_YAW
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # motion_tests/, for head_lowcmd
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "motion_tests"))  # bridge/motion_tests/, for head_lowcmd
 from head_lowcmd import CONTROL_DT, EASE_IN_S, HEAD_KP, STOP_DAMPING_S, HeadTest  # noqa: E402
 
 HOLD_S = 3.0  # after the ease-in, hold still this long before tracking starts

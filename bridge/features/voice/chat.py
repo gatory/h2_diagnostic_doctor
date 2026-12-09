@@ -1,11 +1,11 @@
 """Have a conversation with the H2: you type (or speak), a language model answers, the robot says it.
 
-    uv run python voice_tests/chat.py eth10 --local llama3.2:3b --asr   # free: local model via Ollama, you speak
-    uv run python voice_tests/chat.py eth10 --local llama3.2:3b         # free: local model, you type
-    uv run --with anthropic python voice_tests/chat.py eth10            # Claude (paid API), you type
-    uv run --with anthropic python voice_tests/chat.py eth10 --asr      # you speak (needs the microphone ON)
-    uv run --with anthropic python voice_tests/chat.py eth10 --led      # also show listening/thinking on the light strip
-    uv run --with anthropic python voice_tests/chat.py --no-robot       # no robot: replies are only printed
+    uv run python features/voice/chat.py eth10 --local llama3.2:3b --asr   # free: local model via Ollama, you speak
+    uv run python features/voice/chat.py eth10 --local llama3.2:3b         # free: local model, you type
+    uv run --with anthropic python features/voice/chat.py eth10            # Claude (paid API), you type
+    uv run --with anthropic python features/voice/chat.py eth10 --asr      # you speak (needs the microphone ON)
+    uv run --with anthropic python features/voice/chat.py eth10 --led      # also show listening/thinking on the light strip
+    uv run --with anthropic python features/voice/chat.py --no-robot       # no robot: replies are only printed
 
     you -> text (keyboard, or Unitree's speech recognition on rt/audio_msg)
         -> Claude (cloud API, needs internet)  -> reply text

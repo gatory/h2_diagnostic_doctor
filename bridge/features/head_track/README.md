@@ -13,7 +13,7 @@ Not part of `h2_bridge` and never imported by it.
 
 ## Shadow mode, step by step (on the Thor)
 
-Four terminals. Copy this folder to the Thor first (it's in the repo at `bridge/motion_tests/head_track/`).
+Four terminals. Copy this folder to the Thor first (it's in the repo at `bridge/features/head_track/`).
 
 1. **A: camera daemon** (bring-up first if the Thor rebooted; see `docs/cameras.md`):
    `sudo service nvargus-daemon stop; export NVCAMERA_NITO_PATH=CONFIG; sudo -E enableCamInfiniteTimeout=1 nvargus-daemon`
@@ -21,7 +21,7 @@ Four terminals. Copy this folder to the Thor first (it's in the repo at `bridge/
 3. **C: the detector in the container.** The container only sees `~/headtrack` (mounted as `/work`), so copy the detector there first; the pip installs are lost when the container exits:
 
    ```bash
-   mkdir -p ~/headtrack && cp ~/dev/h2_diagnostic_doctor/bridge/motion_tests/head_track/detect_person.py ~/headtrack/
+   mkdir -p ~/headtrack && cp ~/dev/h2_diagnostic_doctor/bridge/features/head_track/detect_person.py ~/headtrack/
    docker run -it --rm --runtime nvidia --gpus all --network host --ipc host \
      -v ~/headtrack:/work -w /work nvcr.io/nvidia/pytorch:25.08-py3 bash
    pip install ultralytics && pip uninstall -y opencv-python \
@@ -33,7 +33,7 @@ Four terminals. Copy this folder to the Thor first (it's in the repo at `bridge/
 4. **D: shadow mode** (from `bridge/` in the repo on the Thor):
 
    ```bash
-   uv run python motion_tests/head_track/head_shadow.py eth10
+   uv run python features/head_track/head_shadow.py eth10
    ```
 
 **Check the directions:** stand to the camera's right -> the line must say `yaw ... RIGHT`; left -> `LEFT`; crouch -> `pitch ... DOWN`. The robot's convention is confirmed (2026-11-30, head moved by hand): positive yaw = left, positive pitch = down, matching `YAW_SIGN` / `PITCH_SIGN` in `tracking.py`.
@@ -48,7 +48,7 @@ Four terminals. Copy this folder to the Thor first (it's in the repo at `bridge/
 2. **D:** from `bridge/`:
 
    ```bash
-   uv run python motion_tests/head_track/head_follow.py eth10        # gain scale 0.5, max 0.2 rad/s
+   uv run python features/head_track/head_follow.py eth10        # gain scale 0.5, max 0.2 rad/s
    ```
 
    Type `follow` + Enter. It releases Unitree's control, eases the head's stiffness in where it is (2 s), holds still (3 s), then tracks. The lines show what it sees, the command and the actual head angles.

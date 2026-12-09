@@ -1,4 +1,4 @@
-# vision_tests
+# features/vision
 
 Standalone experiments with a local vision model (VLM) and the H2's head camera. Read-only: they read the camera and ask Ollama, and never command the robot. Not part of `h2_bridge` and never imported by it.
 
@@ -24,7 +24,7 @@ Only one program can open a camera sensor at a time, so stop any other head-came
 
 ## look_talk.py
 
-The same idea, by voice: you speak, the robot looks through its head camera and answers out loud. It uses Unitree's speech recognition on `rt/audio_msg` and the robot's speaker via TtsMaker, English or Chinese. The voice part is copied from `voice_tests/chat.py` (branch `test/convo_speech`), so this folder runs on its own. Camera and Ollama come from `look_chat.py`.
+The same idea, by voice: you speak, the robot looks through its head camera and answers out loud. It uses Unitree's speech recognition on `rt/audio_msg` and the robot's speaker via TtsMaker, English or Chinese. The voice part is copied from `features/voice/chat.py` (branch `test/convo_speech`), so this folder runs on its own. Camera and Ollama come from `look_chat.py`.
 
 ```
 # voice assistant in wake-up mode first (remote L1 + L2), see docs/voice.md

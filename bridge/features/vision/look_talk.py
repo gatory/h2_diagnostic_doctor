@@ -10,7 +10,7 @@
               + the newest head-camera frame -> Ollama vision model -> reply
               -> TtsMaker (English or Chinese voice, picked from the reply) -> the robot's speaker
 
-The voice part is the same as voice_tests/chat.py (branch test/convo_speech), copied so this
+The voice part is the same as features/voice/chat.py (branch test/convo_speech), copied so this
 folder runs on its own. The camera and Ollama parts come from look_chat.py next to it.
 
 TALKS ONLY: it never moves the robot. Plays sound, and sets the light strip with --led.

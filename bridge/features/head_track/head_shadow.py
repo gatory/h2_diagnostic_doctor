@@ -3,8 +3,8 @@
 Sends NOTHING to the robot: no rt/lowcmd, no service calls, no mode release. With an interface it only
 subscribes to rt/lowstate (read-only) to get the head's real angles; the robot can stay in any mode.
 
-    uv run python motion_tests/head_track/head_shadow.py eth10     # from bridge/: real head angles from the robot
-    uv run python motion_tests/head_track/head_shadow.py           # no robot: pretends the head is at 0, 0
+    uv run python features/head_track/head_shadow.py eth10     # from bridge/: real head angles from the robot
+    uv run python features/head_track/head_shadow.py           # no robot: pretends the head is at 0, 0
 
 What to check (the point of shadow mode): stand to the camera's RIGHT and the line must say yaw ... RIGHT;
 to its LEFT -> LEFT; crouch -> pitch ... DOWN. If a direction is reversed, flip YAW_SIGN or PITCH_SIGN in
