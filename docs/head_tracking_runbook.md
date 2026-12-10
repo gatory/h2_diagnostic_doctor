@@ -35,17 +35,15 @@ sudo service nvargus-daemon stop; export NVCAMERA_NITO_PATH=CONFIG; sudo -E enab
 
 ✅ `=== Listening for connections...`
 
-## 2. Thor, terminal B: head camera stream (leave running)
+## 2. Thor, terminal B: camera relay (leave running)
 
 ```bash
-gst-launch-1.0 nvarguscamerasrc sensor-id=0 \
-  ! 'video/x-raw(memory:NVMM),width=2560,height=1984,framerate=30/1' \
-  ! nvvidconv ! 'video/x-raw(memory:NVMM),width=1280,height=992' \
-  ! nvv4l2h264enc bitrate=4000000 insert-sps-pps=true idrinterval=30 \
-  ! h264parse ! mpegtsmux ! queue ! tcpserversink host=0.0.0.0 port=5000
+cd ~/dev/h2_diagnostic_doctor/bridge
+unset DISPLAY
+uv run python camera_relay/relay.py
 ```
 
-✅ `Setting pipeline to PLAYING ...`, then quiet.
+✅ `camera relay on http://0.0.0.0:8090/`. The detector (C) reads the left eye from it; the dashboard's camera window can show the same eye at the same time (one shared capture). Changed 2026-12-10: before, this step was a gst-launch stream on TCP 5000 (still works with `detect_person.py --url tcp://127.0.0.1:5000`).
 
 ## 3. Thor, terminal C: person detector (leave running)
 
@@ -92,14 +90,7 @@ uv run python features/head_track/head_shadow.py eth10
 
 ## 5. Optional: show it to the audience (laptop)
 
-**What the camera sees** (a second viewer on the same stream; not tested with the detector connected at the same time):
-
-```bash
-gst-launch-1.0 tcpclientsrc host=172.16.68.113 port=5000 ! tsdemux ! h264parse \
-  ! openh264dec ! videoconvert ! autovideosink sync=false
-```
-
-**The head joints moving live in our dashboard** (the bridge service runs on the Thor anyway):
+**What the camera sees and the head joints moving, both in our dashboard** (the bridge service runs on the Thor anyway): open the camera window (camera button in the bottom bar, or tap L1 on the controller) for the left eye; it shares the relay's capture with the detector.
 
 ```bash
 cd ~/dev/Perceus/h2_diagnostic_doctor/dashboard && npm run dev
@@ -123,8 +114,8 @@ Then open `http://localhost:5173/?bridge=ws://172.16.68.113:8765` in Chromium.
 | You see | Cause / fix |
 |---|---|
 | B: `libEGL warning: DRI3 error` then `Failed to create FrameConsumer` | the SSH session was opened with `-X`: run `unset DISPLAY` and try again (or reconnect without `-X`) |
-| B: `Connection refused` from Argus | the daemon in A isn't running: start step 1 again |
-| C: `Can't open tcp://127.0.0.1:5000` | the stream in B isn't running: check B, or `nc -zv 127.0.0.1 5000` |
+| B's log: `no picture: ...Connection refused` | the Argus daemon in A isn't running: start step 1 again |
+| C: `Can't open http://127.0.0.1:8090/head/0` | the relay in B isn't running, or the left eye failed: see B's log, or `curl -s localhost:8090/health` |
 | C: `libxcb.so.1` or a NumPy 1.x/2.x error | the pip line in step 3 wasn't run (or failed): run it again |
 | D: `Not starting: the head rests at ... outside the test range` | move the head near the middle (robot in damping), then run again |
 | D: `No rt/lowstate received` | wrong interface or robot network down: check `eth10` |

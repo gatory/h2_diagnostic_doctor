@@ -2,9 +2,11 @@
 
 Reads only. Commands nothing; it doesn't even know about the robot.
 
-    # host: the head stream on TCP port 5000 must be running (docs/cameras.md, one eye)
+    # host: the camera relay must be running (bridge/camera_relay/, port 8090); it shares the left eye
+    # with the dashboard's camera window and the camera check, so all can use it at the same time
     # container (python, ultralytics and opencv-python-headless installed, see README.md):
-    python detect_person.py                       # tcp://127.0.0.1:5000 in, UDP 127.0.0.1:5600 out
+    python detect_person.py                       # the relay's left eye in, UDP 127.0.0.1:5600 out
+    python detect_person.py --url tcp://127.0.0.1:5000   # the old way: a gst-launch stream of its own
     python detect_person.py --save-every 30       # also write latest.jpg (boxes drawn) every 30 frames
 
 One small JSON message per processed frame goes over UDP to head_shadow.py on the host:
@@ -36,7 +38,7 @@ class LatestFrame:
     def __init__(self, url):
         self.cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG)
         if not self.cap.isOpened():
-            raise SystemExit(f"Can't open {url}: is the head stream running on the host?")
+            raise SystemExit(f"Can't open {url}: is the camera relay running on the host (bridge/camera_relay/)?")
         self.lock = threading.Lock()
         self.frame = None
         self.seq = 0  # counts frames read, so the main loop knows when one is new
@@ -73,7 +75,8 @@ def pick(boxes, previous):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--url", default="tcp://127.0.0.1:5000", help="the head stream (default: %(default)s)")
+    parser.add_argument("--url", default="http://127.0.0.1:8090/head/0",
+                        help="the head camera: the relay's left eye (default: %(default)s)")
     parser.add_argument("--udp", default="127.0.0.1:5600", help="where to send detections (default: %(default)s)")
     parser.add_argument("--model", default="yolo11n.pt", help="YOLO model (default: %(default)s)")
     parser.add_argument("--conf", type=float, default=0.5, help="minimum confidence (default: %(default)s)")

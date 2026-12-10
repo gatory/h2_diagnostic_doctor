@@ -152,7 +152,78 @@ ffplay -fflags nobuffer -flags low_delay -framedrop \
   -f v4l2 -input_format mjpeg -video_size 1280x720 -framerate 30 /dev/video0   # or /dev/video2
 ```
 
-## Plan: cameras in the dashboard (phase 1, decided 2026-11-30, not built)
+## Plan: camera check at startup (designed and built 2026-12-10, not tried on the robot yet)
+
+**Goal:** a broken, missing or stuck camera shows up in the preflight and the Checkup tab like any other fault, without the bridge ever touching video.
+
+**Terms**
+- **Health check:** the relay opens each camera for about 2 s, counts the pictures and looks at them, then closes it again.
+- **Pseudo-topic:** a message the bridge makes itself and puts in the same inbox as the robot's messages, like the FSM poller's `h2doctor/fsm`. It is recorded and replayed like the rest, and is not in `CORE_TOPICS` (so the topic-rate rule ignores it).
+
+### 1. Relay: measure (`bridge/camera_relay/relay.py`)
+
+- **`POST /check`:** runs a health check and answers with the result. Each camera that nobody is watching is opened for `CHECK_S` (2 s after its first picture; at most 8 s to get one). The head eyes run at the same time, and so do the two wrists. A camera someone is watching is not opened again: its numbers come from the live stream.
+- **`GET /health`:** answers at once with the last check's result, plus live numbers for cameras being watched. Never opens a camera.
+- **Per camera:**
+
+  | Field | Meaning |
+  |---|---|
+  | `ok` | at least one picture arrived |
+  | `fps` | pictures per second over the check |
+  | `width`, `height` | read from the JPEG header (no decoding, standard library only) |
+  | `frozen` | the last pictures were byte-for-byte identical (a live sensor always has some noise) |
+  | `jpeg_kb` | average picture size: recorded to learn what a covered or dark lens looks like; **not judged yet** |
+  | `watched` | numbers come from a viewer's stream, not a check |
+  | `error` | the capture program's last error line, if it failed |
+  | `checked_at` | when these numbers were measured |
+- To keep the stream code simple, the relay counts pictures while passing them on: it finds the `--frame` markers it already sends.
+
+### 2. Bridge: ask (`telemetry/sources/camera_poller.py`)
+
+- A `CameraPoller` thread, like `FsmPoller`, run by the live source when a relay address is given: `server live --relay` (the relay on the same computer, `http://127.0.0.1:8090`) or `--relay URL`; also `checkup --relay`. **Off by default** (changed 2026-12-10) until the relay is a boot service: otherwise the dashboard would warn "can't reach the camera relay" whenever it isn't running.
+- At start: `POST /check` once (a few seconds). After that: `GET /health` every 5 s (cheap, opens nothing).
+- Each answer, or the failure to get one, is one message on the pseudo-topic `h2doctor/cameras` (`CAMERA_TOPIC` in `core_topics.py`): `{"reachable": true, "error": null, "cameras": {"head/0": {...}, ...}}`.
+- Plain HTTP to the relay (`urllib`, standard library), small JSON only; video never comes in. If the relay can't be reached, the message says so and the rest of the bridge runs as usual.
+
+### 3. Snapshot: name it (`telemetry/snapshot.py`)
+
+- A `cameras` part: one `CameraHealth` per camera (name, left/right label, the fields above, `age_s` since it was measured) plus `reachable`. None before the first message, and always None from a replay recorded without it.
+- Sent to the dashboard as part of the snapshot (`protocol.ts` updated by hand).
+
+### 4. Checkup: judge (`checkup/rules/cameras.py`, limits in `limits.py`)
+
+Rule `cameras`, one subject per camera ("left eye", "right wrist", ...):
+
+| Seen | Status |
+|---|---|
+| no picture (`ok` false), with the relay's error | fail |
+| `frozen` | fail |
+| `fps` below half the expected rate (head 30, wrist 15) | warn |
+| relay not reachable | warn on subject "camera relay": can't check, not "cameras broken" |
+| no camera message for 25 s (the poller stopped) | warn on "camera relay" |
+
+The startup result stays the verdict, with its age in the message ("checked 300 s ago"), until a newer one comes (changed 2026-12-10: dropping it after 60 s would hide a camera that failed at startup).
+
+`hold_s` 0: a check already sums up 2 s. `jpeg_kb` isn't judged until we've measured what a covered lens gives (the same rule as for unknown robot fields). A scenario test in `tests/test_checkup.py`, as for every rule.
+
+### 5. Dashboard
+
+Nothing new is needed: findings already show in the preflight and the Checkup tab. Possibly later: a small camera section in the Telemetry tab, and each camera window tile taking its colour from that camera's finding.
+
+### Things to know
+
+- **Head tracking reads the left eye from the relay** (since 2026-12-10), so it no longer blocks the check or the dashboard. Only a program that opens a camera itself (a hand-made gst-launch stream, for example) still makes the check fail on that camera.
+- **Boot order:** the relay needs the camera bring-up (`set_i2c3.sh`, `load_modules.sh`, `nvargus-daemon`) first, so a check right after boot can fail if the bring-up hasn't run. That belongs to step 6 of the dashboard plan (the bring-up and the relay as boot services).
+- **Cost:** a check opens all four cameras for about 3 s, once at startup. `GET /health` costs nothing.
+
+### Build order
+
+1. Relay: `/check`, `/health`, frame counting, JPEG header reading; tried with `--fake` (plus a fake camera that freezes or fails). **Done 2026-12-10**, with one change to the plan: the relay now shares one capture per camera between any number of viewers (instead of "newest viewer wins"), so head tracking can read the left eye from it while the dashboard watches too. Head tracking (`detect_person.py`) reads `http://127.0.0.1:8090/head/0` by default now.
+2. Bridge: `CameraPoller`, `CAMERA_TOPIC`, `snapshot.cameras`, tests with a fake relay. **Done 2026-12-10** (`tests/test_cameras.py`).
+3. Checkup rule, limits, scenario test. **Done 2026-12-10**; also tried against the real relay with `--fake-fault` (frozen right eye and failing right wrist both fail; relay stopped = "connection refused").
+4. On the robot: a normal check, then the relay stopped, then one lens covered (to measure `jpeg_kb` for a later rule).
+
+## Plan: cameras in the dashboard (phase 1, decided 2026-11-30, built and working on the robot 2026-12-10)
 
 **Goal:** view only, for people in the lab: the two head eyes and the two wrists as live tiles in the dashboard. Camera health (is it there, frame rate) can come later as a checkup rule; not part of this.
 

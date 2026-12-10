@@ -4,7 +4,7 @@ The head follows a person seen by the head camera. Started as a throwaway experi
 
 | File | Runs where | Does |
 |---|---|---|
-| `detect_person.py` | in the PyTorch container | reads the head stream (`tcp://127.0.0.1:5000`), YOLO finds people, sends the tracked person's offset from the image centre over UDP (127.0.0.1:5600). Reads only. |
+| `detect_person.py` | in the PyTorch container | reads the left eye from the camera relay (`http://127.0.0.1:8090/head/0`, shared with the dashboard), YOLO finds people, sends the tracked person's offset from the image centre over UDP (127.0.0.1:5600). Reads only. |
 | `head_shadow.py` | on the host (bridge venv) | **shadow mode**: receives the offsets and prints the head targets it *would* command. Sends nothing to the robot; with an interface it only reads `rt/lowstate`. |
 | `head_follow.py` | on the host (bridge venv) | **gantry test**: the head really follows the person. Releases Unitree's motion control, all other motors in damping; uses `head_lowcmd.py`'s `HeadTest`. Ctrl-C = stop. |
 | `tracking.py` | (imported) | the control logic: signs, gains, deadband, range, hold/return rules. Shared with the later gantry script. |
@@ -17,7 +17,7 @@ Four terminals. Copy this folder to the Thor first (it's in the repo at `bridge/
 
 1. **A: camera daemon** (bring-up first if the Thor rebooted; see `docs/cameras.md`):
    `sudo service nvargus-daemon stop; export NVCAMERA_NITO_PATH=CONFIG; sudo -E enableCamInfiniteTimeout=1 nvargus-daemon`
-2. **B: one head eye on TCP 5000** (the single-eye command in `docs/cameras.md`, with `unset DISPLAY` first).
+2. **B: the camera relay** (`cd ~/dev/h2_diagnostic_doctor/bridge; unset DISPLAY; uv run python camera_relay/relay.py`). It shares the left eye, so the dashboard's camera window and the camera check can watch while head tracking runs. The old way still works: a gst-launch stream on TCP 5000 and `--url tcp://127.0.0.1:5000`.
 3. **C: the detector in the container.** The container only sees `~/headtrack` (mounted as `/work`), so copy the detector there first; the pip installs are lost when the container exits:
 
    ```bash

@@ -198,8 +198,8 @@ function CameraTile({ name, relay }: { name: CameraName; relay: string }) {
               {/* An <img> can't see the HTTP status, so all likely causes are listed. */}
               <span>No picture from {relay}/{name}</span>
               <span className="text-white/50">
-                Relay not running, or the capture failed (see the relay's log). Opening this camera somewhere
-                else also ends this view: the newest viewer wins.
+                Relay not running, or the camera's capture failed (the relay's log, or its /health, says
+                why).
               </span>
               <button
                 onClick={retry}
