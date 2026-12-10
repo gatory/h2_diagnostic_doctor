@@ -5,6 +5,7 @@ unknown fields (fan_state, bmsstate, mode, the hand IMU temperature) and
 temperatures (no published limits, units unconfirmed) are never judged.
 """
 
+from h2_bridge.checkup.rules.cameras import CAMERAS
 from h2_bridge.checkup.rules.imus import IMU_AGREEMENT
 from h2_bridge.checkup.rules.joints import HAND_FROZEN, JOINT_FROZEN, JOINT_LIMITS, JOINT_NAN, MOTOR_ERRORS
 from h2_bridge.checkup.rules.power import CELL_SPREAD, CHARGE, HAND_ERRORS
@@ -22,4 +23,5 @@ RULES = [
     CELL_SPREAD,
     CHARGE,
     IMU_AGREEMENT,
+    CAMERAS,
 ]

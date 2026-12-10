@@ -10,7 +10,7 @@ Where the H2's cameras are and how to look at them by hand. Found on 2026-11-30 
 | Wrist cameras (two, "Abham Image", USB `1c45:6200`) | PC2 (`unitree-H2-pc2`, 192.168.123.162) | `/dev/video0` and `/dev/video2` (`video1`/`video3` are their metadata nodes) | MJPEG up to 2688 x 1520; YUYV up to 1920 x 1080 | `ffplay` / `v4l2src` like a webcam |
 | Thor ports cam_2, cam_3 | Jetson Thor | `/dev/video2`, `/dev/video3` | driver set up for SHF3L (YUV) | nothing connected ("Signal lost") |
 
-*Open:* which head sensor is the left eye (cover one lens while streaming both, below), and which of PC2's `video0`/`video2` is the left wrist.
+**Left and right (tested 2026-12-10, hand in front of one camera):** head sensor 0 = the robot's **left** eye, sensor 1 = right; PC2 `/dev/video0` = **left** wrist, `/dev/video2` = right. So the relay's `/head/0` and `/wrist/0` are the left ones.
 
 ## Head stereo camera (Thor)
 
@@ -152,7 +152,78 @@ ffplay -fflags nobuffer -flags low_delay -framedrop \
   -f v4l2 -input_format mjpeg -video_size 1280x720 -framerate 30 /dev/video0   # or /dev/video2
 ```
 
-## Plan: cameras in the dashboard (phase 1, decided 2026-11-30, not built)
+## Plan: camera check at startup (designed and built 2026-12-10, not tried on the robot yet)
+
+**Goal:** a broken, missing or stuck camera shows up in the preflight and the Checkup tab like any other fault, without the bridge ever touching video.
+
+**Terms**
+- **Health check:** the relay opens each camera for about 2 s, counts the pictures and looks at them, then closes it again.
+- **Pseudo-topic:** a message the bridge makes itself and puts in the same inbox as the robot's messages, like the FSM poller's `h2doctor/fsm`. It is recorded and replayed like the rest, and is not in `CORE_TOPICS` (so the topic-rate rule ignores it).
+
+### 1. Relay: measure (`bridge/camera_relay/relay.py`)
+
+- **`POST /check`:** runs a health check and answers with the result. Each camera that nobody is watching is opened for `CHECK_S` (2 s after its first picture; at most 8 s to get one). The head eyes run at the same time, and so do the two wrists. A camera someone is watching is not opened again: its numbers come from the live stream.
+- **`GET /health`:** answers at once with the last check's result, plus live numbers for cameras being watched. Never opens a camera.
+- **Per camera:**
+
+  | Field | Meaning |
+  |---|---|
+  | `ok` | at least one picture arrived |
+  | `fps` | pictures per second over the check |
+  | `width`, `height` | read from the JPEG header (no decoding, standard library only) |
+  | `frozen` | the last pictures were byte-for-byte identical (a live sensor always has some noise) |
+  | `jpeg_kb` | average picture size: recorded to learn what a covered or dark lens looks like; **not judged yet** |
+  | `watched` | numbers come from a viewer's stream, not a check |
+  | `error` | the capture program's last error line, if it failed |
+  | `checked_at` | when these numbers were measured |
+- To keep the stream code simple, the relay counts pictures while passing them on: it finds the `--frame` markers it already sends.
+
+### 2. Bridge: ask (`telemetry/sources/camera_poller.py`)
+
+- A `CameraPoller` thread, like `FsmPoller`, run by the live source when a relay address is given: `server live --relay` (the relay on the same computer, `http://127.0.0.1:8090`) or `--relay URL`; also `checkup --relay`. **Off by default** (changed 2026-12-10) until the relay is a boot service: otherwise the dashboard would warn "can't reach the camera relay" whenever it isn't running.
+- At start: `POST /check` once (a few seconds). After that: `GET /health` every 5 s (cheap, opens nothing).
+- Each answer, or the failure to get one, is one message on the pseudo-topic `h2doctor/cameras` (`CAMERA_TOPIC` in `core_topics.py`): `{"reachable": true, "error": null, "cameras": {"head/0": {...}, ...}}`.
+- Plain HTTP to the relay (`urllib`, standard library), small JSON only; video never comes in. If the relay can't be reached, the message says so and the rest of the bridge runs as usual.
+
+### 3. Snapshot: name it (`telemetry/snapshot.py`)
+
+- A `cameras` part: one `CameraHealth` per camera (name, left/right label, the fields above, `age_s` since it was measured) plus `reachable`. None before the first message, and always None from a replay recorded without it.
+- Sent to the dashboard as part of the snapshot (`protocol.ts` updated by hand).
+
+### 4. Checkup: judge (`checkup/rules/cameras.py`, limits in `limits.py`)
+
+Rule `cameras`, one subject per camera ("left eye", "right wrist", ...):
+
+| Seen | Status |
+|---|---|
+| no picture (`ok` false), with the relay's error | fail |
+| `frozen` | fail |
+| `fps` below half the expected rate (head 30, wrist 15) | warn |
+| relay not reachable | warn on subject "camera relay": can't check, not "cameras broken" |
+| no camera message for 25 s (the poller stopped) | warn on "camera relay" |
+
+The startup result stays the verdict, with its age in the message ("checked 300 s ago"), until a newer one comes (changed 2026-12-10: dropping it after 60 s would hide a camera that failed at startup).
+
+`hold_s` 0: a check already sums up 2 s. `jpeg_kb` isn't judged until we've measured what a covered lens gives (the same rule as for unknown robot fields). A scenario test in `tests/test_checkup.py`, as for every rule.
+
+### 5. Dashboard
+
+Nothing new is needed: findings already show in the preflight and the Checkup tab. Possibly later: a small camera section in the Telemetry tab, and each camera window tile taking its colour from that camera's finding.
+
+### Things to know
+
+- **Head tracking reads the left eye from the relay** (since 2026-12-10), so it no longer blocks the check or the dashboard. Only a program that opens a camera itself (a hand-made gst-launch stream, for example) still makes the check fail on that camera.
+- **Boot order:** the relay needs the camera bring-up (`set_i2c3.sh`, `load_modules.sh`, `nvargus-daemon`) first, so a check right after boot can fail if the bring-up hasn't run. That belongs to step 6 of the dashboard plan (the bring-up and the relay as boot services).
+- **Cost:** a check opens all four cameras for about 3 s, once at startup. `GET /health` costs nothing.
+
+### Build order
+
+1. Relay: `/check`, `/health`, frame counting, JPEG header reading; tried with `--fake` (plus a fake camera that freezes or fails). **Done 2026-12-10**, with one change to the plan: the relay now shares one capture per camera between any number of viewers (instead of "newest viewer wins"), so head tracking can read the left eye from it while the dashboard watches too. Head tracking (`detect_person.py`) reads `http://127.0.0.1:8090/head/0` by default now.
+2. Bridge: `CameraPoller`, `CAMERA_TOPIC`, `snapshot.cameras`, tests with a fake relay. **Done 2026-12-10** (`tests/test_cameras.py`).
+3. Checkup rule, limits, scenario test. **Done 2026-12-10**; also tried against the real relay with `--fake-fault` (frozen right eye and failing right wrist both fail; relay stopped = "connection refused").
+4. On the robot: a normal check, then the relay stopped, then one lens covered (to measure `jpeg_kb` for a later rule).
+
+## Plan: cameras in the dashboard (phase 1, decided 2026-11-30, built and working on the robot 2026-12-10)
 
 **Goal:** view only, for people in the lab: the two head eyes and the two wrists as live tiles in the dashboard. Camera health (is it there, frame rate) can come later as a checkup rule; not part of this.
 
@@ -167,8 +238,11 @@ ffplay -fflags nobuffer -flags low_delay -framedrop \
 - **Video never goes through `h2_bridge`** (it would add to the bridge's CPU problem, see the to-do). The relay is a separate program and a separate service; the dashboard talks to it directly.
 - **Head eyes (Thor):** the relay runs a GStreamer pipeline per eye: `nvarguscamerasrc` -> `nvvidconv` (scale) -> `nvjpegenc` (hardware JPEG encoder) -> `multipartmux` -> stdout.
 - **Wrists (PC2):** the camera already sends MJPEG, so ffmpeg (already installed on PC2) only passes the JPEGs on (`-c:v copy`), asking the camera for 640 x 480 itself, so nothing is decoded or scaled: a few % of a core. The relay starts it **over SSH** (`ssh unitree@192.168.123.162 'ffmpeg ... -f mpjpeg -'`) and reads its output. Nothing keeps running on PC2 between views and nothing is installed there; the only change on PC2 is the Thor's SSH key in `~/.ssh/authorized_keys`. (Also solves reachability: the laptop can't reach PC2, the Thor can.)
-- **Relay:** on the Thor, one HTTP port (proposal: 8090), paths `/head/0`, `/head/1`, `/wrist/0`, `/wrist/1`. A small standalone Python script (standard library HTTP server, one subprocess per stream), run as its own systemd service. Where it lives is still to decide: proposal `bridge/camera_relay/`, standalone like `motion_tests/` and never imported by `h2_bridge`.
-- **Dashboard:** a camera panel with four `<img>` tiles pointing at the relay (address from the page URL, like `?bridge=`). Closing the panel removes the `<img>`s; the browser closes the connections and the relay stops the captures. Browsers allow about 6 open HTTP connections per host, so 4 streams fit.
+- **Relay:** on the Thor, one HTTP port (8090), paths `/head/0`, `/head/1`, `/wrist/0`, `/wrist/1`. A small standalone Python script (standard library HTTP server, one subprocess per stream), run as its own systemd service. **Lives in `bridge/camera_relay/`** (decided 2026-12-09), standalone and never imported by `h2_bridge`. Prototype written 2026-12-09, tested with `--fake` only (see its README).
+- **Dashboard (decided 2026-12-09, built 2026-12-10 in `dashboard/src/ui/cameras/`): a floating camera window** over any tab, not a tab of its own, opened from the camera button in the bottom bar; chips pick the cameras (the pick is remembered, the window always starts closed), drag by the title bar, resize from the corner. The relay is found on the bridge's host, port 8090. It shows either the head eyes or the wrist cameras, with `<img>` tiles pointing at the relay (address from the page URL, like `?bridge=`). Closing the window removes the `<img>`s; the browser closes the connections and the relay stops the captures. Browsers allow about 6 open HTTP connections per host, so 4 streams fit.
+- **Toggle from the controller (decided 2026-12-09, built 2026-12-10, switched off):** L1 / R1 = left / right eye, L2 / R2 = left / right wrist, plus the dashboard's button. The snapshot carries the controller (`snapshot.remote`, read-only); `dashboard/src/ui/cameras/controllerTaps.ts` counts only a clean tap (one button, released within 0.5 s, no other button in between), so starting one of Unitree's combos (L2 + B, ...) flips nothing. Live only, never from a replay. **On since 2026-12-10** (`CONTROLLER_TOGGLE`): the H2 manual lists no function for L1, R1, L2 or R2 pressed alone, only in combos. Tried on the robot 2026-12-10: taps toggle the cameras as planned.
+- **Camera check at startup (agreed 2026-12-10, not designed in detail yet):** the relay gets a `/health` path (per camera: present, frame rate, size, all-black / frozen picture; cameras being watched are judged from their live stream, not grabbed again); the bridge asks it at startup and every 10-30 s (small JSON, never video) as a pseudo-topic like the FSM poller, and a checkup rule gives the verdict, so it shows in the preflight and the Checkup tab.
+- **Model overlay (decided 2026-12-09):** the model (YOLO first) runs in the NVIDIA PyTorch container, reads a stream from the relay, and sends only its results (boxes, labels, frame time); the dashboard draws them over the picture.
 
 ### Test steps, in order (each must work before the next)
 
@@ -192,9 +266,11 @@ ffplay -fflags nobuffer -flags low_delay -framedrop \
      ! nvjpegenc ! multipartmux boundary=frame ! fdsink > head0.mjpeg
    ```
 
-4. **Relay prototype** on the Thor: serves the four paths, starts/stops the subprocesses per viewer. First version: one viewer per camera (sharing one capture between several viewers comes later). Test by opening `http://172.16.68.113:8090/head/0` straight in Chromium.
+4. **Relay prototype** on the Thor (written 2026-12-09: `bridge/camera_relay/relay.py`): serves the four paths, starts/stops the subprocesses per viewer. First version: one viewer per camera (sharing one capture between several viewers comes later). Test by opening `http://172.16.68.113:8090/head/0` straight in Chromium.
 5. **Dashboard camera panel** with the four tiles.
-6. **Boot:** the camera bring-up (`set_i2c3.sh`, `load_modules.sh`) and the relay as systemd services. *Open:* does the normal `nvargus-daemon` service work, or does it need the readme's settings (`enableCamInfiniteTimeout=1`)? Test by capturing with only the normal service running.
+**Robot test of steps 1-4 (2026-12-10):** SSH Thor -> PC2 by key works; all four cameras show through the relay, on its test page and in the dashboard's camera window; no delay you can see. PC2's ffmpeg (one per wrist) used about 0 % CPU in a `top` snapshot (copying JPEGs, no decoding). Thor CPU not measured yet.
+
+6. **Boot:** the camera bring-up (`set_i2c3.sh`, `load_modules.sh`) and the relay as systemd services. **Written 2026-12-10, not installed yet:** `bridge/deploy/` (`h2-camera-bringup.service` + `camera-bringup.sh`, a drop-in that gives NVIDIA's `nvargus-daemon` service the readme's `enableCamInfiniteTimeout=1` and orders it after the bring-up, `h2-camera-relay.service`); install steps in `docs/deploy.md`, "Cameras at boot". Whether the plain daemon would do without the setting stays untested: the drop-in sidesteps the question.
 
 **Measure along the way:** Thor CPU of the relay and pipelines (step 4, `top`), PC2 CPU of ffmpeg (step 2), and the delay as seen in the dashboard.
 

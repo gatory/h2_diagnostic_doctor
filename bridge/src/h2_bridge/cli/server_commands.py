@@ -11,11 +11,12 @@ parses arguments and picks the source; the server is h2_bridge.server.
 
 import argparse
 
-from h2_bridge.constants import SERVER_DEFAULTS
+from h2_bridge.constants import RELAY_URL, SERVER_DEFAULTS
 
 _EXAMPLES = """\
 examples:
   h2-doctor server live                         the robot, on ws://0.0.0.0:8765
+  h2-doctor server live --relay                 ... plus the camera check (camera relay on this computer)
   h2-doctor server replay                       the newest recording, at the recorded pace
   h2-doctor server replay FILE --speed 4        a given recording, 4x faster
   h2-doctor server --port 9000 --rate 10 live   another port, 10 messages a second
@@ -60,6 +61,11 @@ def register(commands):
         description="Subscribe to the core topics and serve them until Ctrl-C. Needs the robot's "
                     "network (see the global --iface / --domain). Read-only.",
     )
+    live.add_argument(
+        "--relay", nargs="?", const=RELAY_URL, default=None, metavar="URL",
+        help=f"also ask the camera relay how the cameras are (checkup's camera rule); "
+             f"no URL: {RELAY_URL} (default: off)",
+    )
     live.set_defaults(func=_cmd_live)
 
     # h2-doctor server replay [FILE] [--speed X]
@@ -91,9 +97,11 @@ def _cmd_live(args):
 
     err = Console(stderr=True)
     try:
-        with LiveSource(args.interface, args.domain_id, CORE_TOPICS) as source:
+        with LiveSource(args.interface, args.domain_id, CORE_TOPICS, relay=args.relay) as source:
             if source.fsm_error:
                 err.print(f"[yellow]{source.fsm_error}[/]: serving without the FSM state")
+            if args.relay:
+                err.print(f"Camera check: asking the camera relay at {args.relay}")
             what = f"the {len(CORE_TOPICS)} core topics on [bold]{args.interface}[/] (domain {args.domain_id})"
             return _serve(err, source, what, args)
     except (TopicError, DDSError) as e:

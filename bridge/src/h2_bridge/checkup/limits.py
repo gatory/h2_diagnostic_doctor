@@ -85,3 +85,14 @@ SOC_MARGIN = 2  # MVP
 IMU_RESIDUAL_WARN = 0.15
 IMU_RESIDUAL_FAIL = 0.30
 IMU_RESIDUAL_MARGIN = 0.03  # chosen: below the warn level by about the healthy maximum (0.041)
+
+# ---------------------------------------------------------------- Cameras (rules/cameras.py)
+
+# A camera is slow (warn) below this fraction of the rate the relay asks for (head 30, wrist 15).
+# chosen: half; a check counts only ~2 s of pictures, so small dips are normal.
+CAMERA_FPS_OK = 0.5
+
+# The camera poller sends a message every 5 s (sources/camera_poller.py). None for this long
+# means the poller (or the bridge's link to the relay) has stopped: warn on "camera relay".
+# chosen: 3 missed rounds, plus a check's ~10 s worst case.
+CAMERA_RESULT_STALE_S = 25.0

@@ -229,6 +229,16 @@ def test_snapshot_parts_are_none_before_data_and_bad_shapes_are_flagged():
     assert snap.battery is None and snap.bad == {"rt/lf/bmsstate"}
 
 
+def test_snapshot_reads_the_controller():
+    assert _snapshot().remote.connected is False  # fakes send 40 zero bytes: no controller
+
+    def hold_l1(topic, t, data):
+        if topic == "rt/lf/lowstate":
+            data["wireless_remote"] = [0x55, 0x51, 0b10, 0] + [0] * 36  # bit 1 = L1
+    remote = _snapshot(tweak=hold_l1).remote
+    assert remote.connected and remote.buttons == ("L1",)
+
+
 def test_snapshot_passes_nan_through_as_none():
     def nan_elbow(topic, t, data):
         if topic == "rt/lf/lowstate":

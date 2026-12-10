@@ -1,13 +1,13 @@
 // Bottom bar in the style of Tesla's in-car UI. Left: the bridge connection (on every tab).
 // Centre: the tabs, each a white icon on its own coloured tile (Phosphor icons); hovering (or
-// keyboard focus) shows the name above. Right: the app's name.
+// keyboard focus) shows the name above. Right: the camera window's button and the app's name.
 //
 // Layout: one flex row, items spread out with justify-between (no wrapping):
 //   [ status: may shrink ] ......... [ tabs: never grow or shrink ] ......... [ name: may shrink ]
 // None of them grow; justify-between puts the free space between them. On a narrow screen the side
 // texts shrink and end in "…" (min-w-0 + truncate) instead of pushing the tabs out of the bar.
 
-import { ClockCounterClockwise, GearSix, House, Pulse, Stethoscope, type Icon } from '@phosphor-icons/react'
+import { ClockCounterClockwise, GearSix, House, Pulse, Stethoscope, VideoCamera, type Icon } from '@phosphor-icons/react'
 import type { BridgeView } from '../bridge/useBridge'
 
 // Each tab's tile colour. Green, amber and red are left out on purpose: on this dashboard they
@@ -22,7 +22,13 @@ export const TABS = [
 ] as const satisfies readonly { id: string; label: string; Icon: Icon; colour: string }[]
 export type Tab = (typeof TABS)[number]['id']
 
-type Props = { view: BridgeView; tab: Tab; onTab: (tab: Tab) => void }
+type Props = {
+  view: BridgeView
+  tab: Tab
+  onTab: (tab: Tab) => void
+  camerasOpen: boolean // the floating camera window (not a tab: it stays open over every tab)
+  onCameras: () => void
+}
 
 // dot: the dot's colour, plus a soft glow of the same colour (shadow-ok = a shadow in --ok).
 function connection({ state, latest }: BridgeView): { text: string; dot: string } {
@@ -33,7 +39,7 @@ function connection({ state, latest }: BridgeView): { text: string; dot: string 
   return { text: 'Connecting…', dot: 'bg-placeholder shadow-placeholder' }
 }
 
-export function BottomNav({ view, tab, onTab }: Props) {
+export function BottomNav({ view, tab, onTab, camerasOpen, onCameras }: Props) {
   const { text, dot } = connection(view)
 
   return (
@@ -81,7 +87,20 @@ export function BottomNav({ view, tab, onTab }: Props) {
         ))}
       </div>
 
-      <div className="min-w-0 shrink truncate text-base font-medium">The H2 Doctor</div>
+      <div className="flex min-w-0 shrink items-center gap-5">
+        {/* Camera window toggle: a plain icon, not a tile, because it isn't a tab. Bright while open. */}
+        <button
+          onClick={onCameras}
+          aria-label={camerasOpen ? 'Hide cameras' : 'Show cameras'}
+          aria-pressed={camerasOpen}
+          title={camerasOpen ? 'Hide cameras' : 'Show cameras'}
+          className={`grid size-9 flex-none cursor-pointer place-items-center rounded-xs border-0 bg-transparent transition
+            ${camerasOpen ? 'text-on-surface' : 'text-placeholder hover:text-on-surface'}`}
+        >
+          <VideoCamera className="size-6" weight={camerasOpen ? 'fill' : 'regular'} aria-hidden />
+        </button>
+        <span className="min-w-0 truncate text-base font-medium">The H2 Doctor</span>
+      </div>
     </nav>
   )
 }

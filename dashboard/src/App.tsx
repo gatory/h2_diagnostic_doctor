@@ -4,6 +4,9 @@ import type { Theme } from './robot/backdrop'
 import type { RobotScene } from './robot/RobotScene'
 import { RobotView } from './robot/RobotView'
 import { BottomNav, type Tab } from './ui/BottomNav'
+import { CameraWindow } from './ui/cameras/CameraWindow'
+import { relayUrl, useCameraWindow } from './ui/cameras/cameras'
+import { CONTROLLER_TOGGLE, useControllerTaps } from './ui/cameras/controllerTaps'
 import { CheckupPanel } from './ui/checkup/CheckupPanel'
 import { HomeOverlay } from './ui/home/HomeOverlay'
 import { ReplaysPanel } from './ui/replays/ReplaysPanel'
@@ -23,6 +26,8 @@ export default function App() {
   const client = useBridgeClient(address.url)
   const view = useBridgeView(client)
   const findings = view.latest?.checkup.findings ?? NO_FINDINGS
+  const cameras = useCameraWindow() // the floating camera window, over every tab
+  useControllerTaps(client, CONTROLLER_TOGGLE, cameras.toggle) // L1/R1 eyes, L2/R2 wrists (off for now)
 
   // Esc, anywhere: back to Home (the camera glides to Home's view), or on Home, the camera flies
   // back to that view from wherever it was orbited, zoomed or focused. Not while typing in a field.
@@ -65,8 +70,10 @@ export default function App() {
         <ReplaysPanel open={tab === 'replays'} view={view} />
         <CheckupPanel open={tab === 'checkup'} view={view} />
         <SettingsPanel open={tab === 'settings'} view={view} address={address} theme={theme} onTheme={setTheme} />
+        {/* After the panels, so it floats over them; the relay runs on the same computer as the bridge */}
+        <CameraWindow cameras={cameras} relay={relayUrl(address.url)} />
       </main>
-      <BottomNav view={view} tab={tab} onTab={setTab} />
+      <BottomNav view={view} tab={tab} onTab={setTab} camerasOpen={cameras.open} onCameras={cameras.toggleWindow} />
     </div>
   )
 }

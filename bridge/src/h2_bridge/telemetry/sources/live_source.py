@@ -4,6 +4,8 @@
                   inbox; it becomes a dict only when someone reads .data (models.Message)
     FSM thread    the FsmPoller (fsm_poller.py) asks the robot's FSM state about once a second
                   and drops each answer in the same inbox, on FSM_TOPIC (core_topics.py)
+    camera thread with a relay address: the CameraPoller (camera_poller.py) asks the camera relay
+                  how the cameras are, every 5 s, on CAMERA_TOPIC (no video, small JSON)
     main thread   poll() empties the inbox: every Message, oldest first
 
 The handler must stay tiny, or DDS overwrites messages before we take them.
@@ -35,6 +37,9 @@ class LiveSource(Source):
     fsm : bool
         Also ask the robot's FSM state about once a second (FsmPoller), as messages on FSM_TOPIC.
         FSM_TOPIC isn't in `topics`: it's not a DDS topic, so the topic rules never judge it.
+    relay : str | None
+        The camera relay's address (e.g. "http://127.0.0.1:8090"): also ask it how the cameras are
+        (CameraPoller), as messages on CAMERA_TOPIC. None: no camera messages.
 
     Attributes
     ----------
@@ -46,7 +51,7 @@ class LiveSource(Source):
 
     live = True
 
-    def __init__(self, interface, domain_id, topics, fsm=True):
+    def __init__(self, interface, domain_id, topics, fsm=True, relay=None):
         super().__init__(topics)
         self.interface = interface
         self.domain_id = domain_id
@@ -57,6 +62,8 @@ class LiveSource(Source):
         self._lock = threading.Lock()  # the DDS and FSM threads and poll() all touch the inbox
         self._subscribers = []
         self._fsm_poller = None
+        self._relay = relay
+        self._camera_poller = None
 
     def start(self):
         """Start DDS and subscribe to every topic. Raises DDSError or TopicError; nothing is left subscribed on failure."""
@@ -81,6 +88,10 @@ class LiveSource(Source):
             raise
         if self._fsm:
             self._start_fsm_poller()
+        if self._relay:
+            from h2_bridge.telemetry.sources.camera_poller import CameraPoller
+
+            self._camera_poller = CameraPoller(self._relay, self._put).start()
         return self
 
     def _start_fsm_poller(self):
@@ -104,7 +115,7 @@ class LiveSource(Source):
         return handle
 
     def _put(self, t, topic, data):
-        """For the FSM poller (its own thread): one message that's already plain data."""
+        """For the FSM and camera pollers (their own threads): one message that's already plain data."""
         self._queue(Message(t, topic, data))
 
     def _queue(self, message):
@@ -125,10 +136,12 @@ class LiveSource(Source):
         return time.time()
 
     def close(self):
-        """Stop the FSM poller and unsubscribe from every topic. Safe to call twice."""
-        poller, self._fsm_poller = self._fsm_poller, None
-        if poller is not None:
-            poller.stop()
+        """Stop the pollers and unsubscribe from every topic. Safe to call twice."""
+        pollers = (self._fsm_poller, self._camera_poller)
+        self._fsm_poller = self._camera_poller = None
+        for poller in pollers:
+            if poller is not None:
+                poller.stop()
         subscribers, self._subscribers = self._subscribers, []
         for sub in subscribers:
             sub.Close()

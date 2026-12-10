@@ -19,6 +19,13 @@ that connects late is up to date with the first message it gets:
         "board": {...} | null,
         "fsm": {"fsm_id": 4, "name": "FixStand", "gear": "ready", "answered": true,
                 "code": 0, "age_s": 0.4} | null,   # the robot's FSM state, asked ~1 Hz (live only)
+        "remote": {"connected": true, "buttons": ["L1"], "lx": 0.0, "rx": 0.0, "ry": 0.0,
+                   "l2": 0.0, "ly": 0.0} | null,   # the controller (robot/remote.py), from rt/lf/lowstate
+        "cameras": {"reachable": true, "error": null, "age_s": 1.2,
+                    "cameras": [{"name": "head/0", "label": "left eye", "ok": true, "fps": 30.0,
+                                 "requested_fps": 30, "width": 640, "height": 496, "frozen": false,
+                                 "jpeg_kb": 24.3, "watched": false, "error": null, "age_s": 61.0}, ...]}
+                   | null,                    # the camera relay's numbers (server live --relay only)
         "bad": ["rt/lf/bmsstate"]},           # topics whose newest message had an unexpected shape
      "checkup": {
         "now": "pass" | "warn" | "fail",      # the worst finding counting right now (pass if none)
