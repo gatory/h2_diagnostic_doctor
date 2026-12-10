@@ -2,6 +2,7 @@
 // Plain class, not React: it owns the renderer, camera and animation loop.
 //
 //   scene.setPose(joints)          pose the model from the bridge (by joint name)
+//   scene.setHands(hands)          pose the Dex5 hands' fingers (dexHands.ts)
 //   scene.setTilt(rpy)             lean the whole robot from the pelvis IMU (roll, pitch)
 //   scene.setStage("gantry", true) hang the robot on the gantry / stand it on the floor (stage.ts)
 //   scene.setFindings(findings)    tag checkup's findings on the body (at most MAX_TAGS)
@@ -13,12 +14,13 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { CSS2DRenderer, type CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js'
 import URDFLoader, { type URDFRobot, type URDFVisual } from 'urdf-loader'
-import type { Finding, Joint } from '../bridge/protocol'
+import type { Finding, Hand, Joint } from '../bridge/protocol'
 import { Backdrop, type Theme } from './backdrop'
 import { MAX_TAGS, createTag, findingAnchor, subjectSide } from './findingTags'
 import { Gantry } from './gantry'
 import type { Stage } from './stage'
 import { urdfJointName } from './jointNames'
+import { HAND_URDF, MOUNT_LINK, SIDES, type Side, dexJointName, mountHand, paintHand } from './dexHands'
 
 const URDF_URL = '/renders/h2_description/H2.urdf'
 
@@ -146,6 +148,8 @@ export class RobotScene {
   private options: SceneOptions
   private pose: Joint[] | null = null // newest pose, applied once the model has loaded
   private unknownJoints = new Set<string>() // bridge names with no URDF joint, warned about once
+  private hands: Partial<Record<Side, URDFRobot>> = {} // the Dex5 hands that loaded, mounted on the robot
+  private handPose: Partial<Record<Side, Hand>> = {} // newest hand states, applied once the hands have loaded
   private findings: Finding[] = []
   private tags = new Map<string, Tag>() // rule/subject/status -> its tag on the body
   private focused: string | null = null
@@ -195,13 +199,34 @@ export class RobotScene {
     let robot: URDFRobot | null = null
     let pendingMeshes = 0
     let failed = false
+    // The Dex5 hands: optional. One that fails to load (or any of its meshes) is left out with a
+    // warning, and that side keeps the H2 URDF's own rigid hand.
+    const hands: Partial<Record<Side, URDFRobot>> = {}
+    const handFailed = new Set<Side>()
+    let pendingHands = SIDES.length
+    const handOf = (path: string) => SIDES.find((side) => path.startsWith(HAND_URDF[side].replace(/[^/]*$/, '')))
 
     // Count meshes ourselves: LoadingManager.onLoad can fire before they arrive
     // (three.js shares in-flight downloads between loaders without telling the
     // second manager, which happens when StrictMode mounts the view twice).
     const finishIfLoaded = () => {
-      if (this.disposed || failed || !robot || pendingMeshes > 0) return
+      if (this.disposed || failed || !robot || pendingMeshes > 0 || pendingHands > 0) return
       this.applyMaterials(robot)
+      for (const side of SIDES) {
+        const hand = hands[side]
+        const mount = robot.links[MOUNT_LINK[side]]
+        if (!hand || handFailed.has(side)) continue
+        if (!mount) {
+          console.warn(`no ${MOUNT_LINK[side]} in the URDF: leaving out the ${side} Dex5 hand`)
+          continue
+        }
+        paintHand(hand, side, SHELL, JOINT) // silver back, black palm side, like the robot
+        mountHand(hand, side)
+        // Hide the mount link's own hand mesh, not its children (the Dex5 hand is one now).
+        for (const visual of mount.children.filter((c) => (c as URDFVisual).isURDFVisual)) visual.visible = false
+        mount.add(hand)
+        this.hands[side] = hand
+      }
       robot.rotation.x = -Math.PI / 2 // URDF is Z-up, three.js is Y-up
       this.base.add(robot)
       this.feet = FEET.map((name) => robot!.links[name]).filter((link) => link !== undefined)
@@ -225,6 +250,7 @@ export class RobotScene {
       this.scene.add(this.gantry.group)
       this.applyStageT() // a stage set before the model loaded
       if (this.pose) this.setPose(this.pose) // data arrived before the meshes
+      this.poseHands()
       this.placeBase() // now, not next frame: the intro starts in place
       this.flyTo(this.framing, INTRO_MS, true)
       this.updateTags()
@@ -236,7 +262,11 @@ export class RobotScene {
       loader.defaultMeshLoader(path, manager, material, (mesh, err) => {
         done(mesh, err)
         pendingMeshes--
-        if (err) {
+        const side = handOf(path)
+        if (err && side) {
+          console.warn(`couldn't load ${path}: leaving out the ${side} Dex5 hand`)
+          handFailed.add(side)
+        } else if (err) {
           failed = true
           onStatus({ state: 'error', message: `couldn't load ${path}` })
         }
@@ -253,6 +283,23 @@ export class RobotScene {
       undefined,
       (err) => onStatus({ state: 'error', message: `couldn't load ${URDF_URL}: ${String(err)}` }),
     )
+    for (const side of SIDES) {
+      loader.load(
+        HAND_URDF[side],
+        (loaded) => {
+          hands[side] = loaded // every mesh load has been started by now
+          pendingHands--
+          finishIfLoaded()
+        },
+        undefined,
+        (err) => {
+          console.warn(`couldn't load ${HAND_URDF[side]}: leaving out the ${side} Dex5 hand (${String(err)})`)
+          handFailed.add(side)
+          pendingHands--
+          finishIfLoaded()
+        },
+      )
+    }
   }
 
   private applyMaterials(robot: URDFRobot) {
@@ -291,6 +338,38 @@ export class RobotScene {
       robot.setJointValue(name, joint.q)
     }
     this.baseDirty = true
+  }
+
+  /**
+   * Pose the Dex5 hands' fingers from the bridge's hand motors, matched by name (dexHands.ts). A
+   * side that's null (no message yet) or a motor whose q is null keeps its last angles. Before the
+   * hands have loaded, the newest state is kept and applied when they're ready.
+   */
+  setHands(hands: { left: Hand | null; right: Hand | null }) {
+    for (const side of SIDES) {
+      const hand = hands[side]
+      if (hand) this.handPose[side] = hand
+    }
+    this.poseHands()
+  }
+
+  private poseHands() {
+    for (const side of SIDES) {
+      const model = this.hands[side]
+      const state = this.handPose[side]
+      if (!model || !state) continue
+      for (const motor of state.motors) {
+        if (motor.q === null) continue
+        const name = dexJointName(motor.name, side)
+        if (!name || !model.joints[name]) {
+          const key = `${side}:${motor.name}`
+          if (!this.unknownJoints.has(key)) console.warn(`no Dex5 URDF joint for ${key} (looked for ${name})`)
+          this.unknownJoints.add(key)
+          continue
+        }
+        model.setJointValue(name, motor.q)
+      }
+    }
   }
 
   /**

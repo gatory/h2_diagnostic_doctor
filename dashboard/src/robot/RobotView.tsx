@@ -57,6 +57,7 @@ export function RobotView({ panelOpen, client, theme, findings, dimmed, sceneRef
       const body = snapshot?.body
       if (body?.joints) sceneRef.current?.setPose(body.joints)
       if (body?.imu) sceneRef.current?.setTilt(body.imu.rpy) // pelvis IMU
+      if (snapshot?.hands) sceneRef.current?.setHands(snapshot.hands)
       const next = nextStage(stage, snapshot?.fsm?.gear)
       // Animate only a change seen while watching; the first stage is jumped to.
       if (next.stage) sceneRef.current?.setStage(next.stage, stage.stage !== null)
