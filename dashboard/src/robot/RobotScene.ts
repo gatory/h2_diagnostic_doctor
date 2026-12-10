@@ -3,6 +3,7 @@
 //
 //   scene.setPose(joints)          pose the model from the bridge (by joint name)
 //   scene.setHands(hands)          pose the Dex5 hands' fingers (dexHands.ts)
+//   scene.setPressureView("left")  fly to a hand's palm and show its pressure pads (handPressure.ts); null: off
 //   scene.setTilt(rpy)             lean the whole robot from the pelvis IMU (roll, pitch)
 //   scene.setStage("gantry", true) hang the robot on the gantry / stand it on the floor (stage.ts)
 //   scene.setFindings(findings)    tag checkup's findings on the body (at most MAX_TAGS)
@@ -20,7 +21,8 @@ import { MAX_TAGS, createTag, findingAnchor, subjectSide } from './findingTags'
 import { Gantry } from './gantry'
 import type { Stage } from './stage'
 import { urdfJointName } from './jointNames'
-import { HAND_URDF, MOUNT_LINK, SIDES, type Side, dexJointName, mountHand, paintHand } from './dexHands'
+import { HAND_URDF, MOUNT_LINK, PALM, SIDES, type Side, dexJointName, mountHand, paintHand } from './dexHands'
+import { HandPressure } from './handPressure'
 
 const URDF_URL = '/renders/h2_description/H2.urdf'
 
@@ -59,6 +61,10 @@ const REFRAME_MS = 700
 // Focusing a joint: this far from it, from the side it's on.
 const FOCUS_DISTANCE = 0.9
 const FOCUS_MS = 800
+// The pressure view: the camera looks at a hand's palm side from this far, from in front of it and
+// a little above (palm normal + finger direction + up), so the other hand isn't in the way.
+const PALM_VIEW_DISTANCE = 0.38
+const PALM_CENTRE = new THREE.Vector3(-0.023, 0.05, 0) // in the Dex5's own axes: mid palm, fingers straight
 const FOCUS_DIRECTION = {
   left: new THREE.Vector3(0.35, 0.2, -1).normalize(), // three.js -Z is the robot's left
   right: new THREE.Vector3(0.35, 0.2, 1).normalize(),
@@ -150,6 +156,12 @@ export class RobotScene {
   private unknownJoints = new Set<string>() // bridge names with no URDF joint, warned about once
   private hands: Partial<Record<Side, URDFRobot>> = {} // the Dex5 hands that loaded, mounted on the robot
   private handPose: Partial<Record<Side, Hand>> = {} // newest hand states, applied once the hands have loaded
+  private pressure: Partial<Record<Side, HandPressure>> = {} // each loaded hand's pad glows
+  private pressureSide: Side | null = null // the hand the pressure view is on
+  // While the camera is on the pressure view's hand: where that hand's palm was last frame (world).
+  // The camera moves by as much as the palm did, so it follows the arm; orbiting and zooming still work.
+  private follow: { side: Side; last: THREE.Vector3 } | null = null
+  private followNow = new THREE.Vector3() // scratch
   private findings: Finding[] = []
   private tags = new Map<string, Tag>() // rule/subject/status -> its tag on the body
   private focused: string | null = null
@@ -226,6 +238,8 @@ export class RobotScene {
         for (const visual of mount.children.filter((c) => (c as URDFVisual).isURDFVisual)) visual.visible = false
         mount.add(hand)
         this.hands[side] = hand
+        this.pressure[side] = new HandPressure(hand, side, JOINT)
+        this.pressure[side].setActive(this.pressureSide === side) // turned on before the model loaded
       }
       robot.rotation.x = -Math.PI / 2 // URDF is Z-up, three.js is Y-up
       this.base.add(robot)
@@ -353,6 +367,35 @@ export class RobotScene {
     this.poseHands()
   }
 
+  /**
+   * The pressure view: fly to `side`'s palm and light its pads (handPressure.ts), or null to turn it
+   * off and fly back to the current framing. Like a focused joint, Esc / resetView() and toggling the
+   * panel leave it; the glows stay until this is called with null. Before the model has loaded it
+   * only remembers the side (the glows start at load, the camera keeps its intro).
+   */
+  setPressureView(side: Side | null) {
+    if (side === this.pressureSide) return
+    const subject = this.pressureSide ? `${this.pressureSide} hand` : null
+    this.pressureSide = side
+    for (const s of SIDES) this.pressure[s]?.setActive(s === side)
+    const hand = side && this.hands[side]
+    if (hand) {
+      const pads = this.handPose[side]?.pad_max
+      if (pads) this.pressure[side]?.update(pads)
+      this.base.updateMatrixWorld(true)
+      const target = hand.localToWorld(PALM_CENTRE.clone())
+      const palm = PALM[side].clone().transformDirection(hand.matrixWorld)
+      const fingers = new THREE.Vector3(0, 1, 0).transformDirection(hand.matrixWorld)
+      const direction = palm.add(fingers).add(new THREE.Vector3(0, 0.6, 0)).normalize()
+      this.flyToView(target, direction, PALM_VIEW_DISTANCE, this.framing.shiftX, FOCUS_MS)
+      this.focused = `${side} hand`
+      this.options.onFocus?.(this.focused)
+      this.follow = { side, last: target.clone() }
+    } else if (subject && this.focused === subject) {
+      this.resetView() // still looking at the hand the view was on: back to the framing
+    }
+  }
+
   private poseHands() {
     for (const side of SIDES) {
       const model = this.hands[side]
@@ -369,6 +412,7 @@ export class RobotScene {
         }
         model.setJointValue(name, motor.q)
       }
+      if (side === this.pressureSide) this.pressure[side]?.update(state.pad_max)
     }
   }
 
@@ -640,6 +684,32 @@ export class RobotScene {
     }
   }
 
+  /**
+   * Keep the pressure view's hand in view: move the camera (or the glide's end, mid-glide) by as much
+   * as the palm moved since last frame. Position only, not the wrist's turn, which would spin the view.
+   * Stops once the camera is sent elsewhere (Esc, a tag, the panel toggling).
+   */
+  private followHand() {
+    const follow = this.follow
+    if (!follow) return
+    const hand = this.hands[follow.side]
+    if (!hand || this.focused !== `${follow.side} hand` || this.pressureSide !== follow.side) {
+      this.follow = null
+      return
+    }
+    hand.updateWorldMatrix(true, false) // after placeBase(): this frame's pose, tilt and height
+    const now = hand.localToWorld(this.followNow.copy(PALM_CENTRE))
+    const delta = now.sub(follow.last)
+    if (delta.lengthSq() === 0) return
+    follow.last.add(delta)
+    if (this.move) {
+      this.move.toTarget.add(delta) // updateMove() places the camera from the target this frame
+    } else {
+      this.controls.target.add(delta)
+      this.camera.position.add(delta)
+    }
+  }
+
   private resize() {
     const { clientWidth: w, clientHeight: h } = this.container
     if (w === 0 || h === 0) return
@@ -661,6 +731,7 @@ export class RobotScene {
     this.frame = requestAnimationFrame(this.animate)
     this.updateStage()
     if (this.baseDirty) this.placeBase()
+    this.followHand()
     this.updateMove()
     this.controls.update()
     this.renderer.render(this.scene, this.camera)

@@ -13,6 +13,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { Joint } from '../../bridge/protocol'
 import type { BridgeView } from '../../bridge/useBridge'
+import type { Side } from '../../robot/dexHands'
 import { Panel, type PanelProps } from '../Panel'
 import { indexFindings } from './findingIndex'
 import { FsmCard } from './FsmCard'
@@ -134,7 +135,10 @@ function jointRow(j: Joint, modePr: number): MotorRow {
   }
 }
 
-export function TelemetryPanel({ open, view }: PanelProps) {
+/** pressureHand: the hand the 3D view's pressure view is on (App owns it; the hands section toggles it). */
+type Props = PanelProps & { pressureHand: Side | null; onPressureHand: (side: Side | null) => void }
+
+export function TelemetryPanel({ open, view, pressureHand, onPressureHand }: Props) {
   // The sparklines' history keeps filling while the panel is hidden, so they have no hole on return.
   const history = useHistory(view.latest)
   // Hidden: keep handing PanelBody the last view it showed. Same props = React skips it (memo), and the
@@ -143,12 +147,15 @@ export function TelemetryPanel({ open, view }: PanelProps) {
   if (open) shown.current = view
   return (
     <Panel open={open} title="Telemetry">
-      <PanelBody view={shown.current} history={history} />
+      <PanelBody view={shown.current} history={history} pressureHand={pressureHand} onPressureHand={onPressureHand} />
     </Panel>
   )
 }
 
-const PanelBody = memo(function PanelBody({ view, history }: { view: BridgeView; history: History }) {
+const PanelBody = memo(function PanelBody({ view, history, pressureHand, onPressureHand }: {
+  view: BridgeView
+  history: History
+} & Pick<Props, 'pressureHand' | 'onPressureHand'>) {
   const snap = view.latest?.snapshot
   const allFindings = view.latest?.checkup.findings
   const findings = useMemo(() => indexFindings(allFindings ?? []), [allFindings])
@@ -220,7 +227,7 @@ const PanelBody = memo(function PanelBody({ view, history }: { view: BridgeView;
           </Section>
 
           <Section id="tm-hands" title="Hands">
-            <HandsSection hands={snap.hands} findings={findings} />
+            <HandsSection hands={snap.hands} findings={findings} pressureHand={pressureHand} onPressureHand={onPressureHand} />
           </Section>
         </>
       )}

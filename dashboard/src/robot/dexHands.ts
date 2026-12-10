@@ -74,7 +74,7 @@ export function mountHand(hand: THREE.Object3D, side: Side) {
 }
 
 // Which way the palm faces in the Dex5's own axes (the fingers curl that way).
-const PALM: Record<Side, THREE.Vector3> = { left: new THREE.Vector3(0, 0, -1), right: new THREE.Vector3(0, 0, 1) }
+export const PALM: Record<Side, THREE.Vector3> = { left: new THREE.Vector3(0, 0, -1), right: new THREE.Vector3(0, 0, 1) }
 // A triangle facing the palm side more than this (cosine) is "inside"; the rest, sides included, is
 // the outside shell.
 const INSIDE_COS = 0.2
