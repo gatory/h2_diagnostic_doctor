@@ -21,6 +21,9 @@ recording) or `uv run h2-doctor server live`. Settings → Bridge says where the
 (`ws://localhost:8765`, e.g. a local replay). The choice is remembered in the browser; the page retries
 every 2 s. `?bridge=ws://<host>:<port>` in the page's URL overrides it.
 
+The **Features** tab sends commands (speaker volume, light strip colour; see `docs/voice.md`). It needs `server live` with `H2_COMMAND_KEY` set on the bridge, and the same key in
+Settings → Commands (kept in this browser only).
+
 ## Layout
 
 ```
@@ -41,7 +44,7 @@ src/
   ui/home/                Home: homeState() (offline/connecting/waiting/preflight/pass/warn/fail),
                           FSMStateBlock (gear row from snapshot.fsm) + BatteryBlock (top left), Clock + ThemeToggle and
                           VerdictBanner (+ findings list) (top centre), RatesHud (top right), StatusBlock (off)
-  ui/<tab>/<Tab>Panel.tsx one folder per tab: telemetry/, replays/, checkup/, settings/; all take PanelProps
+  ui/<tab>/<Tab>Panel.tsx one folder per tab: telemetry/, replays/, checkup/, features/, settings/; all take PanelProps
                           ({ open, view }) and are rendered once in App.tsx
   ui/telemetry/           the Telemetry tab: everything in the newest snapshot, drawn rather than listed.
                           TelemetryPanel.tsx (tiles: source, up time, battery, joints, topics; sticky section
@@ -62,7 +65,13 @@ src/
                           No list of passing rules yet: the bridge doesn't send one
   ui/settings/            the Settings tab: bridge address (AddressField: Robot / This computer, Thor IP;
                           settings.ts = useBridgeAddress(), the one way to change the bridge URL, called once in
-                          App.tsx), theme, connection info; controls.tsx = shared Row and Segmented
+                          App.tsx), command key (CommandKeyField; commandKey.ts = useCommandKey(), called once
+                          in App.tsx, localStorage only), theme, connection info; controls.tsx = shared Row and
+                          Segmented
+  ui/features/            the Features tab: controls for bridge/features/, sent as commands through the bridge
+                          (BridgeClient.send). VoiceSection (volume, light strip); useCommand.ts = one control's send + last reply; parts.tsx = layout
+                          and ReplyLine. Values come from the snapshot's `controls`; greyed out with the reason
+                          when commands aren't possible
   ui/replays/             placeholder (ComingSoon) until the bridge can list and play recordings
   ui/ComingSoon.tsx       placeholder body for a tab that isn't built yet
   ui/BottomNav.tsx        connection, tabs

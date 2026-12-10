@@ -8,8 +8,10 @@ import { CameraWindow } from './ui/cameras/CameraWindow'
 import { relayUrl, useCameraWindow } from './ui/cameras/cameras'
 import { CONTROLLER_TOGGLE, useControllerTaps } from './ui/cameras/controllerTaps'
 import { CheckupPanel } from './ui/checkup/CheckupPanel'
+import { FeaturesPanel } from './ui/features/FeaturesPanel'
 import { HomeOverlay } from './ui/home/HomeOverlay'
 import { ReplaysPanel } from './ui/replays/ReplaysPanel'
+import { useCommandKey } from './ui/settings/commandKey'
 import { SettingsPanel } from './ui/settings/SettingsPanel'
 import { useBridgeAddress } from './ui/settings/settings'
 import { TelemetryPanel } from './ui/telemetry/TelemetryPanel'
@@ -24,6 +26,7 @@ export default function App() {
   const sceneRef = useRef<RobotScene | null>(null)
   const address = useBridgeAddress() // ?bridge=, else Robot / This computer from Settings (Robot at first)
   const client = useBridgeClient(address.url)
+  const commandKey = useCommandKey() // the bridge's H2_COMMAND_KEY, typed in Settings; sent by Features
   const view = useBridgeView(client)
   const findings = view.latest?.checkup.findings ?? NO_FINDINGS
   const cameras = useCameraWindow() // the floating camera window, over every tab
@@ -69,7 +72,15 @@ export default function App() {
         <TelemetryPanel open={tab === 'telemetry'} view={view} />
         <ReplaysPanel open={tab === 'replays'} view={view} />
         <CheckupPanel open={tab === 'checkup'} view={view} />
-        <SettingsPanel open={tab === 'settings'} view={view} address={address} theme={theme} onTheme={setTheme} />
+        <FeaturesPanel open={tab === 'features'} view={view} client={client} commandKey={commandKey.key} />
+        <SettingsPanel
+          open={tab === 'settings'}
+          view={view}
+          address={address}
+          commandKey={commandKey}
+          theme={theme}
+          onTheme={setTheme}
+        />
         {/* After the panels, so it floats over them; the relay runs on the same computer as the bridge */}
         <CameraWindow cameras={cameras} relay={relayUrl(address.url)} />
       </main>

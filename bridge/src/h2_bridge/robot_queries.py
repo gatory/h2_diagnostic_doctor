@@ -6,9 +6,10 @@
     queries.ask_all()            # every query in QUERIES, in order
     fsm_names(queries.ask("available_fsms"))   # {1: "Passive", 4: "FixStand", ...}
 
-The SDK's MotionSwitcherClient and LocoClient carry both getters and commands
-(SelectMode, ReleaseMode, SetFsmId, Move...). This module is the only place
-h2_bridge creates them, and it never hands them out: the only calls reachable
+The SDK's MotionSwitcherClient, LocoClient and AudioClient carry both getters and
+commands (SelectMode, ReleaseMode, SetFsmId, Move, SetVolume...). This module creates
+them for asking and never hands them out (robot_commands.py makes its own AudioClient
+for the few allowed setters): the only calls reachable
 through it are the getters in QUERIES, each checked in the SDK to only read
 (the allowlist in CLAUDE.md). Add one only after reading its SDK code.
 
@@ -31,7 +32,11 @@ QUERIES = {
     "stand_height": ("loco", "GetStandHeight", "stand height"),
     "swing_height": ("loco", "GetSwingHeight", "foot swing height"),
     "arm_sdk": ("loco", "GetArmSdkStatus", "whether arm_sdk control is enabled"),
+    "volume": ("voice", "GetVolume", "the speaker's volume (0-100)"),
 }
+
+# Every service QUERIES uses. RobotQueries makes a client for each one it's given (all by default).
+SERVICES = ("motion_switcher", "loco", "voice")
 
 # The SDK's RPC error codes (unitree_sdk2py/rpc/internal.py), for messages.
 ERROR_NAMES = {
@@ -79,20 +84,19 @@ class Answer:
 class RobotQueries:
     """The allowlisted getters, and nothing else. Create it after init_dds()."""
 
-    def __init__(self, timeout_s=1.0, clients=None):
-        """clients: {service: client}, for tests; by default the SDK's own clients."""
+    def __init__(self, timeout_s=1.0, clients=None, services=SERVICES):
+        """clients: {service: client}, for tests; by default the SDK's own clients, one per name in
+        `services` (each one's Init() takes ~0.5 s, so ask only for the ones you use)."""
         if clients is None:
-            from unitree_sdk2py.comm.motion_switcher.motion_switcher_client import MotionSwitcherClient
-            from unitree_sdk2py.h2.loco.h2_loco_client import LocoClient
-
-            clients = {"motion_switcher": MotionSwitcherClient(), "loco": LocoClient()}
+            clients = {name: _make_client(name) for name in services}
             for client in clients.values():
                 client.SetTimeout(timeout_s)
                 client.Init()
         self.__clients = clients  # name-mangled: not meant to be reached from outside
 
     def ask(self, name):
-        """Run query `name` (a key of QUERIES; anything else raises KeyError) and return its Answer."""
+        """Run query `name` (a key of QUERIES; anything else raises KeyError, also one whose
+        service this RobotQueries wasn't made with) and return its Answer."""
         service, method, _ = QUERIES[name]
         start = time.monotonic()
         try:
@@ -106,8 +110,36 @@ class RobotQueries:
         return Answer(name, code, rest[0] if len(rest) == 1 else tuple(rest), seconds)
 
     def ask_all(self):
-        """Every query in QUERIES, in order."""
-        return [self.ask(name) for name in QUERIES]
+        """Every query in QUERIES whose service this RobotQueries has, in order."""
+        return [self.ask(name) for name, (service, _, _) in QUERIES.items() if service in self.__clients]
+
+
+def _make_client(service):
+    """A new SDK client for `service` (a name in SERVICES)."""
+    if service == "motion_switcher":
+        from unitree_sdk2py.comm.motion_switcher.motion_switcher_client import MotionSwitcherClient
+
+        return MotionSwitcherClient()
+    if service == "loco":
+        from unitree_sdk2py.h2.loco.h2_loco_client import LocoClient
+
+        return LocoClient()
+    if service == "voice":  # Unitree documents the G1 AudioClient as the H2's (docs/voice.md)
+        from unitree_sdk2py.g1.audio.g1_audio_client import AudioClient
+
+        return AudioClient()
+    raise KeyError(service)
+
+
+def volume_of(answer):
+    """The volume (0-100) from a `volume` Answer, or None. The SDK hands back the parsed JSON:
+    {"volume": 60} (a bare number is accepted too)."""
+    value = answer.value if answer.ok else None
+    if isinstance(value, dict):
+        value = value.get("volume")
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return int(value)
 
 
 def fsm_names(answer):

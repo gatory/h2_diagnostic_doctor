@@ -1,8 +1,9 @@
 """What the server sends: one Snapshot plus checkup's verdicts, as JSON-safe data.
 
-This is the contract between the bridge and the dashboard. One kind of message
-for now, sent many times a second, always complete (never a diff), so a browser
-that connects late is up to date with the first message it gets:
+This is the contract between the bridge and the dashboard. The snapshot message is
+sent many times a second, always complete (never a diff), so a browser that connects
+late is up to date with the first message it gets. The other kind, "reply", answers
+one browser's command, to it alone (server/commands.py has both command and reply).
 
     {"type": "snapshot",
      "protocol": 1,
@@ -34,7 +35,13 @@ that connects late is up to date with the first message it gets:
         "preflight_s": 10.0,                  # PREFLIGHT_S: how long before its verdict counts
         "preflight": true,                    # running_s < preflight_s: show "Preflight...", not a verdict
         "findings": [{"rule": "joint_limits", "subject": "L_knee", "status": "warn",
-                      "message": "...", "value": -0.118, "limit": -0.087, "since": ...}, ...]}}
+                      "message": "...", "value": -0.118, "limit": -0.087, "since": ...}, ...]},
+     "controls": {                            # the Features tab's controls (CommandDesk.state()), or null
+        "enabled": true,                      # commands accepted (with the key): live and a key is set
+        "off_reason": null | "...",           # why not, in words
+        "busy": 0,                            # commands waiting or running
+        "volume": {"value": 60, "code": 0, "age_s": 1.2} | null,   # asked every 2 s; value = last good
+        "led": [0, 0, 255] | null}}           # last set through the bridge (can't be read back)
 
 A part of the snapshot is null before its first message. Every number is finite
 or null: NaN/inf become null, since JSON has no NaN (a browser's JSON.parse rejects it).
@@ -50,8 +57,9 @@ from h2_bridge.checkup.models import Status
 PROTOCOL = 1
 
 
-def snapshot_message(snap, checkup, live):
-    """The message for one Snapshot and the Checkup that judged it (plain dicts, lists, numbers)."""
+def snapshot_message(snap, checkup, live, controls=None):
+    """The message for one Snapshot and the Checkup that judged it (plain dicts, lists, numbers).
+    controls: CommandDesk.state(), or None."""
     snapshot = _clean(dataclasses.asdict(snap))
     del snapshot["t"]  # it's at the top level
     snapshot["bad"] = sorted(snap.bad)
@@ -71,6 +79,7 @@ def snapshot_message(snap, checkup, live):
             "preflight": running < PREFLIGHT_S,
             "findings": [_clean(dataclasses.asdict(f)) for f in findings],
         },
+        "controls": _clean(controls),
     }
 
 

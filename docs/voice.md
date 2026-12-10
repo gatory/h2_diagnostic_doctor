@@ -111,6 +111,25 @@ you speak -> Unitree's ASR (PC1) -> rt/audio_msg (text)
 - **Thinking models** (Qwen3): `chat.py` asks Ollama to switch thinking off (`"think": false`), because reasoning before every reply is slow for speech; models without thinking get the request without that field.
 - **Never moves the robot:** the model gets no tools.
 
+## From the dashboard (Features tab, 2026-12-09)
+
+The bridge can set the speaker volume and the light strip colour from the dashboard's **Features** tab. Speaking and the chat stay in the scripts above. Commands are off unless the bridge has a key:
+
+```bash
+# on the Thor, once: a key of 8+ characters in bridge/.env (git-ignored)
+echo 'H2_COMMAND_KEY=pick-something-long' >> ~/dev/h2_diagnostic_doctor/bridge/.env
+uv run h2-doctor server live          # prints "Commands: on ..." (or "off" without a key)
+```
+
+In the dashboard, type the same key in **Settings → Commands** (saved in that browser only), then use **Features**.
+
+| Control | Sends | Notes |
+|---|---|---|
+| Volume slider | `set_volume` (`SetVolume`, 0-100) | shows the robot's own volume (`GetVolume`, asked every 2 s); sent when you let go |
+| Light strip | `set_led` (`LedControl`, r/g/b 0-255) | the robot can't be asked its colour: shows the last one set through the bridge |
+
+Every command is logged to `bridge/outputs/commands/<date>/commands_<time>_<iface>.jsonl` (who, what, the robot's answer, never the key), refused ones too. ws:// isn't encrypted, so the key keeps visitors from changing things by accident; it isn't real security.
+
 ## Local model (Ollama, free)
 
 Ollama runs on the Thor's GPU: while answering, `tegrastats` shows GPU power going from about 2 W to about 30 W with the CPU idle.

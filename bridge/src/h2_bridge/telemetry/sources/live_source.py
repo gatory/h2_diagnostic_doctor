@@ -100,7 +100,7 @@ class LiveSource(Source):
         from h2_bridge.telemetry.sources.fsm_poller import FSM_TIMEOUT_S, FsmPoller
 
         try:
-            queries = RobotQueries(timeout_s=FSM_TIMEOUT_S)  # after init_dds(): it uses the SDK's DDS setup
+            queries = RobotQueries(timeout_s=FSM_TIMEOUT_S, services=("loco",))  # after init_dds(): it uses the SDK's DDS setup
         except Exception as e:  # the telemetry matters more than the FSM: don't fail the whole source
             self.fsm_error = f"can't ask the FSM state: {e}"
             return
