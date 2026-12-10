@@ -1,5 +1,5 @@
-// The floating camera window: drawn over every tab, dragged by its title bar, resized from its
-// bottom-right corner. Each picked camera is one tile, an <img> loading the relay's MJPEG stream.
+// The floating camera window: drawn over every tab, dragged by its title bar, made wider or narrower
+// from its bottom-right corner (width only: the height follows the pictures; the width is remembered). Each picked camera is one tile, an <img> loading the relay's MJPEG stream.
 //
 // A tile's <img> exists only while the window is open and that camera is picked. Removing it closes
 // the connection, and the relay then stops that camera. Neutral colours only: this window shows
@@ -14,11 +14,45 @@ type Props = { cameras: CameraWindowState; relay: string }
 type Pos = { x: number; y: number } // top-left corner, in px from the top-left of <main>
 
 const EDGE = 8 // keep at least this much of the window inside <main> while dragging
+const WIDTH_KEY = 'h2-doctor.cameras.width'
+
+function readWidth(): number | null {
+  try {
+    const saved = Number(localStorage.getItem(WIDTH_KEY))
+    return saved >= 320 ? saved : null // nothing or junk saved: the default width (half the screen)
+  } catch {
+    return null
+  }
+}
 
 export function CameraWindow({ cameras, relay }: Props) {
   const boxRef = useRef<HTMLDivElement>(null)
   const drag = useRef<{ dx: number; dy: number } | null>(null)
   const [pos, setPos] = useState<Pos | null>(null) // null: not dragged yet, sits at its default corner
+  const [width] = useState(readWidth) // the width it opens with; resizing changes the element itself
+
+  // Remember the width after the user resizes (the browser's resize corner changes style.width).
+  useEffect(() => {
+    const box = boxRef.current
+    if (!box) return
+    let timer = 0
+    const observer = new ResizeObserver(() => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        if (!box.style.width) return // not resized by hand yet: keep following the default
+        try {
+          localStorage.setItem(WIDTH_KEY, String(Math.round(box.offsetWidth)))
+        } catch {
+          // not remembered; fine
+        }
+      }, 300)
+    })
+    observer.observe(box)
+    return () => {
+      observer.disconnect()
+      window.clearTimeout(timer)
+    }
+  }, [cameras.open])
 
   if (!cameras.open) return null
 
@@ -51,10 +85,12 @@ export function CameraWindow({ cameras, relay }: Props) {
       ref={boxRef}
       role="dialog"
       aria-label="Cameras"
-      // z-20: above the tab panels. resize + overflow-hidden: the browser's own resize corner.
-      className={`absolute z-20 flex w-[560px] min-w-[320px] max-w-[95%] resize flex-col overflow-hidden
-        text-hud shadow-lg ${HUD_BOX} ${pos ? '' : 'bottom-6 left-5'}`}
-      style={pos ? { left: pos.x, top: pos.y } : undefined}
+      // z-20: above the tab panels. resize-x + overflow-hidden: the browser's own resize corner, width only.
+      // Default width: half the screen (two eyes side by side at about 400 px each on a laptop).
+      // max-h: never taller than <main>; the tiles scroll then.
+      className={`absolute z-20 flex w-[35vw] max-h-[calc(100%-16px)] min-w-[320px] max-w-[calc(100%-16px)] resize-x
+        flex-col overflow-hidden text-hud shadow-lg ${HUD_BOX} ${pos ? '' : 'bottom-6 left-5'}`}
+      style={{ ...(pos ? { left: pos.x, top: pos.y } : {}), ...(width ? { width } : {}) }}
     >
       {/* Title bar: drag handle, the camera chips, close. touch-none: a finger drags instead of scrolling. */}
       <div
