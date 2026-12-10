@@ -29,9 +29,9 @@ Then open `http://<thor>:8090/` in a browser.
 
 **Before the wrists work:** the Thor needs SSH to PC2 without a password (`ssh-copy-id unitree@192.168.123.162`). Use `--pc2` for a different target.
 
-## Not tested on the robot yet
+## Robot test
 
-Tested on a laptop with `--fake` only (2026-12-09; with the dashboard's camera window 2026-12-10). On the robot, check:
+Works on the robot (2026-12-10): all four cameras, no visible delay, PC2's ffmpeg ~0 % CPU. `/head/0` and `/wrist/0` are the robot's left. Still to check:
 1. Head: `nvjpegenc` + `multipartmux` output shows in a browser.
 2. Wrist: ffmpeg on PC2 has `-boundary_tag` (older ffmpeg versions don't).
 3. After a viewer leaves, the camera is free again (connect a second time), and a second viewer takes over cleanly (Argus lets go of the sensor before the new capture opens it).

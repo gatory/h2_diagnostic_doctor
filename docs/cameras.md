@@ -10,7 +10,7 @@ Where the H2's cameras are and how to look at them by hand. Found on 2026-11-30 
 | Wrist cameras (two, "Abham Image", USB `1c45:6200`) | PC2 (`unitree-H2-pc2`, 192.168.123.162) | `/dev/video0` and `/dev/video2` (`video1`/`video3` are their metadata nodes) | MJPEG up to 2688 x 1520; YUYV up to 1920 x 1080 | `ffplay` / `v4l2src` like a webcam |
 | Thor ports cam_2, cam_3 | Jetson Thor | `/dev/video2`, `/dev/video3` | driver set up for SHF3L (YUV) | nothing connected ("Signal lost") |
 
-*Open:* which head sensor is the left eye (cover one lens while streaming both, below), and which of PC2's `video0`/`video2` is the left wrist.
+**Left and right (tested 2026-12-10, hand in front of one camera):** head sensor 0 = the robot's **left** eye, sensor 1 = right; PC2 `/dev/video0` = **left** wrist, `/dev/video2` = right. So the relay's `/head/0` and `/wrist/0` are the left ones.
 
 ## Head stereo camera (Thor)
 
@@ -196,6 +196,8 @@ ffplay -fflags nobuffer -flags low_delay -framedrop \
 
 4. **Relay prototype** on the Thor (written 2026-12-09: `bridge/camera_relay/relay.py`): serves the four paths, starts/stops the subprocesses per viewer. First version: one viewer per camera (sharing one capture between several viewers comes later). Test by opening `http://172.16.68.113:8090/head/0` straight in Chromium.
 5. **Dashboard camera panel** with the four tiles.
+**Robot test of steps 1-4 (2026-12-10):** SSH Thor -> PC2 by key works; all four cameras show through the relay, on its test page and in the dashboard's camera window; no delay you can see. PC2's ffmpeg (one per wrist) used about 0 % CPU in a `top` snapshot (copying JPEGs, no decoding). Thor CPU not measured yet.
+
 6. **Boot:** the camera bring-up (`set_i2c3.sh`, `load_modules.sh`) and the relay as systemd services. *Open:* does the normal `nvargus-daemon` service work, or does it need the readme's settings (`enableCamInfiniteTimeout=1`)? Test by capturing with only the normal service running.
 
 **Measure along the way:** Thor CPU of the relay and pipelines (step 4, `top`), PC2 CPU of ffmpeg (step 2), and the delay as seen in the dashboard.

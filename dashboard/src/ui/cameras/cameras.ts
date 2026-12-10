@@ -13,13 +13,13 @@ import { useState } from 'react'
 
 export const RELAY_PORT = 8090 // --port default in bridge/camera_relay/relay.py
 
-// Which head sensor and which wrist device is the left one isn't known yet (docs/cameras.md), so the
-// labels say 0 / 1, not left / right.
+// 0 = the robot's left, 1 = its right, for both the head eyes and the wrists (tested on the robot
+// 2026-12-10, docs/cameras.md). Left first, so the two eyes sit the way the robot sees.
 export const CAMERAS = [
-  { name: 'head/0', label: 'Eye 0', aspect: 'aspect-[640/496]' },
-  { name: 'head/1', label: 'Eye 1', aspect: 'aspect-[640/496]' },
-  { name: 'wrist/0', label: 'Wrist 0', aspect: 'aspect-[640/480]' },
-  { name: 'wrist/1', label: 'Wrist 1', aspect: 'aspect-[640/480]' },
+  { name: 'head/0', label: 'Left eye', aspect: 'aspect-[640/496]' },
+  { name: 'head/1', label: 'Right eye', aspect: 'aspect-[640/496]' },
+  { name: 'wrist/0', label: 'Left wrist', aspect: 'aspect-[640/480]' },
+  { name: 'wrist/1', label: 'Right wrist', aspect: 'aspect-[640/480]' },
 ] as const
 export type CameraName = (typeof CAMERAS)[number]['name']
 
