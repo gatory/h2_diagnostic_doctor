@@ -31,3 +31,8 @@ CORE_TOPICS = {spec.name: spec for spec in _CORE}  # name -> TopicSpec
 # on purpose: topic checks (rates, dropped) are for DDS topics; whether the robot answered is in
 # the message itself. "h2doctor/" (not "rt/") so it's never mistaken for one of the robot's topics.
 FSM_TOPIC = "h2doctor/fsm"
+
+# Not a DDS topic either: the live source's camera poller (sources/camera_poller.py) asks the camera
+# relay (bridge/camera_relay/) how the cameras are, about every 5 s, and hands each answer out on
+# this name. Kept out of CORE_TOPICS for the same reason as FSM_TOPIC.
+CAMERA_TOPIC = "h2doctor/cameras"

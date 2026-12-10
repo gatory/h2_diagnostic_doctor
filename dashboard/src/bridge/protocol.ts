@@ -123,6 +123,30 @@ export type Remote = {
   ly: number | null
 }
 
+/** One camera as the camera relay measured it (snapshot.py CameraHealth). Facts; checkup's `cameras` rule judges. */
+export type CameraHealth = {
+  name: string // the relay's path: "head/0" (left eye), "head/1", "wrist/0" (left wrist), "wrist/1"
+  label: string // "left eye"
+  ok: boolean // pictures arrived
+  fps: number | null
+  requested_fps: number | null // head 30, wrist 15
+  width: number | null
+  height: number | null
+  frozen: boolean // identical pictures
+  jpeg_kb: number | null // not judged yet
+  watched: boolean // live numbers from a viewer's stream, not a check
+  error: string | null
+  age_s: number | null // since it was measured
+}
+
+/** The camera poller's newest message (snapshot.py Cameras): only with `server live --relay`. */
+export type Cameras = {
+  reachable: boolean
+  error: string | null // why the relay couldn't be asked
+  cameras: CameraHealth[] // a camera not checked yet is left out
+  age_s: number // since this message: grows if the poller stops
+}
+
 export type Snapshot = {
   topics: Record<string, TopicStatus>
   body: Body | null // null before the first message
@@ -132,6 +156,7 @@ export type Snapshot = {
   board: Board | null
   fsm?: Fsm | null // null before the first answer; missing from bridges older than the FSM poller
   remote?: Remote | null // null before the first rt/lf/lowstate; missing from older bridges
+  cameras?: Cameras | null // null without --relay (and before its first answer); missing from older bridges
   bad: string[] // topics whose newest message had an unexpected shape
 }
 

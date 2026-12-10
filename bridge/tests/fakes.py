@@ -106,11 +106,13 @@ class FakeSource(Source):
         tweak(topic, t, data) -> None (keep, maybe edited in place) or False (drop the message).
     dropped : dict | None
         Pretend to be a live source with this `dropped` dict (None: like a replay).
+    extra : list[Message] | None
+        More messages (e.g. on CAMERA_TOPIC), each handed out in the poll that reaches its time.
     """
 
     live = False
 
-    def __init__(self, duration=10.0, tweak=None, step_s=0.25, dropped=None):
+    def __init__(self, duration=10.0, tweak=None, step_s=0.25, dropped=None, extra=None):
         super().__init__(CORE_TOPICS)
         self.duration = duration
         self.tweak = tweak
@@ -118,6 +120,7 @@ class FakeSource(Source):
         self.dropped = dropped
         self._now = START
         self._next = {name: START for name in CORE_TOPICS}  # when each topic's next message is due
+        self._extra = sorted(extra or [], key=lambda m: m.t)
 
     def poll(self):
         if self.done:
@@ -134,6 +137,8 @@ class FakeSource(Source):
                 if self.tweak and self.tweak(name, t, data) is False:
                     continue
                 messages.append(Message(t, name, data))
+        while self._extra and self._extra[0].t <= end:
+            messages.append(self._extra.pop(0))
         messages.sort(key=lambda m: m.t)
         if self._now >= START + self.duration:
             self.done = True

@@ -8,6 +8,7 @@
     snap.topics["rt/lf/lowstate"].hz       # 20.1
     snap.fsm.gear                          # "ready" (the FSM poller's newest answer)
     snap.remote.buttons                    # ("L1",) while L1 is held (from LowState_.wireless_remote)
+    snap.cameras.cameras[0].fps            # 30.0 (the camera relay's newest numbers, live with --relay)
 
 A Snapshot turns raw messages (motor_state[18]["temperature"][0]) into named
 values once, using the robot facts in h2_bridge.robot, so the dashboard,
@@ -26,7 +27,7 @@ from dataclasses import dataclass
 
 from h2_bridge.robot import fsm, joints, sensors
 from h2_bridge.robot.remote import Remote, decode_remote
-from h2_bridge.telemetry.core_topics import FSM_TOPIC
+from h2_bridge.telemetry.core_topics import CAMERA_TOPIC, FSM_TOPIC
 from h2_bridge.telemetry.rate_meter import RateMeter, latest
 
 # Core topic names, as in telemetry/core_topics.py.
@@ -162,6 +163,34 @@ class Fsm:
 
 
 @dataclass(frozen=True)
+class CameraHealth:
+    """One camera, as the camera relay measured it (bridge/camera_relay/relay.py). Facts, not verdicts."""
+
+    name: str  # the relay's path: "head/0" (left eye), "head/1", "wrist/0" (left wrist), "wrist/1"
+    label: str  # "left eye"
+    ok: bool  # pictures arrived
+    fps: float | None  # pictures per second it measured
+    requested_fps: float | None  # what the relay asks the camera for (head 30, wrist 15)
+    width: int | None
+    height: int | None
+    frozen: bool  # the last pictures were identical byte for byte
+    jpeg_kb: float | None  # average picture size; recorded to learn what a covered lens gives, not judged
+    watched: bool  # measured from a viewer's live stream, not a check
+    error: str | None  # the capture program's last error line, if it failed
+    age_s: float | None  # since it was measured, on the source's clock
+
+
+@dataclass(frozen=True)
+class Cameras:
+    """The camera poller's newest message (CAMERA_TOPIC): did the relay answer, and its numbers."""
+
+    reachable: bool  # the relay answered
+    error: str | None  # why not ("connection refused", "timed out", ...)
+    cameras: tuple  # of CameraHealth, in the relay's order; a camera never checked yet is left out
+    age_s: float  # since this message, on the source's clock: grows if the poller stops
+
+
+@dataclass(frozen=True)
 class Snapshot:
     t: float  # the source's clock when it was taken
     topics: dict  # name -> TopicStatus, in the source's order
@@ -172,6 +201,7 @@ class Snapshot:
     board: Board | None
     fsm: Fsm | None  # None before the first FSM message (always None from a recording made without it)
     remote: Remote | None  # the hand-held controller, from rt/lf/lowstate; None before its first message
+    cameras: Cameras | None  # the camera relay's numbers (live with a relay address); None before / without
     bad: frozenset  # topics whose newest message has an unexpected shape
 
     @property
@@ -234,6 +264,7 @@ class SnapshotBuilder:
             board=part(MAIN_BOARD, read_board),
             fsm=part(FSM_TOPIC, read_fsm, self._age(FSM_TOPIC, now)),
             remote=part(LOWSTATE, read_remote),
+            cameras=part(CAMERA_TOPIC, read_cameras, now, self._age(CAMERA_TOPIC, now)),
             bad=frozenset(bad),
         )
         self._cached = (now, snap)
@@ -309,6 +340,21 @@ def read_battery(bms):
 def read_remote(lowstate):
     """A LowState_ dict -> Remote: the controller's buttons and sticks (robot/remote.py)."""
     return decode_remote(lowstate["wireless_remote"])
+
+
+def read_cameras(data, now, age_s):
+    """A CAMERA_TOPIC message's data (sources/camera_poller.py) -> Cameras."""
+    cameras = []
+    for name, c in data["cameras"].items():
+        if c is None:  # the relay hasn't checked this one yet
+            continue
+        checked_at = c.get("checked_at")
+        cameras.append(CameraHealth(
+            name, c["label"], bool(c["ok"]), c.get("fps"), c.get("requested_fps"), c.get("width"), c.get("height"),
+            bool(c.get("frozen")), c.get("jpeg_kb"), bool(c.get("watched")), c.get("error"),
+            None if checked_at is None else max(0.0, now - checked_at),
+        ))
+    return Cameras(bool(data["reachable"]), data.get("error"), tuple(cameras), age_s)
 
 
 def read_board(board):

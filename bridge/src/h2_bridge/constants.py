@@ -15,6 +15,10 @@ SERVER_DEFAULTS = {
     "rate_hz": 30.0,
 }
 
+# The camera relay (bridge/camera_relay/relay.py, a separate program): `--relay` with no address
+# means this one, on the same computer as the bridge.
+RELAY_URL = "http://127.0.0.1:8090"
+
 BRIDGE_ROOT =Path(__file__).resolve().parents[2]
 OUTPUT_DIR = BRIDGE_ROOT / "outputs"
 CACHE_DIR = BRIDGE_ROOT / "cache"  # the program's own state (vs. results in OUTPUT_DIR)

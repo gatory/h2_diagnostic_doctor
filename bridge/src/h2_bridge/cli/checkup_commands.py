@@ -18,6 +18,7 @@ Exit codes: 0 all pass · 1 couldn't run (no data, DDS error, unreadable file)
 import argparse
 
 from h2_bridge.checkup.limits import PREFLIGHT_S
+from h2_bridge.constants import RELAY_URL
 
 DEFAULT_SECS = PREFLIGHT_S  # checkup/limits.py: the same length as the dashboard's preflight
 
@@ -25,6 +26,7 @@ _EXAMPLES = """\
 examples:
   h2-doctor checkup                         listen to the robot for 10 s, then report
   h2-doctor checkup -t 30                   listen for 30 s
+  h2-doctor checkup --relay                 ... and check the cameras (camera relay on this computer)
   h2-doctor checkup --name before_walk      save as before_walk_<time>_<iface>.json
   h2-doctor checkup --replay                check the newest recording (no robot needed)
   h2-doctor checkup --replay FILE -t 20     the first 20 s of a given recording
@@ -65,6 +67,10 @@ def register(commands):
     checkup.add_argument(
         "--name", type=_report_name, default=None, metavar="NAME",
         help="start of the saved report's file name (default: checkup, or replay with --replay)",
+    )
+    checkup.add_argument(
+        "--relay", nargs="?", const=RELAY_URL, default=None, metavar="URL",
+        help=f"also check the cameras through the camera relay; no URL: {RELAY_URL} (default: off)",
     )
     checkup.set_defaults(func=_cmd_checkup)
 
@@ -128,7 +134,7 @@ def _open_source(args, err):
         from h2_bridge.telemetry.sources.live_source import LiveSource
 
         secs = args.duration or DEFAULT_SECS
-        source = LiveSource(args.interface, args.domain_id, CORE_TOPICS)
+        source = LiveSource(args.interface, args.domain_id, CORE_TOPICS, relay=args.relay)
         info = {
             "source": {"kind": "live", "interface": args.interface, "domain_id": args.domain_id},
             "status": f"Checking the robot on {args.interface} for {secs:g} s... (Ctrl-C to stop early)",
