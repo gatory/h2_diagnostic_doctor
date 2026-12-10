@@ -1,0 +1,31 @@
+# systemd service: the camera relay (camera_relay/relay.py) from boot, always on.
+# Reads cameras only: never sends anything to the robot. Serves http://<thor>:8090.
+#
+# A template: replace the @...@ placeholders when installing (docs/deploy.md, "Cameras at boot").
+#   @USER@    the Thor user that owns the repo (its SSH key reaches PC2 for the wrist cameras)
+#   @BRIDGE@  absolute path to the repo's bridge/ folder
+#
+# Logs: journalctl -u h2-camera-relay -f
+
+[Unit]
+Description=H2 camera relay (MJPEG over HTTP, read-only)
+# The head cameras need the daemon, the wrist cameras need the network to PC2. The relay starts a
+# camera only when someone asks for it, so a camera that isn't ready yet just fails that request.
+After=network-online.target nvargus-daemon.service h2-camera-bringup.service
+Wants=network-online.target nvargus-daemon.service
+
+[Service]
+Type=simple
+User=@USER@
+WorkingDirectory=@BRIDGE@
+Environment=PYTHONUNBUFFERED=1
+# Standard library only, so any Python 3.10+ works; the venv's, like h2-doctor.service.
+ExecStart=@BRIDGE@/.venv/bin/python camera_relay/relay.py
+# The relay treats SIGTERM like Ctrl-C: it stops every capture before exiting.
+KillSignal=SIGTERM
+TimeoutStopSec=15
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

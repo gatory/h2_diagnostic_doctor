@@ -99,6 +99,81 @@ git worktree list                            # check
 
 The dashboard connects to `ws://<thor address>:8765`.
 
+## Cameras at boot
+
+Three pieces in `bridge/deploy/`, so the head cameras and the camera relay come up by themselves after a
+reboot instead of by hand (terminal A and B in `docs/cameras.md`):
+
+| Piece | What it does | Runs as |
+|---|---|---|
+| `camera-bringup.sh` + `h2-camera-bringup.service` | Unitree's two bring-up scripts (`set_i2c3.sh`, `load_modules.sh`), once at boot; skipped if the camera driver (`sgcam_gmsl2`) is already loaded | root (the scripts load kernel modules) |
+| `nvargus-daemon-h2.conf` | a **drop-in** for NVIDIA's own `nvargus-daemon` service: adds to it without replacing it. Starts it after the bring-up, with the vendor's `enableCamInfiniteTimeout=1` | (NVIDIA's service) |
+| `h2-camera-relay.service` | `camera_relay/relay.py` on port 8090, always on, restarted if it crashes | your user (its SSH key reaches PC2) |
+
+The bridge doesn't ask the relay yet: `h2-doctor.service` still runs `server live` without `--relay`.
+Add `--relay` to its `ExecStart` (after `live`) once the camera check has been tried on the robot
+(backlog, "Camera check at startup").
+
+### Before installing: check two things by hand (once)
+
+```bash
+cat ~/.Unitree/set_i2c3.sh ~/.Unitree/YUSHU_4A_AGTH_G2Y_7.1/load_modules.sh   # what root will run at boot
+lsmod | grep -i -E "sgcam|max9"        # after a manual bring-up: the driver's name must be sgcam_gmsl2
+```
+
+If `lsmod` shows another name, change `MODULE=` in `camera-bringup.sh` before installing. The scripts
+must not ask anything (no prompts): at boot nobody is there to answer.
+
+### Install
+
+On the Thor, from the service's worktree (`~/dev/h2-doctor-service`, see above; update it first so it has
+these files):
+
+```bash
+cd ~/dev/h2-doctor-service
+BRIDGE="$(pwd)/bridge"
+UNITREE_DIR="$HOME/.Unitree"
+
+# 1. bring-up: a root-owned copy of the script, and its service
+sudo install -o root -g root -m 0755 bridge/deploy/camera-bringup.sh /usr/local/sbin/h2-camera-bringup
+sed -e "s|@UNITREE_DIR@|$UNITREE_DIR|g" bridge/deploy/h2-camera-bringup.service \
+    | sudo tee /etc/systemd/system/h2-camera-bringup.service > /dev/null
+
+# 2. the camera daemon's drop-in
+sudo mkdir -p /etc/systemd/system/nvargus-daemon.service.d
+sudo cp bridge/deploy/nvargus-daemon-h2.conf /etc/systemd/system/nvargus-daemon.service.d/h2-cameras.conf
+
+# 3. the relay
+sed -e "s|@USER@|$USER|g" -e "s|@BRIDGE@|$BRIDGE|g" bridge/deploy/h2-camera-relay.service \
+    | sudo tee /etc/systemd/system/h2-camera-relay.service > /dev/null
+
+sudo systemctl daemon-reload
+sudo systemctl enable h2-camera-bringup h2-camera-relay nvargus-daemon
+sudo systemctl start h2-camera-bringup && sudo systemctl restart nvargus-daemon && sudo systemctl start h2-camera-relay
+```
+
+### Check
+
+```bash
+systemctl is-enabled h2-camera-bringup nvargus-daemon h2-camera-relay   # enabled x3
+systemctl show nvargus-daemon -p Environment                           # includes enableCamInfiniteTimeout=1
+sudo journalctl -u h2-camera-bringup --no-pager                        # "loaded" or "already loaded"
+curl -s -X POST localhost:8090/check | python3 -m json.tool            # four cameras, "ok": true
+```
+
+Then **reboot once** and run the same checks without doing anything by hand: that's the real test.
+
+### Update and undo
+
+- After a commit changed `bridge/deploy/`: run the Install commands again (the installed copies don't
+  follow the repo). After a commit changed only `camera_relay/relay.py`: move the worktree (Update,
+  above), then `sudo systemctl restart h2-camera-relay`.
+- Logs: `sudo journalctl -u h2-camera-relay -f` (each camera start/stop, each viewer, each check).
+- Undo: `sudo systemctl disable --now h2-camera-relay h2-camera-bringup`, delete
+  `/etc/systemd/system/h2-camera-{relay,bringup}.service`, `/usr/local/sbin/h2-camera-bringup` and
+  `/etc/systemd/system/nvargus-daemon.service.d/h2-cameras.conf`, then `sudo systemctl daemon-reload`
+  and `sudo systemctl restart nvargus-daemon` (back to NVIDIA's plain service).
+
 ## Good to know
 
 - **Boot order.** If `eth10` isn't up yet, DDS can't start, the command exits 1 and systemd retries

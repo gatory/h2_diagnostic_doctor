@@ -1,0 +1,22 @@
+# systemd service: the head cameras' bring-up at boot (camera-bringup.sh), once, as root.
+# Before nvargus-daemon (the NVIDIA camera daemon), which finds no cameras if it starts first.
+#
+# A template: replace the @...@ placeholder when installing (docs/deploy.md, "Cameras at boot").
+# The script runs as root, so it's installed as a root-owned copy (/usr/local/sbin/h2-camera-bringup),
+# not run from the repo, where anyone logged in as the repo's user could change it.
+#   @UNITREE_DIR@  Unitree's folder with set_i2c3.sh and YUSHU_4A_AGTH_G2Y_7.1/ (e.g. /home/unitree/.Unitree)
+#
+# Logs: journalctl -u h2-camera-bringup
+
+[Unit]
+Description=H2 head cameras: I2C and GMSL2 driver bring-up
+Before=nvargus-daemon.service
+
+[Service]
+Type=oneshot
+# Counts as "active" after it ran, so the services ordered after it see it as done.
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/h2-camera-bringup @UNITREE_DIR@
+
+[Install]
+WantedBy=multi-user.target
