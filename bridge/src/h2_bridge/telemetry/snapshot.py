@@ -7,6 +7,7 @@
     snap.battery.cell_spread               # 14 (mV)
     snap.topics["rt/lf/lowstate"].hz       # 20.1
     snap.fsm.gear                          # "ready" (the FSM poller's newest answer)
+    snap.remote.buttons                    # ("L1",) while L1 is held (from LowState_.wireless_remote)
 
 A Snapshot turns raw messages (motor_state[18]["temperature"][0]) into named
 values once, using the robot facts in h2_bridge.robot, so the dashboard,
@@ -24,6 +25,7 @@ Not to be confused with discovery.models.Snapshot (one discovery run).
 from dataclasses import dataclass
 
 from h2_bridge.robot import fsm, joints, sensors
+from h2_bridge.robot.remote import Remote, decode_remote
 from h2_bridge.telemetry.core_topics import FSM_TOPIC
 from h2_bridge.telemetry.rate_meter import RateMeter, latest
 
@@ -169,6 +171,7 @@ class Snapshot:
     battery: Battery | None
     board: Board | None
     fsm: Fsm | None  # None before the first FSM message (always None from a recording made without it)
+    remote: Remote | None  # the hand-held controller, from rt/lf/lowstate; None before its first message
     bad: frozenset  # topics whose newest message has an unexpected shape
 
     @property
@@ -230,6 +233,7 @@ class SnapshotBuilder:
             battery=part(BATTERY, read_battery),
             board=part(MAIN_BOARD, read_board),
             fsm=part(FSM_TOPIC, read_fsm, self._age(FSM_TOPIC, now)),
+            remote=part(LOWSTATE, read_remote),
             bad=frozenset(bad),
         )
         self._cached = (now, snap)
@@ -300,6 +304,11 @@ def read_battery(bms):
         state=tuple(bms["bmsstate"]),
         version=f"{bms['version_high']}.{bms['version_low']}",
     )
+
+
+def read_remote(lowstate):
+    """A LowState_ dict -> Remote: the controller's buttons and sticks (robot/remote.py)."""
+    return decode_remote(lowstate["wireless_remote"])
 
 
 def read_board(board):

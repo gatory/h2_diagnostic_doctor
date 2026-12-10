@@ -112,6 +112,17 @@ export type Fsm = {
   age_s: number | null // since that answer, on the source's clock: grows if the poller stops
 }
 
+/** The hand-held controller, from rt/lf/lowstate's wireless_remote (robot/remote.py Remote). */
+export type Remote = {
+  connected: boolean // false while no controller sends
+  buttons: string[] // held now, e.g. ["L1"]; names as in remote.py BUTTONS ("R1", "L1", "start", ..., "left")
+  lx: number | null // sticks, -1 .. 1
+  rx: number | null
+  ry: number | null
+  l2: number | null // reads 0 on our robot even with L2 held (the button is in `buttons`)
+  ly: number | null
+}
+
 export type Snapshot = {
   topics: Record<string, TopicStatus>
   body: Body | null // null before the first message
@@ -120,6 +131,7 @@ export type Snapshot = {
   battery: Battery | null
   board: Board | null
   fsm?: Fsm | null // null before the first answer; missing from bridges older than the FSM poller
+  remote?: Remote | null // null before the first rt/lf/lowstate; missing from older bridges
   bad: string[] // topics whose newest message had an unexpected shape
 }
 

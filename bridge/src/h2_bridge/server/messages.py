@@ -19,6 +19,8 @@ that connects late is up to date with the first message it gets:
         "board": {...} | null,
         "fsm": {"fsm_id": 4, "name": "FixStand", "gear": "ready", "answered": true,
                 "code": 0, "age_s": 0.4} | null,   # the robot's FSM state, asked ~1 Hz (live only)
+        "remote": {"connected": true, "buttons": ["L1"], "lx": 0.0, "rx": 0.0, "ry": 0.0,
+                   "l2": 0.0, "ly": 0.0} | null,   # the controller (robot/remote.py), from rt/lf/lowstate
         "bad": ["rt/lf/bmsstate"]},           # topics whose newest message had an unexpected shape
      "checkup": {
         "now": "pass" | "warn" | "fail",      # the worst finding counting right now (pass if none)
