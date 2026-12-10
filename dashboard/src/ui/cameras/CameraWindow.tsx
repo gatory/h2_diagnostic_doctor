@@ -88,7 +88,7 @@ export function CameraWindow({ cameras, relay }: Props) {
       // z-20: above the tab panels. resize-x + overflow-hidden: the browser's own resize corner, width only.
       // Default width: half the screen (two eyes side by side at about 400 px each on a laptop).
       // max-h: never taller than <main>; the tiles scroll then.
-      className={`absolute z-20 flex w-[35vw] max-h-[calc(100%-16px)] min-w-[320px] max-w-[calc(100%-16px)] resize-x
+      className={`absolute z-20 flex w-[35  vw] max-h-[calc(100%-16px)] min-w-[320px] max-w-[calc(100%-16px)] resize-x
         flex-col overflow-hidden text-hud shadow-lg ${HUD_BOX} ${pos ? '' : 'bottom-6 left-5'}`}
       style={{ ...(pos ? { left: pos.x, top: pos.y } : {}), ...(width ? { width } : {}) }}
     >
