@@ -131,3 +131,16 @@ Hands, battery and main board aren't in Unitree's SDK docs (see "Official LowSta
 - A field that is hidden while 0 shows up again by itself if it ever reads something else, so a firmware update that starts filling one in won't go unnoticed.
 - **Checkup still judges none of these.** The battery and main board temperatures are now a confirmed unit, so a temperature rule is possible; it needs limits first (Unitree publishes none), which means recording what a healthy robot reaches under load.
 - *Still open* (each with a test in the Unknowns section): the body IMUs' `temperature` (78-81: °C of a heated chip, or °F), the hand IMUs' `temperature` (6489-6509, probably hundredths of a °C), `MotorState_.mode` (10 on the body, 1 on the hands, 0 on the thumbs), `BmsState_.current` (probably mA, negative while discharging), `BmsState_.bmsstate` and `MainBoardState_.state` (look like status flags), the hands' `power_v` / `system_v` (~2.4, maybe tens of volts), the pressure pads' unit, `tau_est`'s unit, and `mode_machine`.
+
+## Lidar, mapping and the extension board (2026-12-09, from the 2026-11-23 discovery scan; not checked live)
+
+- **No raw lidar data on DDS.** The only `sensor_msgs::PointCloud2_` topic with a writer is `rt/point_in_map`, from `unitree_slam` on PC2 (`unitree-H2-pc2`, 192.168.123.162).
+- **Unitree's mapping is lidar-based, and wasn't running.** `unitree_slam` (PC2) reads `rt/lio_sam_ros2/deskew/cloud_deskewed`, `.../mapping/odometry`, `.../map_local` and similar (LIO-SAM topics), but nothing writes them. The H2's `unitreeWebRTCClientMaster` reads `rt/unitree/slam_mapping/points` and `/odom`; `rt/api/slam_operate` is the request/response service. We found no stereo-camera mapping, even though Unitree's docs mention one.
+- **A lidar check program runs on PC2:** `rs_lidar_cheak` (ROS 2 parameter services only). "rs" suggests a RoboSense lidar, *unconfirmed*. `rt/utlidar/range_info` (`geometry_msgs::PointStamped_`) has one reader (a python3 process on the H2) and no writer.
+- **Every type involved is in the Python SDK:** `PointCloud2_`, `PointStamped_`, `Odometry_`, `HeightMap_`, `OccupancyGrid_`, `String_`.
+- **Extension board ports** (from Unitree's port table): GXT30(2)-M = XT30(2+2) male, 2 power + 2 signal pins.
+  - [1] battery 54-75.6 V/10 A + RS-485. **Never use it for a 9-27 V device.**
+  - [2], [11] 24 V/10 A + CAN; [10] 12 V/10 A + RS-485. The signal lines go to PC2.
+  - [12] gigabit RJ45 on 192.168.123.x; [15] gigabit RJ45 on 192.168.124.x.
+  - USB-C [3]-[9]: USB 3.0 host, most with 5 V/2 A. They connect to PC2, or to PC3/PC4 when those optional PCs are fitted.
+  - A Livox Mid-360 would fit (power on [2], data on [12], its address changed to 192.168.123.x), but needs an XT30(2+2) female adapter, which we don't have. Paused.
