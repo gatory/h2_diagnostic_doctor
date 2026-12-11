@@ -52,7 +52,8 @@ class CameraScan:
 
 
 RELAY_TIMEOUT_S = 2.0  # /cameras and /health answer at once
-SYS_VIDEO_DIR = "/sys/class/video4linux"  # one folder per video device: name, index
+SYS_VIDEO_DIR = "/sys/class/video4linux"  # one folder per video device: name, index, device/driver
+USB_CAMERA_DRIVER = "uvcvideo"  # gives each USB camera a second node (index 1) that has no pictures
 JETSON_MARK = "/etc/nv_tegra_release"  # present on NVIDIA Jetson (the Thor); how the probe knows where it runs
 
 
@@ -97,13 +98,25 @@ def _read(path):
         return None
 
 
+def _driver_of(folder):
+    """The kernel module behind a video device ("uvcvideo", "tegra-camrtc-capture-vi"), or None."""
+    target = os.path.realpath(os.path.join(folder, "device", "driver"))
+    return os.path.basename(target) if os.path.isdir(target) else None
+
+
+def _is_usb_metadata_node(folder):
+    # The index only means "second node" for USB cameras: on the Thor one capture driver numbers all
+    # its cameras and parts together, so the cameras are index 0, 6, 8, 10.
+    return _driver_of(folder) == USB_CAMERA_DRIVER and (_read(os.path.join(folder, "index")) or "0") != "0"
+
+
 def _list_devices(sys_dir):
-    """The video devices in `sys_dir` as CameraSeen, by name. Metadata nodes (index > 0: a USB camera's
-    second device, no pictures) are left out."""
+    """The video devices (videoN, not the v4l-subdev parts) in `sys_dir` as CameraSeen, by name.
+    A USB camera's metadata node is left out."""
     cameras = []
     for name in sorted(os.listdir(sys_dir)) if os.path.isdir(sys_dir) else []:
         folder = os.path.join(sys_dir, name)
-        if (_read(os.path.join(folder, "index")) or "0") != "0":
+        if not name.startswith("video") or _is_usb_metadata_node(folder):
             continue
         cameras.append(CameraSeen(name, THOR_VIDEO_DEVICES.get(name, "unknown device"), "devices",
                                   device=f"/dev/{name}", driver_name=_read(os.path.join(folder, "name"))))

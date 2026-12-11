@@ -137,6 +137,11 @@ gst-launch-1.0 nvcompositor name=comp sink_0::xpos=0 sink_0::width=1280 sink_0::
 
 One eye on a laptop: `gst-launch-1.0 tcpclientsrc host=172.16.68.113 port=5000 ! tsdemux ! h264parse ! openh264dec ! videoconvert ! autovideosink sync=false`.
 
+### Seen by `h2-doctor discovery --cameras` (2026-12-11)
+
+- **Relay** (`relay.py --check` running): head/0 and head/1 640x496 at ~34 fps, wrist/0 and wrist/1 640x480 at 14.5 fps, all ok.
+- **Thor's video devices** appear only after the bring-up (none at all before it). One capture driver (`tegra-camrtc-capture-vi`) numbers the cameras and their parts (`v4l-subdev*`: CSI, sensor) together, so `/sys/class/video4linux/videoN/index` is 0, 6, 8 and 10 for video0 to video3. Index > 0 means "metadata node" only for USB cameras (`uvcvideo`), and the probe skips it only there.
+
 ## Wrist cameras (PC2)
 
 - **Hardware:** one USB device, `1c45:6200 HHWei Technology "Abham Image"` (a generic UVC camera board, USB 2.0), with **two cameras** behind it: four `/dev/video*` nodes, all named "Abham Image". `/dev/video0` and `/dev/video2` each show one wrist.
@@ -152,7 +157,7 @@ ffplay -fflags nobuffer -flags low_delay -framedrop \
   -f v4l2 -input_format mjpeg -video_size 1280x720 -framerate 30 /dev/video0   # or /dev/video2
 ```
 
-## Plan: camera check at startup (designed and built 2026-12-10, not tried on the robot yet)
+## Plan: camera check at startup (designed and built 2026-12-10; the relay's check ran on the robot 2026-12-11, all four ok; the camera poller and checkup rule not tried there yet)
 
 **Goal:** a broken, missing or stuck camera shows up in the preflight and the Checkup tab like any other fault, without the bridge ever touching video.
 

@@ -84,24 +84,44 @@ def _fake_relay(health=None, fake=False):
 
 
 def _fake_sys(tmp_path, devices):
-    for name, (driver, index) in devices.items():
-        os.makedirs(tmp_path / name)
-        (tmp_path / name / "name").write_text(driver + "\n")
-        (tmp_path / name / "index").write_text(f"{index}\n")
-    return str(tmp_path)
+    """A /sys/class/video4linux: name -> (the device's name, index, its driver module)."""
+    sys_dir = tmp_path / "video4linux"
+    for name, (device_name, index, driver) in devices.items():
+        os.makedirs(sys_dir / name / "device")
+        os.makedirs(tmp_path / "drivers" / driver, exist_ok=True)
+        os.symlink(tmp_path / "drivers" / driver, sys_dir / name / "device" / "driver")
+        (sys_dir / name / "name").write_text(device_name + "\n")
+        (sys_dir / name / "index").write_text(f"{index}\n")
+    return str(sys_dir)
+
+
+# The Thor on 2026-12-11 (ls /sys/class/video4linux): one capture driver numbers cameras and parts together.
+THOR_SYS = {
+    "v4l-subdev0": ("nvcsi--4", 1, "tegra-nvcsi"),
+    "v4l-subdev4": ("sgx-raw 3-0020", 5, "sgx-raw"),
+    "video0": ("vi-output, sgx-raw 3-0020", 0, "tegra-camrtc-capture-vi"),
+    "video1": ("vi-output, sgx-raw 3-0021", 6, "tegra-camrtc-capture-vi"),
+    "video2": ("vi-output, sgx-raw 3-0022", 8, "tegra-camrtc-capture-vi"),
+    "video3": ("vi-output, sgx-raw 3-0023", 10, "tegra-camrtc-capture-vi"),
+}
 
 
 def test_cameras_from_the_relay_and_the_thors_devices(tmp_path):
-    sys_dir = _fake_sys(tmp_path, {"video0": ("vi-output, s56", 0), "video1": ("vi-output, s56", 0), "video9": ("usb meta", 1)})
+    sys_dir = _fake_sys(tmp_path, THOR_SYS)
     found = cameras.run(SETTINGS, fetch=_fake_relay(), sys_dir=sys_dir, on_thor=True)
     head, wrist, *devices = found.cameras
     assert (head.name, head.ok, head.fps, head.width, head.source) == ("head/0", True, 29.8, 640, "relay")
     assert (wrist.ok, wrist.note) == (None, "never checked")
-    assert [(d.name, d.device, d.label) for d in devices] == [
-        ("video0", "/dev/video0", "head left eye (Argus sensor 0)"),
-        ("video1", "/dev/video1", "head right eye (Argus sensor 1)"),
-    ]  # video9 is a metadata node: left out
+    assert [d.name for d in devices] == ["video0", "video1", "video2", "video3"]  # parts left out
+    assert (devices[1].device, devices[1].label) == ("/dev/video1", "head right eye (Argus sensor 1)")
     assert found.relay_answered and found.devices_listed
+
+
+def test_a_usb_cameras_metadata_node_is_left_out(tmp_path):
+    sys_dir = _fake_sys(tmp_path, {"video0": ("Integrated Camera", 0, "uvcvideo"),
+                                   "video1": ("Integrated Camera", 1, "uvcvideo")})
+    found = cameras.run(SETTINGS, fetch=_fake_relay(), sys_dir=sys_dir, on_thor=True)
+    assert [c.name for c in found.cameras if c.source == "devices"] == ["video0"]
 
 
 def test_cameras_without_the_relay_and_off_the_thor():
