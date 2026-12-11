@@ -21,7 +21,10 @@ only the probes they need run.
     h2-doctor discovery show --participants         # one row per DDS participant
     h2-doctor discovery show --endpoints /lowcmd    # one row per writer/reader of one topic
 
-Which mode the robot is in: `h2-doctor modes` (cli/modes_commands.py); every getter once: `discovery --getters`.
+    h2-doctor discovery modes watch                 # print the FSM state each time it changes, until Ctrl-C
+    h2-doctor discovery modes map                   # step through the five gears with the remote; save the FSM ids
+
+`modes` only reads (the allowlisted getters, fsm_map.py): change modes with the remote, on the gantry.
 
 This module only parses arguments and prints results; the logic is in
 h2_bridge.discovery and the tables in discovery_tables.py.
@@ -79,6 +82,19 @@ examples:
   h2-doctor discovery show -e /lowcmd               who writes and reads /lowcmd (rt/lowcmd works too)
 """
 
+_MODES_EXAMPLES = """\
+examples:
+  h2-doctor discovery modes watch            print the FSM state each time it changes, until Ctrl-C
+  h2-doctor discovery modes map              step through Zero torque, Damp, Ready, Walk 1, Walk 2:
+                                             put the robot in each with the remote, press Enter,
+                                             and get (and save, in outputs/modes/) which FSM id each one is
+  h2-doctor discovery modes --timeout 3 map  wait longer for slow answers
+
+Both only read: change modes with the remote as usual (on the gantry). "service not running"
+means nothing answers the loco getters, e.g. in development mode (Unitree's walking controller off).
+To ask every getter once: h2-doctor discovery --getters.
+"""
+
 
 def register(commands):
     """Add the `discovery` group to the root parser's subcommands."""
@@ -111,7 +127,7 @@ def register(commands):
         help="Also save the whole scan (every probe's raw result) to outputs/discovery/<date>/, "
              "optionally named NAME (default name: scan)",
     )
-    # No command: scan and list. `show` is the other job.
+    # No command: scan and list. `show` and `modes` are the other jobs.
     discovery.set_defaults(func=_cmd_scan)
     discovery_cmds = discovery.add_subparsers(dest="discovery_command", metavar="<command>")
 
@@ -144,6 +160,28 @@ def register(commands):
     )
     view.add_argument("-l", "--list", action="store_true", help="one row per saved scan file, newest first")
     show.set_defaults(func=_cmd_show)
+
+    # h2-doctor discovery modes [--timeout SECS] watch | map: read the FSM state while a person changes it
+    modes = discovery_cmds.add_parser(
+        "modes",
+        help="Watch which mode (FSM state) the robot is in, or map each gear to its FSM id (query-only)",
+        description="Read the robot's FSM state (query-only getters) while you change modes with the remote. "
+                    "Needs the robot's network (see the global --iface / --domain).",
+        epilog=_MODES_EXAMPLES,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    modes.add_argument(
+        "--timeout", type=float, default=1.0, metavar="SECS",
+        help="how long to wait for each answer (default: %(default)s)",
+    )
+    jobs = modes.add_subparsers(dest="modes_command", metavar="<command>", required=True)
+    jobs.add_parser(
+        "watch", help="print the FSM state each time it changes (asked once a second), until Ctrl-C",
+    ).set_defaults(func=_cmd_modes_watch)
+    jobs.add_parser(
+        "map", help="guided: put the robot in each gear (Zero torque, Damp, Ready, Walk 1, Walk 2) with the "
+                    "remote, press Enter, and get which FSM id it is; saved to outputs/modes/",
+    ).set_defaults(func=_cmd_modes_map)
 
 
 # Each list: (the probe it needs, probes it also uses if there, its table). The table gets the needed
@@ -293,4 +331,110 @@ def _cmd_show(args):
         return 0
 
     _print_lists(out, err, args, scan)
+    return 0
+
+
+# ----- discovery modes -----
+def _modes_queries(args):
+    """Start DDS and make the getters' clients (DDSError -> one line, from cli())."""
+    from h2_bridge.dds_setup import init_dds
+    from h2_bridge.robot_queries import RobotQueries
+
+    init_dds(args.interface, args.domain_id)
+    return RobotQueries(timeout_s=args.timeout)
+
+
+def _cmd_modes_watch(args):
+    """Handler for `h2-doctor discovery modes watch`. Returns 1 if the FSM list can't be read."""
+    from rich.console import Console
+
+    return _watch_fsm(_modes_queries(args), Console(stderr=True))
+
+
+def _cmd_modes_map(args):
+    """Handler for `h2-doctor discovery modes map`. Returns 1 if the FSM list can't be read."""
+    from rich.console import Console
+
+    return _map_fsm(_modes_queries(args), Console(stderr=True), args.interface)
+
+
+def _fsm_names_or_none(queries, err):
+    """The robot's {fsm id: name}, or None (with a message) if it didn't answer."""
+    from h2_bridge.robot_queries import fsm_names
+
+    with err.status("Reading the robot's FSM list..."):
+        names = fsm_names(queries.ask("available_fsms"))
+    if not names:
+        err.print("[bold red]The robot didn't send its FSM list.[/] Check the interface and domain ID, "
+                  "and that the robot is on (try `discovery modes --timeout 3 ...`).")
+    return names or None
+
+
+def _watch_fsm(queries, err):
+    """`modes watch`: one line per FSM change (and the first reading), until Ctrl-C; then what was seen."""
+    import time
+
+    from h2_bridge.fsm_map import read_fsm
+
+    names = _fsm_names_or_none(queries, err)
+    if names is None:
+        return 1
+    err.print("Watching the FSM state (asked once a second). Change modes with the remote; Ctrl-C to stop.")
+    last = object()  # nothing matches it, so the first reading always prints
+    seen = []
+    try:
+        while True:
+            reading = read_fsm(queries, samples=1)
+            key = (reading.fsm_id, reading.motion_mode)
+            if key != last:
+                last = key
+                seen.append(reading.fsm_id)
+                err.print(f"{time.strftime('%H:%M:%S')}  {discovery_tables.fsm_text(reading.fsm_id, names)}"
+                          f"  [dim](motion switcher: {reading.motion_mode or '?'})[/]")
+            time.sleep(1.0)
+    except KeyboardInterrupt:
+        pass
+    order = " -> ".join(discovery_tables.fsm_text(i, names, markup=False) for i in seen)
+    err.print(f"\nStates seen, in order: {order or 'none'}")
+    return 0
+
+
+def _map_fsm(queries, err, interface):
+    """`modes map`: for each gear, ask the person to set it with the remote, then read the FSM id."""
+    from rich.console import Console
+
+    from h2_bridge.fsm_map import WALKTHROUGH, read_fsm, save_fsm_map
+
+    names = _fsm_names_or_none(queries, err)
+    if names is None:
+        return 1
+    err.print(f"Mapping {len(WALKTHROUGH)} modes. For each one: put the robot in it with the remote, wait until "
+              "it has settled, then press Enter. Type s + Enter to skip one, Ctrl-C to stop.\n")
+    steps = []
+    try:
+        for n, (gear, label) in enumerate(WALKTHROUGH, 1):
+            answer = err.input(f"[bold]{n}/{len(WALKTHROUGH)}  {label}[/]: set it with the remote, then Enter ")
+            if answer.strip().lower() == "s":
+                steps.append((gear, label, None))
+                err.print("   [dim]skipped[/]")
+                continue
+            while True:
+                with err.status("   reading..."):
+                    reading = read_fsm(queries)  # 3 readings over 1 s: catches a mode still switching
+                err.print(f"   -> {discovery_tables.fsm_text(reading.fsm_id, names)}")
+                if reading.stable:
+                    break
+                again = err.input(f"   [yellow]still changing {reading.seen}[/]: Enter to read again, "
+                                  "k + Enter to keep the last one ")
+                if again.strip().lower() == "k":
+                    break
+            steps.append((gear, label, reading))
+    except (KeyboardInterrupt, EOFError):
+        err.print("\n[dim]Stopped early.[/]")
+
+    if not steps:
+        return 0
+    Console().print(discovery_tables.fsm_map_table(steps, names))
+    path = save_fsm_map(steps, names, interface)
+    err.print(f"[green]Saved to[/] {path}")
     return 0

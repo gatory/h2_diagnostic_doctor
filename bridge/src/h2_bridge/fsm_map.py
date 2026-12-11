@@ -6,7 +6,7 @@
     save_fsm_map(steps_done, names, "eth10")           # outputs/modes/<date>/fsm_map_<time>_eth10.json
 
 The person changes modes with the remote; nothing here changes the robot (only the
-allowlisted getters in robot_queries.py). Used by `h2-doctor modes watch / map` (cli/modes_commands.py).
+allowlisted getters in robot_queries.py). Used by `h2-doctor discovery modes watch / map` (cli/discovery_commands.py).
 """
 
 import time

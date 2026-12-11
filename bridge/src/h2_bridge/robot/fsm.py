@@ -3,7 +3,7 @@
     gear_of(601)    # "walk1"
     gear_of(3)      # None: Sit is a real state, just not one of the five gears
 
-Source: `h2-doctor discovery modes --map` (now `h2-doctor modes map`) on the H2, 2026-11-27: each mode set with the
+Source: `h2-doctor discovery modes --map` (now `h2-doctor discovery modes map`) on the H2, 2026-11-27: each mode set with the
 remote, the FSM id read 3 times, all stable. The names are the robot's own, from
 LocoClient.GetAvailableFsmIds.
 

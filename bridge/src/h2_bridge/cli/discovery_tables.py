@@ -14,6 +14,8 @@ per kind of row:
     participants_table(snapshot)              one row per participant
     endpoints_table(name, info, snapshot)     one row per writer/reader of one topic
     saved_table(files)                        one row per saved scan file
+    fsm_text(fsm_id, names)                   "601 HybridWalk", for the `modes watch` and `modes map` lines
+    fsm_map_table(steps, names)               one row per mode stepped through (discovery modes map)
 
 participants_table and endpoints_table share the owner columns
 (Participants, Process, PID, Host, IP) via the _owner_* helpers below.
@@ -314,4 +316,36 @@ def saved_table(files):
         table.add_row(f.date, f"{f.time[:2]}:{f.time[2:4]}:{f.time[4:]}", f.name, f.interface, f.path.name)
 
     table.caption = f"{len(files)} scan(s) in outputs/discovery/"
+    return table
+
+
+def fsm_text(fsm_id, names, markup=True):
+    """"601 HybridWalk" (bold), or "no answer" when the robot didn't say."""
+    from rich.markup import escape
+
+    if fsm_id is None:
+        return "[red]no answer[/]" if markup else "no answer"
+    name = names.get(fsm_id, "?")
+    return f"[bold]{fsm_id}[/] {escape(str(name))}" if markup else f"{fsm_id} {name}"
+
+
+def fsm_map_table(steps, names):
+    """One row per mode stepped through in --map: the mode, its FSM id and name, and whether it was settled."""
+    from rich.table import Table
+
+    table = Table(title="FSM map (from the remote)", header_style="bold cyan")
+    table.add_column("Mode", style="bold")
+    table.add_column("FSM id", justify="right")
+    table.add_column("FSM name", style="magenta")
+    table.add_column("Readings", style="dim")
+
+    for _, label, reading in steps:
+        if reading is None:
+            table.add_row(label, "-", "[dim]skipped[/]", "")
+            continue
+        fsm_id = "?" if reading.fsm_id is None else str(reading.fsm_id)
+        readings = ", ".join("-" if r is None else str(r) for r in reading.seen)
+        if not reading.stable:
+            readings = f"[yellow]{readings} (changing)[/]"
+        table.add_row(label, fsm_id, str(names.get(reading.fsm_id, "?")), readings)
     return table
