@@ -1,12 +1,12 @@
 """robot_queries: only the allowlisted getters are reachable, and answers unpack the SDK's shapes.
-fsm_map: reading and saving which FSM id each mode is (discovery modes --watch / --map). No robot."""
+fsm_map: reading and saving which FSM id each mode is (modes watch / map). No robot."""
 
 import json
 
 import pytest
 
-from h2_bridge.discovery.fsm_map import WALKTHROUGH, fsm_names, read_fsm, save_fsm_map
-from h2_bridge.robot_queries import QUERIES, Answer, RobotQueries
+from h2_bridge.fsm_map import WALKTHROUGH, read_fsm, save_fsm_map
+from h2_bridge.robot_queries import QUERIES, Answer, RobotQueries, fsm_names
 from h2_bridge.utils import output_paths
 
 
@@ -67,7 +67,7 @@ def test_an_unanswered_query_has_no_value_and_says_why():
     assert not answer.ok and answer.value is None and answer.error == "no answer (timeout)"
 
 
-# ---------------------------------------------------------------- FSM mapping (discovery modes --watch / --map)
+# ---------------------------------------------------------------- FSM mapping (modes watch / --map)
 
 
 class _ChangingRobot:
@@ -110,7 +110,7 @@ def test_the_map_is_saved_with_names_and_skips(tmp_path, monkeypatch):
     steps = [(gear, label, ready if gear == "ready" else None) for gear, label in WALKTHROUGH]
     path = save_fsm_map(steps, {4: "FixStand"}, "eth10")
     data = json.loads(path.read_text())
-    assert path.parent.parent.name == "discovery" and path.name.startswith("fsm_map_")
+    assert path.parent.parent.name == "modes" and path.name.startswith("fsm_map_")
     assert data["gears"]["ready"]["fsm_id"] == 4 and data["gears"]["ready"]["fsm_name"] == "FixStand"
     assert data["gears"]["damp"] is None and data["available_fsms"] == {"4": "FixStand"}
 
@@ -118,7 +118,7 @@ def test_the_map_is_saved_with_names_and_skips(tmp_path, monkeypatch):
 def test_gears_match_the_remote_walkthrough():
     from h2_bridge.robot.fsm import GEARS, gear_of
 
-    # 2026-11-27 `discovery modes --map` on the H2
+    # 2026-11-27 `discovery modes --map` (now `modes map`) on the H2
     assert [GEARS[g][0] for g, _ in WALKTHROUGH] == [0, 1, 4, 601, 703]
     assert gear_of(4) == "ready" and gear_of(703) == "walk2"
     assert gear_of(3) is None and gear_of(100101) is None  # Sit, a motion clip: not gears

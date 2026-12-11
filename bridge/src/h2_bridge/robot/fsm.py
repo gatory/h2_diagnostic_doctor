@@ -3,12 +3,12 @@
     gear_of(601)    # "walk1"
     gear_of(3)      # None: Sit is a real state, just not one of the five gears
 
-Source: `h2-doctor discovery modes --map` on the H2, 2026-11-27: each mode set with the
+Source: `h2-doctor discovery modes --map` (now `h2-doctor modes map`) on the H2, 2026-11-27: each mode set with the
 remote, the FSM id read 3 times, all stable. The names are the robot's own, from
 LocoClient.GetAvailableFsmIds.
 
 Plain data. The snapshot (telemetry/snapshot.py read_fsm) turns the FSM poller's
-answers into a gear with gear_of(); `discovery modes` reads MOTION_CLIP_IDS. The
+answers into a gear with gear_of(); the getters probe reads MOTION_CLIP_IDS. The
 dashboard lights its gear row from the gear id, and shows the robot's name for
 any other state.
 """

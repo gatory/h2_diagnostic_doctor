@@ -1,19 +1,18 @@
 """Finding out which FSM id is which mode: read the robot's state while a person changes it.
 
     queries = RobotQueries()
-    names = fsm_names(queries.ask("available_fsms"))   # {1: "Passive", 4: "FixStand", ...}
+    names = fsm_names(queries.ask("available_fsms"))   # robot_queries.fsm_names: {1: "Passive", 4: "FixStand", ...}
     reading = read_fsm(queries)                        # FsmReading(fsm_id=601, stable=True, ...)
-    save_fsm_map(steps_done, names, "eth10")           # outputs/discovery/<date>/fsm_map_<time>_eth10.json
+    save_fsm_map(steps_done, names, "eth10")           # outputs/modes/<date>/fsm_map_<time>_eth10.json
 
 The person changes modes with the remote; nothing here changes the robot (only the
-allowlisted getters in robot_queries.py). Used by `h2-doctor discovery modes --watch / --map`.
+allowlisted getters in robot_queries.py). Used by `h2-doctor modes watch / map` (cli/modes_commands.py).
 """
 
 import time
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 
-from h2_bridge.robot_queries import fsm_names  # noqa: F401  (part of this module's API)
 
 # The modes the dashboard's gear row shows, in the order to step through them with the remote.
 # Which FSM id each one is: what a --map run finds out (the 2026-11-27 answers are in robot/fsm.py).
@@ -59,7 +58,7 @@ def save_fsm_map(steps, names, interface, when=None):
     from h2_bridge.utils.output_paths import output_path
 
     when = when or datetime.now()
-    path = output_path("discovery", "fsm_map", interface, when=when)
+    path = output_path("modes", "fsm_map", interface, when=when)
     data = {
         "taken_at": when.isoformat(timespec="seconds"),
         "interface": interface,
