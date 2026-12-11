@@ -14,6 +14,8 @@ uv run h2-doctor discovery --all               # also the raw lists: topics, ser
 
 Columns: **Seen** (yes / no / `-` = not in this scan), **State** (e.g. "sent (1 writer)", "ok, 34 fps"), **How to reach it** (DDS name and type; "not in the Python SDK" means no Python class for it).
 
+Some fields' units aren't confirmed: see the `?` tags in the dashboard's Telemetry tab, and [robot_findings.md](robot_findings.md).
+
 The list is `bridge/src/h2_bridge/robot/inputs.py`. Not everything the scan sees is in it; the rest is counted at the bottom and shown by `--topics` / `--services`.
 
 ## Terms
