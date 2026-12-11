@@ -1,5 +1,7 @@
 """CameraPoller: asks the camera relay how the cameras are, in its own thread.
 
+CameraRound is what one round asks; CameraPoller runs it in a PeriodicPoller (periodic_poller.py).
+
     poller = CameraPoller("http://127.0.0.1:8090", put=source_inbox_put).start()
     ...                                   # put(t, CAMERA_TOPIC, data) about every 5 s
     poller.stop()
@@ -23,12 +25,12 @@ checkup's call (checkup/rules/cameras.py).
 """
 
 import json
-import threading
 import time
 import urllib.error
 import urllib.request
 
 from h2_bridge.telemetry.core_topics import CAMERA_TOPIC
+from h2_bridge.telemetry.sources.periodic_poller import PeriodicPoller
 
 CAMERA_POLL_S = 5.0     # one /health a second would be wasted: the numbers change slowly
 CHECK_TIMEOUT_S = 20.0  # a check takes ~2 s after each camera's first picture, at most ~10 s
@@ -42,53 +44,25 @@ def http_json(method, url, timeout):
         return json.load(answer)
 
 
-class CameraPoller:
-    """A daemon thread that calls put(t, CAMERA_TOPIC, data) once per `every_s`.
+class CameraRound:
+    """One camera round: POST /check until one is answered, then GET /health.
 
     Parameters
     ----------
     relay : str
         The relay's address, e.g. "http://127.0.0.1:8090".
-    put : callable
-        put(t, topic, data): hands one message over. Called from this thread, so it must be thread-safe.
-    every_s : float
-        Time from one round to the next.
-    clock : callable
-        The message timestamps; time.time, like the live source's DDS messages.
     fetch : callable
         fetch(method, url, timeout) -> dict; http_json, or a fake in tests.
     """
 
-    def __init__(self, relay, put, every_s=CAMERA_POLL_S, clock=time.time, fetch=http_json):
+    topic = CAMERA_TOPIC
+
+    def __init__(self, relay, fetch=http_json):
         self.relay = relay.rstrip("/")
-        self._put = put
-        self._every_s = every_s
-        self._clock = clock
         self._fetch = fetch
         self.checked = False  # a /check has been answered
-        self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._run, name="camera-poller", daemon=True)
 
-    def start(self):
-        self._thread.start()
-        return self
-
-    def stop(self, timeout_s=2.0):
-        """Ask the thread to stop and wait for it (a check in progress may take longer: it's a daemon). Safe to call twice."""
-        self._stop.set()
-        if self._thread.is_alive():
-            self._thread.join(timeout_s)
-
-    def _run(self):
-        next_at = time.monotonic()
-        while not self._stop.is_set():
-            self.ask_once()
-            next_at += self._every_s
-            next_at = max(next_at, time.monotonic())  # never bank up missed rounds
-            self._stop.wait(next_at - time.monotonic())
-
-    def ask_once(self):
-        """One round: a check until one is answered, then the health numbers; handed out as one message."""
+    def ask(self):
         method, path, timeout = ("GET", "/health", HEALTH_TIMEOUT_S) if self.checked else \
             ("POST", "/check", CHECK_TIMEOUT_S)
         try:
@@ -97,10 +71,18 @@ class CameraPoller:
             if not isinstance(cameras, dict):
                 raise ValueError("'cameras' isn't an object")
         except (OSError, ValueError, KeyError, TypeError) as e:
-            self._put(self._clock(), CAMERA_TOPIC, {"reachable": False, "error": _why(e), "cameras": {}})
-            return
+            return {"reachable": False, "error": _why(e), "cameras": {}}
         self.checked = True
-        self._put(self._clock(), CAMERA_TOPIC, {"reachable": True, "error": None, "cameras": cameras})
+        return {"reachable": True, "error": None, "cameras": cameras}
+
+
+def CameraPoller(relay, put, every_s=CAMERA_POLL_S, clock=time.time, fetch=http_json):  # noqa: N802 (named like the class it returns)
+    """A PeriodicPoller running a CameraRound: put(t, CAMERA_TOPIC, data) once per `every_s`.
+
+    A function, not a class: the thread is PeriodicPoller's, the questions are CameraRound's.
+    A /check in progress can outlast stop()'s wait; the thread is a daemon, so that's harmless.
+    """
+    return PeriodicPoller(CameraRound(relay, fetch), put, every_s, clock, name="camera-poller")
 
 
 def _why(error):
