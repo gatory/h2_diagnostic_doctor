@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { BridgeClient } from '../bridge/BridgeClient'
 import type { Finding } from '../bridge/protocol'
 import type { Theme } from './backdrop'
+import type { Side } from './dexHands'
 import { RobotScene, type SceneStatus } from './RobotScene'
 import { START, nextStage } from './stage'
 
@@ -13,6 +14,7 @@ const OVERLAY = 'pointer-events-none absolute inset-0 grid place-items-center te
 
 type Props = {
   panelOpen: boolean
+  pressureHand: Side | null // the hand the pressure view is on (Telemetry tab), or null
   client: BridgeClient | null
   theme: Theme
   findings: Finding[]
@@ -22,7 +24,7 @@ type Props = {
   onFocus: (subject: string | null) => void
 }
 
-export function RobotView({ panelOpen, client, theme, findings, dimmed, sceneRef, onFps, onFocus }: Props) {
+export function RobotView({ panelOpen, pressureHand, client, theme, findings, dimmed, sceneRef, onFps, onFocus }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<SceneStatus>({ state: 'loading' })
   // The callbacks can change every render; the scene keeps calling the newest ones.
@@ -44,6 +46,8 @@ export function RobotView({ panelOpen, client, theme, findings, dimmed, sceneRef
   }, [])
 
   useEffect(() => sceneRef.current?.setPanelOpen(panelOpen), [panelOpen, sceneRef])
+  // After setPanelOpen: leaving the tab reframes first, then this only turns the glows off.
+  useEffect(() => sceneRef.current?.setPressureView(pressureHand), [pressureHand, sceneRef])
   useEffect(() => sceneRef.current?.setTheme(theme), [theme, sceneRef])
   useEffect(() => sceneRef.current?.setFindings(findings), [findings, sceneRef])
 
@@ -57,6 +61,7 @@ export function RobotView({ panelOpen, client, theme, findings, dimmed, sceneRef
       const body = snapshot?.body
       if (body?.joints) sceneRef.current?.setPose(body.joints)
       if (body?.imu) sceneRef.current?.setTilt(body.imu.rpy) // pelvis IMU
+      if (snapshot?.hands) sceneRef.current?.setHands(snapshot.hands)
       const next = nextStage(stage, snapshot?.fsm?.gear)
       // Animate only a change seen while watching; the first stage is jumped to.
       if (next.stage) sceneRef.current?.setStage(next.stage, stage.stage !== null)

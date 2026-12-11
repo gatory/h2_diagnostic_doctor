@@ -3,10 +3,14 @@
 // motor temperatures as bars, and power, error and its IMU. Every number is in a cell's hover.
 // Checkup's colour only where it has a finding: "<side> hand" (hand error rule) and the hand's motors on
 // the summary (the worst of them), "<side>:<motor>" on that motor's cell.
+// "Show on the model" turns on the 3D view's pressure view for that hand (robot/handPressure.ts): the
+// camera flies to its palm and each pad glows where it (probably) is. One hand at a time; App owns it.
 
 import { useState } from 'react'
 import { CaretRight } from '@phosphor-icons/react'
 import type { Hand, HandMotor } from '../../bridge/protocol'
+import type { Side } from '../../robot/dexHands'
+import { HEAT, PRESSURE_FULL } from '../../robot/handPressure'
 import type { FindingIndex } from './findingIndex'
 import { edge, withFinding, worstFirst } from './findingIndex'
 import { deg, hex, list, num, radTitle } from './format'
@@ -17,17 +21,22 @@ import { guessTitle } from './unknowns'
 const FINGERS = ['thumb', 'index', 'middle', 'ring', 'pinky']
 const TEMP_FULL = 100 // °C: a temperature bar is full here. A drawing scale, not a limit
 
-export function HandsSection({ hands, findings }: { hands: { left: Hand | null; right: Hand | null }; findings: FindingIndex }) {
+type PressureProps = { pressureHand: Side | null; onPressureHand: (side: Side | null) => void }
+
+export function HandsSection({ hands, findings, pressureHand, onPressureHand }: {
+  hands: { left: Hand | null; right: Hand | null }
+  findings: FindingIndex
+} & PressureProps) {
   return (
     <div className="grid gap-2">
       {(['left', 'right'] as const).map((side) => (
-        <HandBlock key={side} side={side} hand={hands[side]} findings={findings} />
+        <HandBlock key={side} side={side} hand={hands[side]} findings={findings} pressureHand={pressureHand} onPressureHand={onPressureHand} />
       ))}
     </div>
   )
 }
 
-function HandBlock({ side, hand, findings }: { side: 'left' | 'right'; hand: Hand | null; findings: FindingIndex }) {
+function HandBlock({ side, hand, findings, pressureHand, onPressureHand }: { side: Side; hand: Hand | null; findings: FindingIndex } & PressureProps) {
   // The hand's details are only built while it is open: 20 motor cells nobody sees cost time 4 times a second.
   const [isOpen, setOpen] = useState(false)
   // Everything checkup has on this hand: the "<side> hand" findings and all of its motors', worst first,
@@ -61,6 +70,7 @@ function HandBlock({ side, hand, findings }: { side: 'left' | 'right'; hand: Han
                 pressure pads, highest reading of each ({hand.pad_max.length})<Unknown title={guessTitle('pads')} />
               </div>
               <BarStrip values={hand.pad_max} lo={0} hi={Math.max(50, ...hand.pad_max.map((v) => v ?? 0))} title={(v, i) => `pad ${i + 1}: ${num(v, 0)}`} />
+              <PressureToggle on={pressureHand === side} onToggle={(on) => onPressureHand(on ? side : null)} />
             </div>
             <div>
               <div className="mb-1 text-xs text-placeholder">
@@ -81,6 +91,32 @@ function HandBlock({ side, hand, findings }: { side: 'left' | 'right'; hand: Han
         </div>
       )}
     </details>
+  )
+}
+
+/** Turns the 3D view's pressure view on for this hand, with the glow's scale while it's on. */
+function PressureToggle({ on, onToggle }: { on: boolean; onToggle: (on: boolean) => void }) {
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-placeholder">
+      <button
+        type="button"
+        aria-pressed={on}
+        onClick={() => onToggle(!on)}
+        className={`cursor-pointer rounded-xs border-0 px-3 py-1 text-xs transition-colors ${
+          on ? 'bg-on-surface text-panel' : 'bg-tint text-on-surface hover:bg-on-surface/10'
+        }`}
+      >
+        {on ? 'Showing on the model' : 'Show on the model'}
+      </button>
+      {on && (
+        <span className="flex items-center gap-2" title="Each pad's reading above the lowest seen since the view was turned on. A drawing scale, not a limit: red here is pressure, not a checkup verdict.">
+          <span>0</span>
+          <span className="h-1.5 w-20 rounded-xs ring-1 ring-on-surface/15" style={{ background: `linear-gradient(to right, ${HEAT.join(', ')})` }} />
+          <span>+{PRESSURE_FULL} above resting</span>
+          <Unknown title="Which pad is where on the hand is a guess: 3 per finger (tip, pad, root), then the thumb (tip, pad), then the palm. Press one pad at a time to confirm." />
+        </span>
+      )}
+    </div>
   )
 }
 

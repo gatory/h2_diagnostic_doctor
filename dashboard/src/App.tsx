@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useBridgeClient, useBridgeView } from './bridge/useBridge'
 import type { Theme } from './robot/backdrop'
+import type { Side } from './robot/dexHands'
 import type { RobotScene } from './robot/RobotScene'
 import { RobotView } from './robot/RobotView'
 import { BottomNav, type Tab } from './ui/BottomNav'
@@ -19,7 +20,14 @@ import { TelemetryPanel } from './ui/telemetry/TelemetryPanel'
 const THEME_KEY = 'h2-doctor.theme'
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>('home')
+  const [tab, setTabState] = useState<Tab>('home')
+  // The 3D view's pressure view (a hand's palm with its pads lit), turned on from the Telemetry tab.
+  // Leaving that tab turns it off.
+  const [pressureHand, setPressureHand] = useState<Side | null>(null)
+  const setTab = (next: Tab) => {
+    setTabState(next)
+    if (next !== 'telemetry') setPressureHand(null)
+  }
   const [theme, setTheme] = useTheme()
   const [fps, setFps] = useState(0)
   const [focused, setFocused] = useState<string | null>(null)
@@ -50,6 +58,7 @@ export default function App() {
       <main className="relative min-h-0 overflow-hidden">
         <RobotView
           panelOpen={tab !== 'home'}
+          pressureHand={pressureHand}
           client={client}
           theme={theme}
           findings={findings}
@@ -69,7 +78,7 @@ export default function App() {
           />
         )}
         {/* One panel per tab, each in its own folder (ui/<tab>/), all with the same props (PanelProps) */}
-        <TelemetryPanel open={tab === 'telemetry'} view={view} />
+        <TelemetryPanel open={tab === 'telemetry'} view={view} pressureHand={pressureHand} onPressureHand={setPressureHand} />
         <ReplaysPanel open={tab === 'replays'} view={view} />
         <CheckupPanel open={tab === 'checkup'} view={view} />
         <FeaturesPanel open={tab === 'features'} view={view} client={client} commandKey={commandKey.key} />
