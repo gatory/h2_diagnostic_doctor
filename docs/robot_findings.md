@@ -109,11 +109,13 @@ Unitree's own `example/h2/high_level/h2_arm_sdk_dds_example.py` (unitree_sdk2_py
 
 ## Unitree service queries: what answers in which mode (2026-11-27, 2026-12-02)
 
-From `h2-doctor discovery modes` (query-only getters, `bridge/src/h2_bridge/robot_queries.py`).
+From `h2-doctor discovery modes` (query-only getters, `bridge/src/h2_bridge/robot_queries.py`; since 2026-12-11 the one-off answers are `h2-doctor discovery --getters`). The H2 `LocoClient` (our "loco" getters) asks Unitree's **`sport`** service (`LOCO_SERVICE_NAME` in the SDK), not `/api/loco`: in the 2026-11-23 scan `/api/sport` has 1 server, `/api/loco` 0 servers and 1 client (whose, unknown).
 
 - **Normal mode (2026-11-27):** everything that's asked answers within milliseconds. CheckMode -> `{"form": "0", "name": "ai"}`; GetFsmId 0; GetArmSdkStatus True. GetBalanceMode / GetStandHeight / GetSwingHeight give error 7301. That code isn't in the SDK's list; it probably means "not available in this FSM" (*unconfirmed*). The five gears' FSM ids are in `bridge/src/h2_bridge/robot/fsm.py`.
 - **Development mode (2026-12-02):** only CheckMode answers, with the same `{"form": "0", "name": "ai"}`, so it can't tell the two modes apart. Every `loco` getter fails with 3102 after the whole timeout: the SDK found nobody listening on `rt/api/sport/request` and never sent. So Unitree's walking controller ("sport" service) isn't running, which fits a mode meant for low-level control. The FSM poller gets 3102 too; the dashboard's gear row stays red with "No walking controller to ask (development mode?)" on hover, and `telemetry watch` shows `FSM no loco service`. The SDK prints `[ClientStub] send request error` once per query.
-- *Open:* confirm with `discovery topics --save` then `discovery show -e rt/api/sport/request` in both modes (the sport service's reader should be missing in development mode). Is there a query that names development mode directly?
+- **Confirmed 2026-12-11** (`discovery --save` in both modes, `robot_normal_145045` / `robot_dev_145405`): in development mode `/api/sport` has **0 servers** (1 in normal mode), and only CheckMode and GetVolume answer (2 of 9 getters; normal mode 6 of 9, the other 3 being the 7301 ones above). Three DDS topics are gone in development mode: `hight_map`, `rt/loco_sdk` and `rt/unitree_slam/high_rate_odometry` (the topic list goes from 107 to 105: `hight_map` has no `rt/`, so it's listed apart; nothing new appears).
+- Normal mode, same day: GetAvailableFsmIds lists **12 states + 252 motion clips**: 0 Invalid, 1 Passive, 2 Protection, 3 Sit, 4 FixStand, 5 HybridPassive, 100 BeyondMimic, 502 HumanMimic, 503 HumanMimic2, 601 HybridWalk, 701 WalkNew, 703 PhaseWalk (`discovery --modes`).
+- *Open:* is there a query that names development mode directly? (CheckMode says "ai" in both.)
 
 ## Battery, main board and hand IMU fields: what's settled (2026-12-07)
 

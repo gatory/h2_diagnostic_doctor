@@ -26,7 +26,7 @@ Commands are grouped: `h2-doctor [global options] <group> <command> [options]`.
 
 ### Global options
 
-These go **before** the group name, e.g. `h2-doctor --iface eth0 discovery topics`.
+These go **before** the group name, e.g. `h2-doctor --iface eth0 discovery`.
 
 | Option          | Default | Meaning                    |
 | --------------- | ------- | -------------------------- |
@@ -36,63 +36,72 @@ These go **before** the group name, e.g. `h2-doctor --iface eth0 discovery topic
 
 Defaults live in `DDS_DEFAULTS` in `src/h2_bridge/constants.py`. Edit that file to change them permanently.
 
-### `discovery`: what's on the DDS network
+### `discovery`: every input the robot has
 
-`h2-doctor discovery topics` lists every topic seen on the network, with how many writers (publishers) and readers (subscribers) it has. A topic with readers but 0 writers means something is listening for data nobody sends.
+`h2-doctor discovery` looks for every input the robot gives data through and lists what it found. Each kind of input has a **probe**, a read-only look at it; the probes run side by side, so a full run takes as long as the DDS listen (10 s):
 
-**A snapshot lists what existed during the run, not what is alive at the end.** A program that leaves partway through (exits, crashes or restarts) stays listed with what it announced. DDS's "gone" notices are ignored on purpose: whether data is still flowing is telemetry's job. Two consequences:
+| Flag | Probe | Lists |
+| ---- | ----- | ----- |
+| `--topics` | DDS | every topic: short name (`/lf/lowstate`, from DDS `rt/lf/lowstate`), type, writers, readers |
+| `--services` | DDS + getters | every service: standard (`rq/` + `rr/` topics) or Unitree RPC (`rt/api/<name>/request`, shown as `/api/<name>`), servers, clients, and how many of its getters answer |
+| `--actions` | DDS | every action (none on the H2 so far) |
+| `--getters` | getters | each query-only getter (`robot_queries.QUERIES`) asked once, under its service: answered or why not, how long it took, the answer |
+| `--modes` | getters | the modes (FSM states) the robot lists: id, the robot's name, which gear on the remote, the one it's in now; the ~250 motion clips are only counted |
+| `--cameras` | cameras | the camera relay's cameras (`GET /cameras` + `/health`; never `/check`, which opens them) and, on the Thor, its video devices (read from `/sys`, never opened) |
+| `--microphones` | microphones | PC1's microphone stream (UDP multicast `239.168.123.161:5555`): packets counted for 2 s, **no audio kept**. 0 packets means the microphone is off (close interaction mode), not missing |
+
+With no flag it lists everything; flags combine freely, and only the probes they need run (`--cameras --microphones` takes ~2 s). A probe that can't run says why and the others go on. **A service** is a program that answers requests (`/api/sport`); **a getter** is one read-only call inside it (`GetFsmId`). Only allowlisted getters are asked, never commands. Note that the H2's `LocoClient` asks Unitree's `sport` service, so the loco getters show under `/api/sport`.
+
+**A scan lists what existed during the run, not what is alive at the end.** A program that leaves partway through (exits, crashes or restarts) stays listed with what it announced. DDS's "gone" notices are ignored on purpose: whether data is still flowing is telemetry's job. Two consequences:
 
 - DDS only notices a program died without saying goodbye once its *lease* runs out (10 s in our tests), so even live tools see departures late.
 - A program that restarts during a run can show up twice: same name, two PIDs and two Participant IDs.
 
 | Option                     | Default | Meaning                                  |
 | -------------------------- | ------- | ---------------------------------------- |
-| `-t SECS`, `--duration SECS` | `10`    | Seconds to listen (longer catches programs that announce slowly) |
-| `-s [NAME]`, `--save [NAME]` |         | Also save the full snapshot (participants, endpoints, QoS) to `outputs/`, optionally named NAME (default: `snapshot`) |
+| `-t SECS`, `--duration SECS` | `10`    | Seconds to listen on DDS (longer catches programs that announce slowly) |
+| `--relay URL`              | `http://127.0.0.1:8090` | The camera relay to ask for `--cameras` |
+| `-s [NAME]`, `--save [NAME]` |         | Also save the whole scan (every probe's raw result) to `outputs/`, optionally named NAME (default: `scan`) |
 
 ```bash
-uv run h2-doctor discovery topics                     # listen 10s, print a table
-uv run h2-doctor discovery topics --save              # also save to outputs/discovery/<date>/
-uv run h2-doctor discovery topics -t 5 --save         # listen 5s, then save
-uv run h2-doctor discovery topics --save before_walk  # → outputs/discovery/<date>/before_walk_<time>_<iface>.json
+uv run h2-doctor discovery                            # listen 10 s, list everything
+uv run h2-doctor discovery --services                 # only the services (and their getters, summed up)
+uv run h2-doctor discovery --getters                  # which getters answer, and how fast
+uv run h2-doctor discovery --modes                    # which modes the robot has, and which one it's in
+uv run h2-doctor discovery --cameras --microphones    # no DDS listen: done in ~2 s
+uv run h2-doctor discovery -t 5 --save                # listen 5 s, then save to outputs/discovery/<date>/
+uv run h2-doctor discovery --save before_walk         # → outputs/discovery/<date>/before_walk_<time>_<iface>.json
 ```
 
-`h2-doctor discovery show` reads a snapshot saved with `--save` from `outputs/discovery/` and prints it, starting with a line saying when, where and how long it was taken. It needs no robot or network, so it works on your laptop after copying `outputs/` over (e.g. with `rsync` or `scp` from the Thor).
+To try the cameras off the robot, `camera_relay/webcam_relay.py` (gitignored, local only) runs the relay in `--fake` mode with this computer's webcam as head/0.
 
-**Which snapshot:** give no name for the newest, a saved name (`before_walk`) for the newest with that name, or a full file name without `.json` (`snapshot_155001_eth10`) for one exact file.
+`h2-doctor discovery show` reads a scan saved with `--save` from `outputs/discovery/` and lists it the same way, starting with a line saying when and where it was taken and which probes ran. It needs no robot or network, so it works on your laptop after copying `outputs/` over (e.g. with `rsync` or `scp` from the Thor). Files saved before the probes (2026-12-11, a bare DDS snapshot) load as DDS only; a list the scan didn't run says "not in this scan".
 
-**Which view:** each view is named after what one row is. Pick one at a time:
+**Which scan:** give no name for the newest, a saved name (`before_walk`) for the newest with that name, or a full file name without `.json` (`snapshot_155001_eth10`) for one exact file.
+
+**Which view:** the lists (all, or the ones picked with the same flags as above), or one of these instead, named after what one row is (DDS only):
 
 | Option | One row per | Columns |
 | ------ | ----------- | ------- |
-| *(none)* | topic | Topic, Message Type, Writers, Readers (the summary) |
 | `-p`, `--participants` | participant (one DDS connection a program opened) | Participants (ID), Process, PID, Host, IP, Writers, Readers |
 | `-e TOPIC`, `--endpoints TOPIC` | endpoint (writer or reader) of that topic | Kind, Participants (ID), Process, PID, Host, IP, Reliability, Durability, Type info |
-| `-l`, `--list` | saved snapshot file, newest first | Date, Time, Name, Interface, File |
+| `-l`, `--list` | saved scan file, newest first | Date, Time, Name, Interface, File |
 
-`--participants` and `--endpoints` share the same owner columns (Participants … IP), so a row in one can be matched to the other by its ID. A misspelled `--endpoints` topic suggests close matches.
+`--participants` and `--endpoints` share the same owner columns (Participants … IP), so a row in one can be matched to the other by its ID. `--endpoints` takes the short name (`/lowcmd`) or the DDS name (`rt/lowcmd`); a misspelled one suggests close matches.
 
 ```bash
-uv run h2-doctor discovery show                        # newest snapshot, per-topic summary
-uv run h2-doctor discovery show before_walk            # newest snapshot saved as `--save before_walk`
+uv run h2-doctor discovery show                        # newest scan, everything in it
+uv run h2-doctor discovery show --cameras              # only its cameras
+uv run h2-doctor discovery show before_walk            # newest scan saved as `--save before_walk`
 uv run h2-doctor discovery show snapshot_155001_eth10  # one exact file
-uv run h2-doctor discovery show --participants         # who is on the network
-uv run h2-doctor discovery show --endpoints rt/lowcmd  # who writes and reads rt/lowcmd
-uv run h2-doctor discovery show --list                 # every saved snapshot
+uv run h2-doctor discovery show --participants         # who is on the DDS network
+uv run h2-doctor discovery show --endpoints /lowcmd    # who writes and reads rt/lowcmd
+uv run h2-doctor discovery show --list                 # every saved scan
 ```
 
-`uv run h2-doctor discovery show -h` prints the same views and examples.
+`uv run h2-doctor discovery -h` and `discovery show -h` print the same lists and examples.
 
-`h2-doctor discovery modes` asks Unitree's services which mode the robot is in: the motion switcher's mode, the FSM id and mode, the list of FSM states, balance mode, stand/swing height and arm_sdk status. Every call is a **query-only** getter from the allowlist in `src/h2_bridge/robot_queries.py`: nothing on the robot changes. "service not running (nothing listening)" (code 3102) means nobody listens on that service's request topic: in development mode, every `loco` query gives it, because Unitree's walking controller isn't running (CheckMode still answers). "no answer (timeout)" (3104) means the service is there but didn't reply in time.
-
-```bash
-uv run h2-doctor discovery modes              # ask every query once (motion clips summed up in one line)
-uv run h2-doctor discovery modes --all        # ... and list every motion clip FSM (ids 100000+)
-uv run h2-doctor discovery modes --watch      # print the FSM state each time it changes, until Ctrl-C
-uv run h2-doctor discovery modes --map        # guided: set each gear with the remote, press Enter, get its FSM id
-```
-
-`--map` saves its answers to `outputs/discovery/<date>/fsm_map_<time>_<iface>.json`. The ids found on 2026-11-27 (Zero torque 0, Damp 1, Ready 4, Walk 1 601, Walk 2 703) are in `src/h2_bridge/robot/fsm.py`.
+"service not running (nothing listening)" (code 3102) means nobody serves the getter's service: in development mode every loco getter gives it, because Unitree's walking controller (`sport`) isn't running (CheckMode and GetVolume still answer), so `--modes` can't list anything. "no answer (timeout)" (3104) means the service is there but didn't reply in time. The five gears' FSM ids (Zero torque 0, Damp 1, Ready 4, Walk 1 601, Walk 2 703) were measured on 2026-11-27 and are in `src/h2_bridge/robot/fsm.py`. The live FSM state is in `telemetry watch` and the dashboard's gear row.
 
 ### `telemetry`: the robot's live data
 
@@ -173,13 +182,13 @@ uv run h2-doctor server replay FILE -s 4             # a given recording, 4x fas
 uv run h2-doctor server --port 9000 --rate 10 live   # server options go before live/replay
 ```
 
-It runs the same poll loop as `watch`, with the snapshot builder, checkup and a publisher, and sends each connected browser one complete message per poll: the whole `Snapshot` (including `fsm`, the robot's FSM state, which drives the dashboard's gear row) plus checkup's verdicts (`src/h2_bridge/server/messages.py` is the format; `dashboard/src/bridge/protocol.ts` mirrors it). It polls at `--rate` (30 Hz by default, `SERVER_DEFAULTS` in `constants.py`), not the usual 4 Hz, so the 3D robot moves smoothly. A slow browser gets the newest message, never a queue, and one that connects late gets it at once. It's one way: anything a browser sends is ignored. On the Thor it runs at boot as a systemd service: `docs/deploy.md`.
+It runs the same poll loop as `watch`, with the snapshot builder, checkup and a publisher, and sends each connected browser one complete message per poll: the whole `Snapshot` (including `fsm`, the robot's FSM state, which drives the dashboard's gear row) plus checkup's verdicts (`src/h2_bridge/server/messages.py` is the format; `dashboard/src/bridge/protocol.ts` mirrors it). It polls at `--rate` (30 Hz by default, `SERVER_DEFAULTS` in `constants.py`), not the usual 4 Hz, so the 3D robot moves smoothly. A slow browser gets the newest message, never a queue, and one that connects late gets it at once. Browsers can also send commands (the Features tab's volume and light strip), only with a command key set (`H2_COMMAND_KEY`; without one the server is read-only) and handled by `control/`. With `--relay [URL]` it also asks the camera relay how the cameras are, for checkup's camera rule. On the Thor it runs at boot as a systemd service: `docs/deploy.md`.
 
 `--foxglove` (a spike, the Foxglove trial) also serves the same data to Foxglove on `ws://localhost:8766`; it needs the `foxglove-sdk` dev dependency (`uv sync`).
 
 ### `motion_tests/`: scripts that move the robot
 
-Not part of `h2-doctor`, which only ever listens (and asks, with `discovery modes`). These standalone scripts **send commands**:
+Not part of `h2-doctor`, which only listens, asks query-only getters, and (from `server live`, with a command key) sets the speaker volume and light strip. These standalone scripts **send commands that move the robot**:
 
 ```bash
 uv run python motion_tests/head_lowcmd.py --dry-run   # print the planned head targets, no robot
@@ -217,12 +226,12 @@ Saved files go in `bridge/outputs/` (ignored by git), organized by group and dat
 
 ```
 outputs/<group>/<YYYY-MM-DD>/<name>_<HHMMSS>_<interface>.json
-outputs/discovery/2026-11-23/snapshot_161435_eth10.json
+outputs/discovery/2026-12-11/scan_161435_eth10.json
 ```
 
 The time is when the run started. The interface in the name tells robot runs (`eth10`) apart from laptop tests. Every saved file gets its path from `h2_bridge/utils/output_paths.py`. You can choose the `<name>` part (letters, digits, `-`, `_`, `.`), but never the folder, so all results end up in this one place.
 
-The program's own state goes in `bridge/cache/` (also ignored by git), through `h2_bridge/utils/state_files.py`. Nothing uses it right now: its only user was the topic cache (`topics.json`, which DDS type each topic carries), removed along with watching topics by name (`discovery/topic_cache.py` and `telemetry/topic_lookup.py` are in git history). An old `bridge/cache/topics.json` is safe to delete.
+The program keeps no state of its own between runs (the old `bridge/cache/` and `utils/state_files.py` were removed 2026-12-11; an old `bridge/cache/` folder is safe to delete).
 
 ### Output and exit codes
 
@@ -238,7 +247,8 @@ The CLI only parses arguments and prints. The logic lives in the matching packag
 ```
 src/h2_bridge/
   cli/root_parser.py         # root parser + global options; registers each group
-  cli/discovery_commands.py  # `discovery` commands  ->  calls h2_bridge.discovery
+  cli/common.py              # what more than one group uses: argparse types, --relay, newest recording, poller warnings
+  cli/discovery_commands.py  # `discovery` (scan, show)  ->  calls h2_bridge.discovery
   cli/discovery_tables.py    # rich tables those commands print (one per kind of row)
   cli/telemetry_commands.py  # `telemetry` commands  ->  calls h2_bridge.telemetry
   cli/telemetry_tables.py    # the live dashboard those commands draw (from a Snapshot + checkup's verdicts)
@@ -246,60 +256,74 @@ src/h2_bridge/
   cli/checkup_tables.py      # the report table it prints
   cli/server_commands.py     # `server`  ->  runs the poll loop with h2_bridge.server
   discovery/        # discovery logic (no argparse):
-                    #   models.py   = Snapshot dataclasses (the raw facts)
-                    #   collect.py  = DDS -> Snapshot (the only discovery module that touches DDS)
-                    #   snapshot_views.py = Snapshot -> views (group_by_topic, endpoints_by_participant, participant_ips)
-                    #   snapshot_files.py = Snapshot <-> JSON in outputs/ (save_snapshot, load_snapshot)
-                    #   fsm_map.py  = reading the FSM state while a person changes it (discovery modes --watch / --map)
+                    #   models.py   = what's shared: Scan, ScanSettings, Probe, Snapshot (DDS facts), Interfaces
+                    #   probes/     = one per kind of input, each Probe(name, run, load, prepare); PROBES in __init__.py
+                    #     dds.py         = listens to DDS discovery -> Snapshot (the only code reading it)
+                    #     getters.py     = each allowlisted getter asked once -> GetterScan
+                    #     cameras.py     = the relay's /cameras + /health, the Thor's video devices -> CameraScan
+                    #     microphones.py = PC1's multicast stream, packets counted -> MicScan
+                    #   scan.py       = run_scan(): the picked probes side by side (prepare on the main thread first)
+                    #   scan_files.py = Scan <-> JSON in outputs/discovery/ (old bare snapshots load as DDS only)
+                    #   interfaces.py = views of a Snapshot: topics, services, actions (list_interfaces), participants
   telemetry/        # telemetry logic (no argparse):
                     #   models.py   = TopicSpec (a topic we read) and Message (one received message)
-                    #   core_topics.py = CORE_TOPICS (SDK class, expected Hz)
+                    #   core_topics.py = CORE_TOPICS (SDK class, expected Hz), FSM_TOPIC, CAMERA_TOPIC
                     #   sources/base_source.py = Source (the shared interface) and TopicError
                     #   sources/live_source.py = LiveSource: the robot over DDS (the only telemetry module that touches DDS)
-                    #   sources/fsm_poller.py = FsmPoller: LiveSource's thread asking the FSM state ~1 Hz (messages on h2doctor/fsm)
+                    #   sources/periodic_poller.py = PeriodicPoller: the one poller thread, runs a round every every_s
+                    #   sources/fsm_poller.py = FsmRound: the FSM state ~1 Hz (messages on h2doctor/fsm)
+                    #   sources/camera_poller.py = CameraRound: the camera relay's health every 5 s (h2doctor/cameras)
                     #   sources/replay_source.py = ReplaySource: a recording, at its original pace or stepped (step_s per poll)
                     #   recording_format.py = the .jsonl.gz format: RecordingWriter, RecordingReader
                     #   rate_meter.py = RateMeter (recent and average rates), latest()
                     #   poll_loop.py = run(source, consumers): the one poll loop (Ctrl-C flag, duration on the source's clock)
-                    #   snapshot.py = SnapshotBuilder (a consumer) -> Snapshot: named joints, hands, IMUs, battery, board, FSM, topic rates
+                    #   snapshot.py = SnapshotBuilder (a consumer) -> Snapshot: the parts below + topic rates
+  parts/            # raw message data -> named values, one module per part (no DDS, no clock):
+                    #   imu, body, remote, hands, power, fsm, cameras; each a dataclass + read_*()
   checkup/          # health checks (no argparse, no rich, no DDS):
                     #   models.py  = Status, Observation, Rule, Finding
-                    #   rules/     = the rules, by area (topics, joints, power, imus); RULES in rules/__init__.py
+                    #   rules/     = the rules, by area (topics, joints, power, imus, cameras); RULES in rules/__init__.py
                     #   limits.py  = every threshold, with where its number came from
                     #   engine.py  = Checkup (a consumer): runs the rules each poll, debounces them into findings
                     #   report.py  = the report as data, saving it to outputs/checkup/, exit codes
   server/           # the WebSocket server (no argparse, no rich, no DDS):
-                    #   messages.py  = Snapshot + checkup -> one JSON message (the API contract, PROTOCOL)
+                    #   messages.py  = Snapshot + checkup + controls -> one JSON message (the API contract, PROTOCOL)
                     #   ws_server.py = WebSocketServer: asyncio in its own thread, publish() from any thread, newest wins
                     #   publisher.py = SnapshotPublisher (a consumer): one message per poll, skipped with no clients
                     #   foxglove_publisher.py = FoxglovePublisher: SPIKE, the same data to Foxglove (--foxglove)
+  control/          # the dashboard's commands, in layers (WebSocket only):
+                    #   requests.py = the message format; auth.py = the command key check; service.py = one at a time
+                    #   command_key.py = H2_COMMAND_KEY; log.py = one line per command in outputs/commands/
+                    #   desk.py = CommandDesk: puts them together; setup.py = builds the desk for `server live`
   robot/            # robot facts, plain data (no telemetry imports):
                     #   joints.py  = body and hand slots -> joint names and limits
-                    #   sensors.py = battery cell and main board temperature counts, IMU notes
+                    #   sensors.py = battery cells, main board temperatures, IMUs, microphone stream, Thor video devices
                     #   motors.py  = motorstate error bits (decode_motorstate)
                     #   remote.py  = the 40-byte wireless_remote -> buttons and sticks (decode_remote)
-                    #   fsm.py     = FSM ids of the five gears (GEARS, gear_of), MOTION_CLIP_IDS
-  robot_queries.py  # query-only Unitree service calls (RobotQueries.ask, allowlist in QUERIES, fsm_names); the only RPC clients
-  dds_setup.py      # shared DDS setup (init_dds, make_participant)
+                    #   fsm.py     = FSM ids of the five gears (GEARS, GEAR_LABELS, gear_of), MOTION_CLIP_IDS
+  robot_queries.py  # query-only Unitree service calls (RobotQueries.ask, allowlist in QUERIES, SERVICE_NAMES)
+  robot_commands.py # the harmless commands (set_volume, set_led), only for control/
+  dds_setup.py      # shared DDS setup (init_dds, thread-safe; make_participant)
   utils/            # small shared helpers (no DDS, no argparse):
                     #   msg_to_dict.py = SDK message -> plain dict (msg_to_dict)
                     #   output_paths.py = paths for saved files (outputs/<group>/<date>/...)
                     #   sdk_type_lookup.py = DDS type name -> SDK class (lookup_type)
-                    #   state_files.py = the program's own state in bridge/cache/ (cache_path, read_json, atomic write_json)
-  constants.py      # defaults (DDS_DEFAULTS, SERVER_DEFAULTS) and paths (BRIDGE_ROOT, OUTPUT_DIR, CACHE_DIR)
+  constants.py      # defaults (DDS_DEFAULTS, SERVER_DEFAULTS, RELAY_URL) and paths (BRIDGE_ROOT, OUTPUT_DIR)
 ```
 
 To add a group, create `cli/<group>_commands.py` with a `register(commands)` function and call it from `build_parser()` in `cli/root_parser.py`.
+
+To add a kind of input to discovery: a module in `discovery/probes/` with `run(settings)` and `load(data)` (and `prepare(settings)` if it imports CycloneDDS or the SDK), its result dataclass at the top, one line in `PROBES`, and one entry in `_LISTS` in `cli/discovery_commands.py` with its table.
 
 To add a checkup rule: write a `check(snapshot, memory)` function returning `Observation`s (or None when its inputs aren't there), wrap it in a `Rule` with its hold/clear times, put its thresholds in `checkup/limits.py`, add it to `RULES`, and add a scenario test in `tests/test_checkup.py`.
 
 ### Tests
 
 ```bash
-uv run pytest            # from bridge/: ~100 tests, a few seconds, no robot needed
+uv run pytest            # from bridge/: ~180 tests, about 15 s, no robot needed
 ```
 
-`tests/fakes.py` makes healthy fake core-topic messages and a `FakeSource` that steps its clock; each scenario in `tests/test_checkup.py` injects one fault (a topic stopping, a NaN joint, a frozen joint, a bad cell...) and checks that exactly the right rule reports it. `tests/test_telemetry.py` covers the rate meter, the recording format, the replay clock, the poll loop and the snapshot; `tests/test_server.py` the message format and the WebSocket server; `tests/test_robot_queries.py` the query allowlist and the FSM map, with fake SDK clients; `tests/test_fsm.py` the FSM poller (a scripted fake robot), the live source's inbox, the snapshot's `Fsm`, recording and replay, and the server message; `tests/test_msg_to_dict.py` the message conversion and `Message`'s lazy `.data`.
+`tests/fakes.py` makes healthy fake core-topic messages and a `FakeSource` that steps its clock; each scenario in `tests/test_checkup.py` injects one fault (a topic stopping, a NaN joint, a frozen joint, a bad cell...) and checks that exactly the right rule reports it. `tests/test_telemetry.py` covers the rate meter, the recording format, the replay clock, the poll loop and the snapshot; `tests/test_server.py` the message format and the WebSocket server; `tests/test_robot_queries.py` the query allowlist and the gears' FSM ids, with fake SDK clients; `tests/test_fsm.py` the FSM poller (a scripted fake robot), the live source's inbox, the snapshot's `Fsm`, recording and replay, and the server message; `tests/test_msg_to_dict.py` the message conversion and `Message`'s lazy `.data`. `tests/test_interfaces.py` sorting a scan into topics, services and actions; `tests/test_probes.py` the probes, the scan and its file format; `tests/test_pollers.py` the poller thread and rounds; `tests/test_cameras.py` the camera poller and rule; `tests/test_control.py` and `tests/test_commands.py` the command path.
 
 ### Planned
 
