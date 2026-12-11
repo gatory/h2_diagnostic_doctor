@@ -15,7 +15,8 @@ one, and always on a replay, every command is refused.
 
 import argparse
 
-from h2_bridge.constants import RELAY_URL, SERVER_DEFAULTS
+from h2_bridge.cli.common import add_relay_option, newest_recording, positive, say_poller_errors
+from h2_bridge.constants import SERVER_DEFAULTS
 
 _EXAMPLES = """\
 examples:
@@ -53,7 +54,7 @@ def register(commands):
         help="port to listen on (default: %(default)s)",
     )
     server.add_argument(
-        "--rate", type=_positive, default=SERVER_DEFAULTS["rate_hz"], metavar="HZ",
+        "--rate", type=positive, default=SERVER_DEFAULTS["rate_hz"], metavar="HZ",
         help="snapshots sent per second (default: %(default)g)",
     )
     server.add_argument(  # SPIKE (Foxglove trial, server/foxglove_publisher.py)
@@ -70,11 +71,7 @@ def register(commands):
                     "network (see the global --iface / --domain). Takes the dashboard's commands "
                     "only if H2_COMMAND_KEY is set; read-only otherwise.",
     )
-    live.add_argument(
-        "--relay", nargs="?", const=RELAY_URL, default=None, metavar="URL",
-        help=f"also ask the camera relay how the cameras are (checkup's camera rule); "
-             f"no URL: {RELAY_URL} (default: off)",
-    )
+    add_relay_option(live)
     live.set_defaults(func=_cmd_live)
 
     # h2-doctor server replay [FILE] [--speed X]
@@ -89,7 +86,7 @@ def register(commands):
         help=".jsonl.gz recording made by `telemetry watch --record` (default: the newest in outputs/telemetry/)",
     )
     replay.add_argument(
-        "-s", "--speed", type=_positive, default=1.0, metavar="X",
+        "-s", "--speed", type=positive, default=1.0, metavar="X",
         help="playback speed, e.g. 4 = 4x faster (default: %(default)s)",
     )
     replay.set_defaults(func=_cmd_replay)
@@ -107,8 +104,7 @@ def _cmd_live(args):
     err = Console(stderr=True)
     try:
         with LiveSource(args.interface, args.domain_id, CORE_TOPICS, relay=args.relay) as source:
-            if source.fsm_error:
-                err.print(f"[yellow]{source.fsm_error}[/]: serving without the FSM state")
+            say_poller_errors(err, source, "serving")
             if args.relay:
                 err.print(f"Camera check: asking the camera relay at {args.relay}")
             what = f"the {len(CORE_TOPICS)} core topics on [bold]{args.interface}[/] (domain {args.domain_id})"
@@ -124,18 +120,12 @@ def _cmd_replay(args):
     recording, it can't be read, or the server can't start."""
     from rich.console import Console
 
-    from h2_bridge.telemetry.recording_format import EXTENSION
     from h2_bridge.telemetry.sources.replay_source import ReplaySource
-    from h2_bridge.utils.output_paths import find_outputs
 
     err = Console(stderr=True)
-    path = args.file
+    path = args.file or newest_recording(err)
     if path is None:
-        recordings = find_outputs("telemetry", ext=EXTENSION)  # newest first
-        if not recordings:
-            err.print("[bold red]No recordings[/] in outputs/telemetry/. Make one with `telemetry watch --record`.")
-            return 1
-        path = recordings[0].path
+        return 1
     try:
         source = ReplaySource(path, speed=args.speed)
     except (OSError, ValueError) as e:
@@ -237,11 +227,3 @@ def _serve(err, source, what, args, desk):
     ended = "Recording finished" if source.done else "Stopped"
     err.print(f"{ended}: sent {publisher.sent} snapshots.")
     return 0
-
-
-def _positive(value):
-    """argparse type: a number above 0."""
-    number = float(value)
-    if number <= 0:
-        raise argparse.ArgumentTypeError(f"must be > 0, got {value}")
-    return number

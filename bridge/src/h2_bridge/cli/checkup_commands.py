@@ -18,7 +18,7 @@ Exit codes: 0 all pass · 1 couldn't run (no data, DDS error, unreadable file)
 import argparse
 
 from h2_bridge.checkup.limits import PREFLIGHT_S
-from h2_bridge.constants import RELAY_URL
+from h2_bridge.cli.common import add_relay_option, newest_recording, output_name, positive, say_poller_errors
 
 DEFAULT_SECS = PREFLIGHT_S  # checkup/limits.py: the same length as the dashboard's preflight
 
@@ -54,7 +54,7 @@ def register(commands):
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     checkup.add_argument(
-        "-t", "--duration", type=_positive, default=None, metavar="SECS",
+        "-t", "--duration", type=positive, default=None, metavar="SECS",
         help=f"how long to listen (default: {DEFAULT_SECS:g} s live, the whole recording with --replay)",
     )
     # --replay alone      -> "newest"
@@ -65,13 +65,10 @@ def register(commands):
         help="check a .jsonl.gz recording instead of the robot (default: the newest one)",
     )
     checkup.add_argument(
-        "--name", type=_report_name, default=None, metavar="NAME",
+        "--name", type=output_name, default=None, metavar="NAME",
         help="start of the saved report's file name (default: checkup, or replay with --replay)",
     )
-    checkup.add_argument(
-        "--relay", nargs="?", const=RELAY_URL, default=None, metavar="URL",
-        help=f"also check the cameras through the camera relay; no URL: {RELAY_URL} (default: off)",
-    )
+    add_relay_option(checkup)
     checkup.set_defaults(func=_cmd_checkup)
 
 
@@ -104,6 +101,7 @@ def _cmd_checkup(args):
 
     try:
         with source:
+            say_poller_errors(err, source, "checking")
             builder = SnapshotBuilder(source.topics, source.dropped)
             checkup = Checkup(builder)
             with err.status(info["status"]):
@@ -143,18 +141,11 @@ def _open_source(args, err):
         }
         return source, info, {"duration": secs}
 
-    from h2_bridge.telemetry.recording_format import EXTENSION
     from h2_bridge.telemetry.sources.replay_source import ReplaySource
-    from h2_bridge.utils.output_paths import find_outputs
 
-    path = args.replay
-    if path == "newest":
-        recordings = find_outputs("telemetry", ext=EXTENSION)  # newest first
-        if not recordings:
-            err.print("[bold red]No recordings[/] in outputs/telemetry/. Make one with `telemetry watch --record`.")
-            return None
-        path = str(recordings[0].path)
-        err.print(f"Newest recording: [bold]{path}[/]")
+    path = newest_recording(err) if args.replay == "newest" else args.replay
+    if path is None:
+        return None
     try:
         # Stepped: the clock moves POLL_SECS per poll, as a live run would, but as fast as the rules go.
         source = ReplaySource(path, step_s=POLL_SECS)
@@ -170,21 +161,3 @@ def _open_source(args, err):
         "interface": header.get("interface") or "unknown",
     }
     return source, info, {"duration": args.duration, "poll_secs": 0}
-
-
-def _report_name(value):
-    """argparse type for --name: check the name before anything starts."""
-    from h2_bridge.utils.output_paths import check_name
-
-    try:
-        return check_name(value)
-    except ValueError as e:
-        raise argparse.ArgumentTypeError(str(e)) from None
-
-
-def _positive(value):
-    """argparse type for -t: a number above 0."""
-    secs = float(value)
-    if secs <= 0:
-        raise argparse.ArgumentTypeError(f"must be > 0, got {value}")
-    return secs

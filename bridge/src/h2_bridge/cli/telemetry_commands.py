@@ -14,6 +14,8 @@ logic is in h2_bridge.telemetry and the screen in telemetry_tables.py.
 
 import argparse
 
+from h2_bridge.cli.common import newest_recording, output_name, positive, say_poller_errors
+
 _WATCH_EXAMPLES = """\
 examples:
   h2-doctor telemetry watch                              the core topics until Ctrl-C
@@ -79,7 +81,7 @@ def register(commands):
     # --record my_label   -> name "my_label"   (the folder can't be changed)
     # not given           -> None, nothing saved
     watch.add_argument(
-        "-r", "--record", nargs="?", const="recording", default=None, type=_record_name, metavar="NAME",
+        "-r", "--record", nargs="?", const="recording", default=None, type=output_name, metavar="NAME",
         help="also save the core topics to outputs/telemetry/<date>/, "
              "optionally named NAME (default name: recording)",
     )
@@ -103,7 +105,7 @@ def register(commands):
         help=".jsonl.gz recording made by `telemetry watch --record` (default: the newest in outputs/telemetry/)",
     )
     replay.add_argument(
-        "-s", "--speed", type=_speed, default=1.0, metavar="X",
+        "-s", "--speed", type=positive, default=1.0, metavar="X",
         help="playback speed, e.g. 4 = 4x faster, 0.5 = half speed (default: %(default)s)",
     )
     replay.set_defaults(func=_cmd_replay)
@@ -134,8 +136,7 @@ def _cmd_watch(args):
             LiveSource(args.interface, args.domain_id, CORE_TOPICS) as source,
             RecordingWriter(source, args.record) if args.record else contextlib.nullcontext() as recorder,
         ):
-            if source.fsm_error:
-                err.print(f"[yellow]{source.fsm_error}[/]: watching without the FSM state")
+            say_poller_errors(err, source, "watching")
             saving = f" to [bold]{recorder.path}[/]" if recorder else ""
             err.print(f"Watching the {len(CORE_TOPICS)} core topics on [bold]{args.interface}[/] "
                       f"(domain {args.domain_id}){saving}. Ctrl-C to stop.")
@@ -154,7 +155,7 @@ def _cmd_watch(args):
 def _cmd_replay(args):
     """Handler for `h2-doctor telemetry replay [FILE] [--speed X]`.
 
-    1. File: FILE, or the newest .jsonl.gz in outputs/telemetry/ (find_outputs()).
+    1. File: FILE, or the newest .jsonl.gz in outputs/telemetry/ (common.newest_recording()).
     2. Source: ReplaySource(file, speed): every topic the recording holds.
     3. _play with the same dashboard as watch; ages and rates use source.now(),
        so they're in recording time.
@@ -164,19 +165,12 @@ def _cmd_replay(args):
     """
     from rich.console import Console
 
-    from h2_bridge.telemetry.recording_format import EXTENSION
     from h2_bridge.telemetry.sources.replay_source import ReplaySource
-    from h2_bridge.utils.output_paths import find_outputs
 
     err = Console(stderr=True)
-    path = args.file
+    path = args.file or newest_recording(err)
     if path is None:
-        recordings = find_outputs("telemetry", ext=EXTENSION)  # newest first
-        if not recordings:
-            err.print("[bold red]No recordings[/] in outputs/telemetry/. Make one with `telemetry watch --record`.")
-            return 1
-        path = recordings[0].path
-        err.print(f"Newest recording: [bold]{path}[/]")
+        return 1
     try:
         source = ReplaySource(path, speed=args.speed)
     except (OSError, ValueError) as e:  # missing file, not a .jsonl.gz recording
@@ -264,21 +258,3 @@ def _print_summary(err, topics, meter, dropped, recorder, recorded_hz=None):
         err.print(f"  {topic:<28} {meter.total.get(topic, 0):>8} messages  avg {rate}{lost}")
     if recorder:
         err.print(f"Saved {recorder.count} messages to [bold]{recorder.path}[/]")
-
-
-def _record_name(value):
-    """argparse type for --record: check the name before anything starts."""
-    from h2_bridge.utils.output_paths import check_name
-
-    try:
-        return check_name(value)
-    except ValueError as e:
-        raise argparse.ArgumentTypeError(str(e)) from None
-
-
-def _speed(value):
-    """argparse type for --speed: a number above 0."""
-    speed = float(value)
-    if speed <= 0:
-        raise argparse.ArgumentTypeError(f"must be > 0, got {value}")
-    return speed

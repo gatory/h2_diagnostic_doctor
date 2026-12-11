@@ -24,6 +24,7 @@ discovery_tables.py.
 import argparse
 
 from h2_bridge.cli import discovery_tables
+from h2_bridge.cli.common import output_name
 
 # Examples shown at the bottom of `-h`, kept next to the parsers they describe.
 _TOPICS_EXAMPLES = """\
@@ -94,7 +95,7 @@ def register(commands):
     # --save my_label   -> name "my_label"   (the folder can't be changed)
     # not given         -> None, nothing saved
     topics.add_argument(
-        "-s", "--save", nargs="?", const="snapshot", default=None, type=_save_name, metavar="NAME",
+        "-s", "--save", nargs="?", const="snapshot", default=None, type=output_name, metavar="NAME",
         help="Also save the full snapshot to outputs/discovery/<date>/, "
              "optionally named NAME (default name: snapshot)",
     )
@@ -363,15 +364,3 @@ def _cmd_show(args):
 
     out.print(discovery_tables.topics_table(group_by_topic(snapshot)))
     return 0
-
-
-def _save_name(value):
-    """argparse type for --save: check the name before any discovery runs."""
-    import argparse
-
-    from h2_bridge.utils.output_paths import check_name
-
-    try:
-        return check_name(value)
-    except ValueError as e:
-        raise argparse.ArgumentTypeError(str(e)) from None
