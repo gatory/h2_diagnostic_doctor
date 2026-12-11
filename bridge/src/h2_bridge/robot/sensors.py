@@ -2,7 +2,7 @@
 
     NUM_BMS_CELLS         battery cells in BmsState_.cell_vol
     NUM_MAINBOARD_TEMPS   temperatures in MainBoardState_.temperature
-    MIC_*                 the microphone array's stream (not DDS)
+    MIC_*                 the microphone array's stream (not DDS): its name in discovery, address, format
     THOR_VIDEO_DEVICES    what each of the Thor's video devices is
 
 Plain data, no imports from telemetry. Details: docs/robot_findings.md.
@@ -26,6 +26,7 @@ NUM_MAINBOARD_TEMPS = 4
 # The 4-microphone array is wired to PC1, which sends its audio as UDP multicast (not DDS),
 # only in a voice mode with the microphone on (none in close interaction mode, remote L1+L2).
 # One 5120-byte packet about every 160 ms: 16 kHz, 16-bit, mono.
+MIC_NAME = "microphone array (PC1)"
 MIC_GROUP, MIC_PORT = "239.168.123.161", 5555
 MIC_SAMPLE_RATE = 16000
 MIC_SAMPLE_BYTES = 2  # 16-bit

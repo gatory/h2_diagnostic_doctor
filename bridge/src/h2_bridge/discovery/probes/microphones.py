@@ -20,7 +20,7 @@ from collections import Counter
 from dataclasses import dataclass
 
 from h2_bridge.discovery.models import Probe
-from h2_bridge.robot.sensors import MIC_CHANNELS, MIC_GROUP, MIC_PORT, MIC_SAMPLE_BYTES
+from h2_bridge.robot.sensors import MIC_CHANNELS, MIC_GROUP, MIC_NAME, MIC_PORT, MIC_SAMPLE_BYTES
 
 
 # ----- Result -----
@@ -79,7 +79,7 @@ def count_packets(recv, listen_s, clock=time.monotonic):
     while (left := deadline - clock()) > 0:
         packet = recv(left)
         if packet is not None:
-            sizes.append(len(packet))
+            sizes.append(len(packet))   
     return sizes
 
 
@@ -109,7 +109,7 @@ def run(settings, listen_s=LISTEN_S):
         sizes = count_packets(recv, listen_s)
     finally:
         sock.close()
-    stream = describe_stream("microphone array (PC1)", f"{MIC_GROUP}:{MIC_PORT}", sizes, listen_s)
+    stream = describe_stream(MIC_NAME, f"{MIC_GROUP}:{MIC_PORT}", sizes, listen_s)
     return MicScan(settings.interface, local_ip, (stream,))
 
 

@@ -5,6 +5,7 @@ interfaces from discovery/interfaces.py) and returns a
 rich Table; printing is up to the caller (cli/discovery_commands.py). One table
 per kind of row:
 
+    catalog_table(catalog)                    one row per input, by sense (robot/inputs.py): seen?, state, how to reach it
     topics_table(found)                       one row per topic
     services_table(found, getters)            one row per service, standard and Unitree RPC (+ its getters, summed up)
     actions_table(found)                      one row per action
@@ -19,6 +20,40 @@ per kind of row:
 participants_table and endpoints_table share the owner columns
 (Participants, Process, PID, Host, IP) via the _owner_* helpers below.
 """
+
+
+def catalog_table(catalog):
+    """One row per input in the catalog (discovery/catalog.py), under its group: seen, state, how to reach it."""
+    from rich.markup import escape
+    from rich.table import Table
+
+    table = Table(title="The robot's inputs, by sense", header_style="bold cyan")
+    table.add_column("Input")
+    table.add_column("Kind", style="dim")
+    table.add_column("What")
+    table.add_column("Seen")
+    table.add_column("State")
+    table.add_column("How to reach it", style="dim", overflow="fold")
+
+    entries = [e for g in catalog.groups for e in g.entries]
+    for group in catalog.groups:
+        table.add_section()
+        table.add_row(f"[bold magenta]{escape(group.name)}[/]", "", f"[dim]{escape(group.doc)}[/]", "", "", "")
+        for e in group.entries:
+            seen = {True: "yes", False: "[dim]no[/]", None: "[dim]-[/]"}[e.seen]
+            state = escape(e.status) if e.seen else f"[dim]{escape(e.status)}[/]"
+            table.add_row(f"  {escape(e.name)}", e.kind, escape(e.what), seen, state, escape(e.reach))
+
+    seen = sum(e.seen is True for e in entries)
+    parts = [f"{seen} of {len(entries)} seen"]
+    if "dds" in catalog.looked_at:
+        parts.append(f"not catalogued: {len(catalog.uncatalogued_topics)} topics, "
+                     f"{len(catalog.uncatalogued_services)} services (see --topics, --services)")
+    missing = [p for p in ("dds", "getters", "cameras", "microphones") if p not in catalog.looked_at]
+    if missing:
+        parts.append(f"not in this scan: {', '.join(missing)}")
+    table.caption = "; ".join(parts) + "; the list is robot/inputs.py"
+    return table
 
 
 def topics_table(found):

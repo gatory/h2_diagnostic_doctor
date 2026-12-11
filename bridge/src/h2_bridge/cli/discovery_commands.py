@@ -1,21 +1,22 @@
 """`h2-doctor discovery ...` commands: what inputs does the robot have?
 
-`discovery` runs the probes (discovery/probes/) and lists what they found: the DDS
-topics, services and actions (short names, discovery/interfaces.py), the cameras and the
-microphone stream, and which query-only getters answer. `show` lists the same from a saved
-scan in outputs/discovery/ (works anywhere). Both list everything; --topics / --services /
---actions / --getters / --modes / --cameras / --microphones keep only those (combine them freely), and
-only the probes they need run.
+`discovery` runs the probes (discovery/probes/) and shows the catalog: the robot's inputs by
+sense (robot/inputs.py), each one seen or not, with how to reach it (discovery/catalog.py). The
+flags give the raw lists instead: the DDS topics, services and actions (short names,
+discovery/interfaces.py), the getters, the modes, the cameras and the microphone stream;
+combine them freely, only the probes they need run; --all prints every list. `show` does the
+same from a saved scan in outputs/discovery/ (works anywhere).
 
-    h2-doctor discovery                             # listen 10 s, list everything
+    h2-doctor discovery                             # listen 10 s, show the inputs by sense
+    h2-doctor discovery --all                       # ... and every raw list too
     h2-doctor discovery --services                  # ... only the services: standard and Unitree RPC (/api/sport)
     h2-doctor discovery --cameras --microphones     # ... only those (no DDS wait: done in ~2 s)
     h2-doctor discovery --getters                   # ... which of Unitree's getters answer, and how fast
     h2-doctor discovery --modes                     # ... which modes (FSM states) the robot has
-    h2-doctor discovery -t 5 --save                 # listen 5 s, list everything, save the scan
+    h2-doctor discovery -t 5 --save                 # listen 5 s, show the inputs, save the scan
     h2-doctor discovery --save before_walk          # save it named "before_walk"
 
-    h2-doctor discovery show                        # newest scan: everything
+    h2-doctor discovery show                        # newest scan: the inputs by sense
     h2-doctor discovery show --cameras              # ... only its cameras
     h2-doctor discovery show before_walk            # newest scan named "before_walk"
     h2-doctor discovery show --list                 # every saved scan
@@ -36,7 +37,10 @@ SCAN_SECS = 10  # default listening time of the DDS probe
 
 # Examples shown at the bottom of `-h`, kept next to the parsers they describe.
 _DISCOVERY_EXAMPLES = f"""\
-lists (default: all; pick any with the flags, combine freely; only the probes needed run):
+default: the robot's inputs by sense (the catalog: --catalog); the flags pick lists instead, --all prints every list
+(combine freely; only the probes needed run):
+  --catalog            one row per input worth building on, under its sense (sight, hearing, touch,
+                       ...): seen?, its state, how to reach it; the list is robot/inputs.py
   --topics             one row per topic: its type, writer and reader counts        (DDS, -t seconds)
   --services           one row per service, standard and Unitree RPC: servers, clients,
                        and how many of its getters answer                            (DDS + getters)
@@ -50,12 +54,13 @@ inside it (GetFsmId). Only the allowlisted getters are asked (robot_queries.QUER
   --microphones        the microphone stream: packets counted ~2 s, no audio kept    (UDP multicast)
 
 examples:
-  h2-doctor discovery                             listen 10 s, list everything
+  h2-doctor discovery                             listen 10 s, show the inputs by sense
+  h2-doctor discovery --all                       ... and every list
   h2-doctor discovery --services                  only the services (standard and Unitree RPC)
   h2-doctor discovery --cameras --microphones     only those: no DDS listening, done in ~2 s
   h2-doctor discovery --getters                   which getters answer (all loco ones fail in development mode)
   h2-doctor discovery --modes                     which modes the robot has, and which one it's in
-  h2-doctor discovery -t 20 --save                listen 20 s, list everything, and save the scan
+  h2-doctor discovery -t 20 --save                listen 20 s, show the inputs, and save the scan
   h2-doctor discovery --save before_walk          save it as outputs/discovery/<date>/before_walk_<time>_<iface>.json
   h2-doctor discovery --relay http://thor:8090    ask the camera relay somewhere else (default {RELAY_URL})
   h2-doctor --iface eth0 discovery                listen on another interface (global option, before the group)
@@ -63,7 +68,8 @@ examples:
 """
 
 _SHOW_EXAMPLES = """\
-lists (default: all; --topics / --services / --actions / --getters / --modes / --cameras / --microphones keep only those):
+lists (default: the inputs by sense; --all: every list; --topics / --services / --actions / --getters / --modes /
+--cameras / --microphones pick):
   same as `discovery`; a list the scan didn't run says so
 
 other views (one at a time, instead of the lists; DDS only):
@@ -72,7 +78,7 @@ other views (one at a time, instead of the lists; DDS only):
   -l, --list           one row per saved scan file
 
 examples:
-  h2-doctor discovery show                          newest scan: everything
+  h2-doctor discovery show                          newest scan: the inputs by sense
   h2-doctor discovery show --services               newest scan: only its services
   h2-doctor discovery show before_walk              newest scan saved as --save before_walk
   h2-doctor discovery show snapshot_155001_eth10    one exact file (name without .json)
@@ -85,12 +91,13 @@ def register(commands):
     """Add the `discovery` group to the root parser's subcommands."""
     discovery = commands.add_parser(
         "discovery",
-        help="List the robot's inputs: DDS topics, services, actions, getters, cameras, microphones (live, or saved)",
+        help="List the robot's inputs by sense, or as raw lists: DDS topics, services, getters, cameras, ... (live, or saved)",
         description="Look for every input the robot has: listen on its DDS network for a while (topics, "
                     "services, actions, with short names), ask each query-only getter once (getters), "
                     "ask the camera relay and list the Thor's video "
-                    "devices (cameras), and count the microphone stream's packets (microphones). Lists "
-                    "everything, or only what the flags pick. Read-only. Needs the robot's network "
+                    "devices (cameras), and count the microphone stream's packets (microphones). Shows "
+                    "the inputs by sense (sight, hearing, touch, balance, ...), each seen or not; the "
+                    "flags pick raw lists instead. Read-only. Needs the robot's network "
                     "(see the global --iface / --domain); `show` reads saved scans.",
         epilog=_DISCOVERY_EXAMPLES,
         formatter_class=argparse.RawDescriptionHelpFormatter,  # keep the examples' line breaks
@@ -147,9 +154,19 @@ def register(commands):
     show.set_defaults(func=_cmd_show)
 
 
+def _catalog_table(interfaces, getters, cameras, microphones):
+    from h2_bridge.discovery.catalog import build_catalog
+
+    return discovery_tables.catalog_table(build_catalog(interfaces, getters, cameras, microphones))
+
+
+ALL_PROBES = ("dds", "getters", "cameras", "microphones")
+
 # Each list: (the probe it needs, probes it also uses if there, its table). The table gets the needed
 # probe's result, then the others' (None when missing). The DDS lists get list_interfaces(snapshot).
+# The catalog needs no single probe: it takes every probe's result there is.
 _LISTS = {
+    "catalog": (None, ALL_PROBES, _catalog_table),
     "topics": ("dds", (), discovery_tables.topics_table),
     "services": ("dds", ("getters",), discovery_tables.services_table),  # + each service's getters, summed up
     "actions": ("dds", (), discovery_tables.actions_table),
@@ -161,14 +178,17 @@ _LISTS = {
 
 
 def _add_list_filters(parser):
-    """--topics / --services / --actions / --getters / --modes / --cameras / --microphones: keep only those (none given: all)."""
+    """--catalog / --topics / --services / ... / --microphones pick lists (none given: the catalog); --all: every list."""
     for what in _LISTS:
-        parser.add_argument(f"--{what}", action="store_true", help=f"list the {what} (combine freely; default: all)")
+        parser.add_argument(f"--{what}", action="store_true", help=f"list the {what} (combine freely)")
+    parser.add_argument("--all", action="store_true", help="every list: the catalog, then each raw list")
 
 
 def _picked(args):
-    """The lists asked for, in _LISTS' order (all if no flag was given)."""
-    return [what for what in _LISTS if getattr(args, what, False)] or list(_LISTS)
+    """The lists asked for, in _LISTS' order: the flags given, every list with --all, else the catalog."""
+    if args.all:
+        return list(_LISTS)
+    return [what for what in _LISTS if getattr(args, what, False)] or ["catalog"]
 
 
 def _print_lists(out, err, args, scan):
@@ -181,6 +201,12 @@ def _print_lists(out, err, args, scan):
     said = set()
     for what in _picked(args):
         probe, also, table = _LISTS[what]
+        if probe is None:
+            for failed in (p for p in also if p in scan.errors and p not in said):
+                said.add(failed)
+                err.print(f"[yellow]{failed}: couldn't look: {scan.errors[failed]}[/]")
+            out.print(table(*(results.get(p) for p in also)))
+            continue
         result = results.get(probe)
         if result is not None:
             out.print(table(result, *(results.get(p) for p in also)))
@@ -191,7 +217,7 @@ def _print_lists(out, err, args, scan):
 
 
 def _cmd_scan(args):
-    """Handler for `h2-doctor discovery [list flags] [-t SECS] [--relay URL] [--save [NAME]]`."""
+    """Handler for `h2-doctor discovery [list flags | --all] [-t SECS] [--relay URL] [--save [NAME]]`."""
     from rich.console import Console
 
     from h2_bridge.discovery.models import ScanSettings
@@ -201,7 +227,7 @@ def _cmd_scan(args):
     out = Console()  # stdout: the data itself
     err = Console(stderr=True)  # stderr: spinner and messages, so piping stdout stays clean
 
-    probes = list(dict.fromkeys(p for what in _picked(args) for p in (_LISTS[what][0], *_LISTS[what][1])))
+    probes = list(dict.fromkeys(p for what in _picked(args) for p in (_LISTS[what][0], *_LISTS[what][1]) if p))
     settings = ScanSettings(args.interface, args.domain_id, args.duration, args.relay)
     how_long = f" for {args.duration:g}s" if "dds" in probes else ""
     with err.status(f"Looking for {', '.join(probes)} on [bold]{args.interface}[/]{how_long}..."):
