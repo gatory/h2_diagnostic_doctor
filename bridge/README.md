@@ -38,10 +38,15 @@ Defaults live in `DDS_DEFAULTS` in `src/h2_bridge/constants.py`. Edit that file 
 
 ### `discovery`: every input the robot has
 
-`h2-doctor discovery` looks for every input the robot gives data through and lists what it found. Each kind of input has a **probe**, a read-only look at it; the probes run side by side, so a full run takes as long as the DDS listen (10 s):
+`h2-doctor discovery` looks for every input the robot gives data through. Each kind of input has a **probe**, a read-only look at it; the probes run side by side, so a full run takes as long as the DDS listen (10 s).
+
+By default it shows **the catalog**: the inputs worth building features on, grouped by sense: sight, hearing, touch, balance, proprioception, interoception, then remote control, space (lidar) and outputs. A topic carrying several senses is split by field: `/lf/lowstate`'s `motor_state` is proprioception, `imu_state` balance, `wireless_remote` the operator. Each row is a topic, a field inside one (`wireless_remote` in `/lf/lowstate`), a service, a getter, a camera, the microphone stream or an output (the light strip), with whether this scan saw it, its state in a few words ("sent (1 writer)", "no server", "ok, 30 fps"), how to reach it (DDS name and type, marked "not in the Python SDK" when there's no class for it; the relay URL; the multicast address) and where it's written up. The list is hand-written in `src/h2_bridge/robot/inputs.py`, so an input that's missing shows as "no" instead of quietly not being there, and a better list also improves old scans (the catalog is worked out on every `show`, never saved). What the scan saw that the list doesn't name is counted at the bottom ("not catalogued: 92 topics, ..."); the raw lists show it.
+
+The flags show raw lists instead; `--all` prints the catalog and every list:
 
 | Flag | Probe | Lists |
 | ---- | ----- | ----- |
+| `--catalog` | all | the inputs by sense (the default) |
 | `--topics` | DDS | every topic: short name (`/lf/lowstate`, from DDS `rt/lf/lowstate`), type, writers, readers |
 | `--services` | DDS + getters | every service: standard (`rq/` + `rr/` topics) or Unitree RPC (`rt/api/<name>/request`, shown as `/api/<name>`), servers, clients, and how many of its getters answer |
 | `--actions` | DDS | every action (none on the H2 so far) |
@@ -50,7 +55,7 @@ Defaults live in `DDS_DEFAULTS` in `src/h2_bridge/constants.py`. Edit that file 
 | `--cameras` | cameras | the camera relay's cameras (`GET /cameras` + `/health`; never `/check`, which opens them) and, on the Thor, its video devices (read from `/sys`, never opened) |
 | `--microphones` | microphones | PC1's microphone stream (UDP multicast `239.168.123.161:5555`): packets counted for 2 s, **no audio kept**. 0 packets means the microphone is off (close interaction mode), not missing |
 
-With no flag it lists everything; flags combine freely, and only the probes they need run (`--cameras --microphones` takes ~2 s). A probe that can't run says why and the others go on. **A service** is a program that answers requests (`/api/sport`); **a getter** is one read-only call inside it (`GetFsmId`). Only allowlisted getters are asked, never commands. Note that the H2's `LocoClient` asks Unitree's `sport` service, so the loco getters show under `/api/sport`.
+Flags combine freely, and only the probes they need run (`--cameras --microphones` takes ~2 s). A probe that can't run says why and the others go on. **A service** is a program that answers requests (`/api/sport`); **a getter** is one read-only call inside it (`GetFsmId`). Only allowlisted getters are asked, never commands. Note that the H2's `LocoClient` asks Unitree's `sport` service, so the loco getters show under `/api/sport`.
 
 **A scan lists what existed during the run, not what is alive at the end.** A program that leaves partway through (exits, crashes or restarts) stays listed with what it announced. DDS's "gone" notices are ignored on purpose: whether data is still flowing is telemetry's job. Two consequences:
 
@@ -64,7 +69,8 @@ With no flag it lists everything; flags combine freely, and only the probes they
 | `-s [NAME]`, `--save [NAME]` |         | Also save the whole scan (every probe's raw result) to `outputs/`, optionally named NAME (default: `scan`) |
 
 ```bash
-uv run h2-doctor discovery                            # listen 10 s, list everything
+uv run h2-doctor discovery                            # listen 10 s, show the inputs by sense
+uv run h2-doctor discovery --all                      # ... and every raw list
 uv run h2-doctor discovery --services                 # only the services (and their getters, summed up)
 uv run h2-doctor discovery --getters                  # which getters answer, and how fast
 uv run h2-doctor discovery --modes                    # which modes the robot has, and which one it's in
@@ -75,7 +81,7 @@ uv run h2-doctor discovery --save before_walk         # → outputs/discovery/<d
 
 To try the cameras off the robot, `camera_relay/webcam_relay.py` (gitignored, local only) runs the relay in `--fake` mode with this computer's webcam as head/0.
 
-`h2-doctor discovery show` reads a scan saved with `--save` from `outputs/discovery/` and lists it the same way, starting with a line saying when and where it was taken and which probes ran. It needs no robot or network, so it works on your laptop after copying `outputs/` over (e.g. with `rsync` or `scp` from the Thor). Files saved before the probes (2026-12-11, a bare DDS snapshot) load as DDS only; a list the scan didn't run says "not in this scan".
+`h2-doctor discovery show` reads a scan saved with `--save` from `outputs/discovery/` and shows it the same way (the catalog, or the lists the flags pick), starting with a line saying when and where it was taken and which probes ran. It needs no robot or network, so it works on your laptop after copying `outputs/` over (e.g. with `rsync` or `scp` from the Thor). Files saved before the probes (2026-12-11, a bare DDS snapshot) load as DDS only; a list the scan didn't run says "not in this scan", and so does each catalog row it can't check (never "no").
 
 **Which scan:** give no name for the newest, a saved name (`before_walk`) for the newest with that name, or a full file name without `.json` (`snapshot_155001_eth10`) for one exact file.
 
@@ -265,6 +271,7 @@ src/h2_bridge/
                     #   scan.py       = run_scan(): the picked probes side by side (prepare on the main thread first)
                     #   scan_files.py = Scan <-> JSON in outputs/discovery/ (old bare snapshots load as DDS only)
                     #   interfaces.py = views of a Snapshot: topics, services, actions (list_interfaces), participants
+                    #   catalog.py    = robot/inputs.py checked against one scan: seen?, state, how to reach it
   telemetry/        # telemetry logic (no argparse):
                     #   models.py   = TopicSpec (a topic we read) and Message (one received message)
                     #   core_topics.py = CORE_TOPICS (SDK class, expected Hz), FSM_TOPIC, CAMERA_TOPIC
@@ -301,6 +308,7 @@ src/h2_bridge/
                     #   motors.py  = motorstate error bits (decode_motorstate)
                     #   remote.py  = the 40-byte wireless_remote -> buttons and sticks (decode_remote)
                     #   fsm.py     = FSM ids of the five gears (GEARS, GEAR_LABELS, gear_of), MOTION_CLIP_IDS
+                    #   inputs.py  = the inputs worth building on, by sense (INPUT_GROUPS), for the catalog
   robot_queries.py  # query-only Unitree service calls (RobotQueries.ask, allowlist in QUERIES, SERVICE_NAMES)
   robot_commands.py # the harmless commands (set_volume, set_led), only for control/
   dds_setup.py      # shared DDS setup (init_dds, thread-safe; make_participant)
@@ -313,7 +321,7 @@ src/h2_bridge/
 
 To add a group, create `cli/<group>_commands.py` with a `register(commands)` function and call it from `build_parser()` in `cli/root_parser.py`.
 
-To add a kind of input to discovery: a module in `discovery/probes/` with `run(settings)` and `load(data)` (and `prepare(settings)` if it imports CycloneDDS or the SDK), its result dataclass at the top, one line in `PROBES`, and one entry in `_LISTS` in `cli/discovery_commands.py` with its table.
+To add a kind of input to discovery: a module in `discovery/probes/` with `run(settings)` and `load(data)` (and `prepare(settings)` if it imports CycloneDDS or the SDK), its result dataclass at the top, one line in `PROBES`, and one entry in `_LISTS` in `cli/discovery_commands.py` with its table. For it to show in the catalog too: a kind in `robot/inputs.py` (`KINDS`), its check in `discovery/catalog.py` (`_check`), and its inputs in `INPUT_GROUPS`. A new input of a kind that exists is one line in `INPUT_GROUPS`.
 
 To add a checkup rule: write a `check(snapshot, memory)` function returning `Observation`s (or None when its inputs aren't there), wrap it in a `Rule` with its hold/clear times, put its thresholds in `checkup/limits.py`, add it to `RULES`, and add a scenario test in `tests/test_checkup.py`.
 
