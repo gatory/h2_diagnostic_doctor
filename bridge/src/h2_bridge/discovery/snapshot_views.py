@@ -10,7 +10,7 @@ files, so they work on a live snapshot and a loaded one alike.
 
 
 def group_by_topic(snapshot):
-    """Group a Snapshot's endpoints by topic (the summary `discovery topics` and `show` print).
+    """Group a Snapshot's endpoints by topic (`show -e` reads it).
 
     Returns
     -------

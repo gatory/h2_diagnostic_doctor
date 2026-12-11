@@ -1,10 +1,13 @@
 """Rich tables for the `h2-doctor discovery ...` commands.
 
-Presentation only: each function takes discovery data and returns a
+Presentation only: each function takes discovery data (a Snapshot, or its
+interfaces from discovery/interfaces.py) and returns a
 rich Table; printing is up to the caller (cli/discovery_commands.py). One table
 per kind of row:
 
-    topics_table(topics)                      one row per topic (the summary)
+    topics_table(found)                       one row per topic
+    services_table(found)                     one row per service, standard and Unitree RPC
+    actions_table(found)                      one row per action
     participants_table(snapshot)              one row per participant
     endpoints_table(name, info, snapshot)     one row per writer/reader of one topic
     saved_table(files)                        one row per saved snapshot file
@@ -17,26 +20,80 @@ participants_table and endpoints_table share the owner columns
 """
 
 
-def topics_table(topics):
-    """Build the per-topic summary table (one row per topic) from group_by_topic()'s result."""
+def topics_table(found):
+    """One row per topic, from list_interfaces(): short name, type, writer and reader counts.
+
+    Service and action topics are left out (see services_table / actions_table);
+    DDS topics with no short name are named in the caption.
+    """
     from rich.table import Table
 
-    table = Table(title="Discovered DDS Topics", header_style="bold cyan")
+    table = Table(title="Topics", header_style="bold cyan")
     table.add_column("Topic", style="bold")
-    table.add_column("Message Type", style="magenta")
+    table.add_column("Type", style="magenta")
     table.add_column("Writers", justify="right", style="green")
     table.add_column("Readers", justify="right", style="yellow")
 
-    for name in sorted(topics):
-        info = topics[name]
+    for topic in found.topics:
         table.add_row(
-            name,
-            "\n".join(sorted(info["types"])),  # usually one; several would show one per line
-            str(len(info["writers"])),
-            str(len(info["readers"])),
+            topic.name,
+            "\n".join(topic.types),  # usually one; several (writers disagree) show one per line
+            str(len(topic.writers)),
+            str(len(topic.readers)),
         )
 
-    table.caption = f"{len(topics)} topic(s)"
+    caption = f"{len(found.topics)} topic(s)"
+    if found.other:
+        caption += f"; DDS topics with no short name: {', '.join(found.other)}"
+    table.caption = caption
+    return table
+
+
+def services_table(found):
+    """One row per service, standard and Unitree RPC, from list_interfaces().
+
+    Servers: programs that read its requests (0: nobody answers it now). Clients: programs that send them.
+    """
+    from rich.table import Table
+
+    from h2_bridge.discovery.interfaces import STANDARD
+
+    table = Table(title="Services", header_style="bold cyan")
+    table.add_column("Service", style="bold")
+    table.add_column("Kind")
+    table.add_column("Type", style="magenta")
+    table.add_column("Servers", justify="right", style="green")
+    table.add_column("Clients", justify="right", style="yellow")
+
+    for service in found.services:
+        table.add_row(
+            service.name,
+            "Standard" if service.kind == STANDARD else "Unitree RPC",
+            service.type or "[dim]api_id in the request[/]",
+            str(service.servers) if service.servers else "[dim]0[/]",
+            str(service.clients),
+        )
+
+    standard = sum(s.kind == STANDARD for s in found.services)
+    table.caption = f"{len(found.services)} service(s): {standard} standard, {len(found.services) - standard} Unitree RPC"
+    return table
+
+
+def actions_table(found):
+    """One row per action, from list_interfaces()."""
+    from rich.table import Table
+
+    table = Table(title="Actions", header_style="bold cyan")
+    table.add_column("Action", style="bold")
+    table.add_column("Type", style="magenta")
+    table.add_column("Servers", justify="right", style="green")
+    table.add_column("Clients", justify="right", style="yellow")
+
+    for action in found.actions:
+        table.add_row(action.name, action.type or "[dim]?[/]",
+                      str(action.servers) if action.servers else "[dim]0[/]", str(action.clients))
+
+    table.caption = f"{len(found.actions)} action(s)"
     return table
 
 
