@@ -1,12 +1,13 @@
 """LiveSource: messages from the robot over DDS. Read-only: it subscribes, and asks (query-only).
 
-    DDS thread    our handler stamps the arrival time and drops a Message.from_sdk(...) in the
-                  inbox; it becomes a dict only when someone reads .data (models.Message)
-    FSM thread    the FsmPoller (fsm_poller.py) asks the robot's FSM state about once a second
-                  and drops each answer in the same inbox, on FSM_TOPIC (core_topics.py)
-    camera thread with a relay address: the CameraPoller (camera_poller.py) asks the camera relay
-                  how the cameras are, every 5 s, on CAMERA_TOPIC (no video, small JSON)
-    main thread   poll() empties the inbox: every Message, oldest first
+    DDS thread      our handler stamps the arrival time and drops a Message.from_sdk(...) in the
+                    inbox; it becomes a dict only when someone reads .data (models.Message)
+    poller threads  one PeriodicPoller (periodic_poller.py) per plan in live_pollers(), each
+                    dropping its answers in the same inbox as plain data:
+                      fsm      FsmPoller (fsm_poller.py): the FSM state about once a second, on FSM_TOPIC
+                      cameras  with a relay address, CameraPoller (camera_poller.py): how the cameras
+                               are, every 5 s, on CAMERA_TOPIC (no video, small JSON)
+    main thread     poll() empties the inbox: every Message, oldest first
 
 The handler must stay tiny, or DDS overwrites messages before we take them.
 The inbox is capped; overflow drops the oldest and counts it in `dropped`.
@@ -15,12 +16,59 @@ The inbox is capped; overflow drops the oldest and counts it in `dropped`.
 import threading
 import time
 from collections import deque
+from collections.abc import Callable
+from dataclasses import dataclass
+from functools import partial
 
 from h2_bridge.telemetry.models import Message
 from h2_bridge.telemetry.sources.base_source import Source, TopicError
 
 # Inbox cap (~30 s of core topics) so a stalled poll() can't use unbounded memory
 MAX_PENDING = 10_000
+
+
+@dataclass(frozen=True)
+class PollerPlan:
+    """How to make one poller, once DDS has started (the FSM's RPC clients need init_dds() first).
+
+    name : str
+        Short name, the key in LiveSource.poller_errors ("fsm", "cameras").
+    make : callable
+        make(put) -> a started-able poller (PeriodicPoller). May raise: the source then runs without it.
+    failed : str
+        Start of the message when make() raises, e.g. "can't ask the FSM state".
+    """
+
+    name: str
+    make: Callable
+    failed: str
+
+
+def live_pollers(fsm=True, relay=None):
+    """The pollers a live source runs besides DDS: the one place the options become pollers.
+
+    fsm: ask the robot's FSM state (FsmPoller). relay: the camera relay's address, or None (CameraPoller).
+    """
+    plans = []
+    if fsm:
+        plans.append(PollerPlan("fsm", _make_fsm_poller, "can't ask the FSM state"))
+    if relay:
+        plans.append(PollerPlan("cameras", partial(_make_camera_poller, relay), "can't ask the camera relay"))
+    return plans
+
+
+def _make_fsm_poller(put):
+    from h2_bridge.robot_queries import RobotQueries
+    from h2_bridge.telemetry.sources.fsm_poller import FSM_TIMEOUT_S, FsmPoller
+
+    queries = RobotQueries(timeout_s=FSM_TIMEOUT_S, services=("loco",))  # after init_dds(): it uses the SDK's DDS setup
+    return FsmPoller(queries, put)
+
+
+def _make_camera_poller(relay, put):
+    from h2_bridge.telemetry.sources.camera_poller import CameraPoller
+
+    return CameraPoller(relay, put)
 
 
 class LiveSource(Source):
@@ -45,8 +93,10 @@ class LiveSource(Source):
     ----------
     dropped : dict[str, int]
         Messages lost per topic because poll() fell behind (inbox over MAX_PENDING). Should stay 0.
+    poller_errors : dict[str, str]
+        Why a poller couldn't start, by plan name (the rest still runs: that snapshot part stays None).
     fsm_error : str | None
-        Why the FSM poller couldn't start (the rest still runs: the snapshot's FSM then stays None).
+        poller_errors["fsm"], if any.
     """
 
     live = True
@@ -56,14 +106,12 @@ class LiveSource(Source):
         self.interface = interface
         self.domain_id = domain_id
         self.dropped = dict.fromkeys(self.topics, 0)
-        self.fsm_error = None
-        self._fsm = fsm
+        self.poller_errors = {}
+        self._plans = live_pollers(fsm, relay)
         self._inbox = deque()  # Messages, oldest first
-        self._lock = threading.Lock()  # the DDS and FSM threads and poll() all touch the inbox
+        self._lock = threading.Lock()  # the DDS thread, the poller threads and poll() all touch the inbox
         self._subscribers = []
-        self._fsm_poller = None
-        self._relay = relay
-        self._camera_poller = None
+        self._pollers = []  # started ones, to stop in close()
 
     def start(self):
         """Start DDS and subscribe to every topic. Raises DDSError or TopicError; nothing is left subscribed on failure."""
@@ -86,25 +134,22 @@ class LiveSource(Source):
         except Exception:
             self.close()
             raise
-        if self._fsm:
-            self._start_fsm_poller()
-        if self._relay:
-            from h2_bridge.telemetry.sources.camera_poller import CameraPoller
-
-            self._camera_poller = CameraPoller(self._relay, self._put).start()
+        for plan in self._plans:
+            self._start_poller(plan)
         return self
 
-    def _start_fsm_poller(self):
-        """Start the FSM poller. If its clients can't be made, note why and carry on without it."""
-        from h2_bridge.robot_queries import RobotQueries
-        from h2_bridge.telemetry.sources.fsm_poller import FSM_TIMEOUT_S, FsmPoller
+    @property
+    def fsm_error(self):
+        return self.poller_errors.get("fsm")
 
+    def _start_poller(self, plan):
+        """Make and start one poller. If it can't be made, note why and carry on without it."""
         try:
-            queries = RobotQueries(timeout_s=FSM_TIMEOUT_S, services=("loco",))  # after init_dds(): it uses the SDK's DDS setup
-        except Exception as e:  # the telemetry matters more than the FSM: don't fail the whole source
-            self.fsm_error = f"can't ask the FSM state: {e}"
+            poller = plan.make(self._put)
+        except Exception as e:  # the telemetry matters more than any one poller: don't fail the whole source
+            self.poller_errors[plan.name] = f"{plan.failed}: {e}"
             return
-        self._fsm_poller = FsmPoller(queries, self._put).start()
+        self._pollers.append(poller.start())
 
     def _make_handler(self, topic):
         """Callback for one topic (the SDK passes only the message, not its topic)."""
@@ -115,7 +160,7 @@ class LiveSource(Source):
         return handle
 
     def _put(self, t, topic, data):
-        """For the FSM and camera pollers (their own threads): one message that's already plain data."""
+        """For the pollers (their own threads): one message that's already plain data."""
         self._queue(Message(t, topic, data))
 
     def _queue(self, message):
@@ -137,11 +182,9 @@ class LiveSource(Source):
 
     def close(self):
         """Stop the pollers and unsubscribe from every topic. Safe to call twice."""
-        pollers = (self._fsm_poller, self._camera_poller)
-        self._fsm_poller = self._camera_poller = None
+        pollers, self._pollers = self._pollers, []
         for poller in pollers:
-            if poller is not None:
-                poller.stop()
+            poller.stop()
         subscribers, self._subscribers = self._subscribers, []
         for sub in subscribers:
             sub.Close()

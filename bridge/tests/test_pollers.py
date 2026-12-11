@@ -1,15 +1,17 @@
-"""PeriodicPoller (the thread) and the rounds it runs, each on its own.
+"""PeriodicPoller (the thread), the rounds it runs, and the live source's list of pollers.
 
 The FSM and camera pollers' end-to-end tests stay in test_fsm.py and test_cameras.py.
 """
 
 import threading
+import time
 
 from test_cameras import FakeRelay, relay_answer
 from test_fsm import NAMES, FakeQueries
-from h2_bridge.telemetry.core_topics import CAMERA_TOPIC, FSM_TOPIC
+from h2_bridge.telemetry.core_topics import CAMERA_TOPIC, CORE_TOPICS, FSM_TOPIC
 from h2_bridge.telemetry.sources.camera_poller import CameraRound
 from h2_bridge.telemetry.sources.fsm_poller import FsmRound
+from h2_bridge.telemetry.sources.live_source import LiveSource, PollerPlan, live_pollers
 from h2_bridge.telemetry.sources.periodic_poller import PeriodicPoller
 
 
@@ -76,3 +78,32 @@ def test_camera_round_checks_until_answered_then_reads_the_health():
     assert cameras.ask()["reachable"] is True
     assert relay.asked == [("POST", "http://relay:8090/check"), ("POST", "http://relay:8090/check"),
                            ("GET", "http://relay:8090/health")]
+
+
+# ---------------------------------------------------------------- The live source's list of pollers (no DDS)
+
+
+def test_live_pollers_follows_the_options():
+    assert [p.name for p in live_pollers()] == ["fsm"]
+    assert [p.name for p in live_pollers(fsm=False)] == []
+    assert [p.name for p in live_pollers(relay="http://relay:8090")] == ["fsm", "cameras"]
+
+
+def test_a_poller_that_cant_be_made_is_noted_and_the_others_still_run():
+    def broken(put):
+        raise RuntimeError("no RPC clients")
+
+    source = LiveSource("test0", 0, CORE_TOPICS, fsm=False)  # never started: no DDS
+    source._start_poller(PollerPlan("fsm", broken, "can't ask the FSM state"))
+    source._start_poller(PollerPlan("count", lambda put: PeriodicPoller(CountingRound(), put, every_s=0.001),
+                                    "can't count"))
+    assert source.fsm_error == "can't ask the FSM state: no RPC clients"
+    assert source.poller_errors == {"fsm": "can't ask the FSM state: no RPC clients"}
+    (poller,) = source._pollers
+    deadline = time.monotonic() + 2.0
+    while not source._inbox and time.monotonic() < deadline:  # wait for its first round
+        time.sleep(0.001)
+    assert any(m.topic == "test/count" for m in source.poll())  # it ran, into the source's inbox
+    source.close()
+    assert not poller._thread.is_alive()
+    assert source._pollers == []
