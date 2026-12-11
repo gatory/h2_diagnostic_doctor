@@ -1,13 +1,16 @@
-"""Data model for one discovery run.
+"""Data model for one discovery run: what every part of discovery shares.
 
-A Snapshot holds plain facts about what was seen on the DDS network.
-Interfaces (with Topic, Service, Action) is what it holds sorted by kind, built by interfaces.py.
-Keeping the raw facts means a snapshot recorded on the robot can be
-re-analyzed later on any machine.
+    Scan, ScanSettings, Probe              one run, its settings, and what a probe is (scan.py, probes/)
+    Snapshot (Participant, Endpoint)       the DDS probe's raw result: plain facts about the DDS network
+    Interfaces (Topic, Service, Action)    a Snapshot sorted by kind (interfaces.py)
+
+Each other probe's result dataclasses are at the top of its own module (probes/cameras.py
+CameraScan, probes/microphones.py MicScan, probes/getters.py GetterScan): only that probe makes them.
+Keeping the raw facts means a scan recorded on the robot can be re-analyzed later on any machine.
 """
 
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Callable, Literal
 
 EndpointKind = Literal["writer", "reader"]
 
@@ -100,3 +103,51 @@ class Interfaces:
     services: tuple  # of Service, by name (both kinds in one list)
     actions: tuple  # of Action, by name
     other: tuple  # DDS topic names with no short name (not rt/, rq/ or rr/), sorted
+
+
+# ----- One run of every probe (scan.py, probes/) -----
+
+@dataclass(frozen=True)
+class ScanSettings:
+    """What a scan was asked to do; every probe gets the same settings and uses what it needs."""
+
+    interface: str  # network interface to the robot, e.g. "eth10"
+    domain_id: int  # DDS domain
+    duration_s: float  # how long the DDS probe listens
+    relay_url: str | None  # the camera relay's address; None: don't ask it
+
+
+@dataclass(frozen=True)
+class Probe:
+    """One kind of input to look for. No base class: a name and two or three functions.
+
+    run(settings) -> result: looks (read-only) and returns a dataclass; raises only when it can't look at all
+                             (the scan notes why and the other probes go on). Runs in its own thread.
+    load(data) -> result:    the result back from its saved dict (dataclasses.asdict of it).
+    prepare(settings):       optional, on the main thread before any probe starts: imports and set-up that
+                             aren't safe side by side (two threads importing CycloneDDS at once fail on a
+                             half-loaded module), e.g. starting DDS. Raising skips this probe, noted.
+    """
+
+    name: str  # "dds", "getters", "cameras", "microphones": also its section in a saved scan
+    run: Callable
+    load: Callable
+    prepare: Callable | None = None
+
+
+@dataclass
+class Scan:
+    """One discovery run: each probe's result, or why it couldn't run."""
+
+    taken_at: str  # ISO 8601, when the run started
+    host: str  # machine the run happened on
+    interface: str
+    domain_id: int
+    duration_s: float  # the DDS probe's listening time
+    results: dict = field(default_factory=dict)  # probe name -> its result
+    errors: dict = field(default_factory=dict)  # probe name -> why it couldn't run
+
+    @property
+    def dds(self):
+        """The DDS probe's Snapshot, or None if this scan didn't run it."""
+        return self.results.get("dds")

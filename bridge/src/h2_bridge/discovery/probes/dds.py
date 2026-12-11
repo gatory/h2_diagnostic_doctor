@@ -1,14 +1,17 @@
-"""Collect one discovery Snapshot from the DDS network.
+"""The DDS probe: who is on the DDS network and what they write and read.
 
-Listens to the three DDS built-in discovery topics for a while and records
-what it sees, without grouping or interpreting it (see models.py):
+    run(settings)  -> Snapshot   listens settings.duration_s (collect_snapshot)
+    load(data)     -> Snapshot   back from its saved dict
+
+Listens to the three DDS built-in discovery topics for a while and records what it sees,
+without grouping or interpreting it (models.py):
 
     DCPSParticipant   -> Participant  (one per DDS connection, with its properties)
     DCPSPublication   -> Endpoint(kind="writer")
     DCPSSubscription  -> Endpoint(kind="reader")
 
-This is the only discovery module that touches DDS. 
-Work with finished Snapshot lives in snapshot_views.py (views of it) and snapshot_files.py (save/load).
+The only discovery module that reads DDS discovery. The Snapshot is raw; interfaces.py sorts
+it into topics, services and actions (and its other views); scan_files.py saves it with the scan.
 """
 
 import os
@@ -16,9 +19,45 @@ import socket
 import time
 from datetime import datetime
 
-from h2_bridge.discovery.models import Endpoint, Participant, Snapshot
+from h2_bridge.discovery.models import Endpoint, Participant, Probe, Snapshot
+
+# Old field names -> current ones, so snapshots saved before a rename still load.
+# (2026-11-24: Snapshot.iface/domain became interface/domain_id.)
+_RENAMED_FIELDS = {"iface": "interface", "domain": "domain_id"}
 
 
+# ----- Probe -----
+def prepare(settings):
+    """Main thread: start DDS and import the built-in readers (not safe from two threads at once)."""
+    import cyclonedds.builtin  # noqa: F401  (imported here so collect_snapshot's import is already done)
+
+    from h2_bridge.dds_setup import init_dds
+
+    init_dds(settings.interface, settings.domain_id)
+
+
+def run(settings):
+    """Listen on the DDS network for settings.duration_s and return what was seen."""
+    return collect_snapshot(settings.interface, settings.domain_id, secs=settings.duration_s)
+
+
+def load(data):
+    """A Snapshot from its saved dict (old field names too). Raises ValueError on a wrong shape."""
+    run_info = {_RENAMED_FIELDS.get(k, k): v for k, v in data.items() if k not in ("participants", "endpoints")}
+    try:
+        return Snapshot(
+            **run_info,
+            participants=[Participant(**p) for p in data["participants"]],
+            endpoints=[Endpoint(**e) for e in data["endpoints"]],
+        )
+    except (KeyError, TypeError) as e:  # missing or unexpected fields
+        raise ValueError(f"not a DDS snapshot: {e}") from None
+
+
+PROBE = Probe("dds", run, load, prepare)
+
+
+# ----- Listening -----
 def collect_snapshot(interface, domain_id, secs=10):
     """Listen for `secs` seconds and return everything seen as a Snapshot.
 

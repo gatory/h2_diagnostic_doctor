@@ -1,10 +1,14 @@
-"""The interfaces on the network: a discovery Snapshot sorted into topics, services and actions.
+"""Views of a discovery Snapshot: its interfaces (topics, services, actions) and its participants.
 
     found = list_interfaces(snapshot)
     found.topics      # [Topic("/lf/lowstate", "rt/lf/lowstate", ("unitree_hg/msg/LowState",), writers, readers), ...]
     found.services    # [Service("/bms_ctr_node/get_parameters", "standard", ...), Service("/api/loco", "unitree", ...)]
     found.actions     # [Action("/fibonacci", ...)]  (none on the H2 so far)
     found.other       # DDS topics outside the naming rules, e.g. "hight_map", "ros_discovery_info"
+
+    group_by_topic(snapshot)                  {DDS topic: {"types", "writers", "readers"}}  (show -e)
+    group_endpoints_by_participant(snapshot)  {participant key: [Endpoint, ...]}
+    get_participant_ips(participant)          ["192.168.123.161"]
 
 Every interface has a DDS name (what's on the wire) and a short name (what's shown). The naming
 rules below are the ones the robot's programs use, from ROS 2's conventions for DDS:
@@ -22,8 +26,8 @@ Services come in two kinds:
                 type (unitree_api Request_/Response_) with the call picked by an api_id inside;
                 listed as /api/<service>
 
-The file builds up: naming rules -> names and types -> reading a scan -> sorting one DDS topic
--> building each kind of interface -> list_interfaces(), the only public function.
+The file builds up: naming rules -> names and types -> grouping a snapshot -> sorting one DDS topic
+-> building each kind of interface -> list_interfaces(); then the participants' views.
 Pure: a Snapshot in, plain data out (no DDS, no files), so it works on a live scan and a saved one alike.
 The result's dataclasses (Interfaces, Topic, Service, Action) are in models.py.
 """
@@ -104,19 +108,21 @@ def _get_action_short_name(dds_topic):
     return None
 
 
-# ----- Reading a scan -----
-def _index_by_topic(snapshot):
-    """{DDS topic: {"types": {DDS type, ...}, "writer": [Endpoint, ...], "reader": [Endpoint, ...]}}."""
+# ----- Grouping a snapshot -----
+def group_by_topic(snapshot):
+    """A Snapshot's endpoints by DDS topic: {DDS topic: {"types": {DDS type, ...}, "writers": [Endpoint, ...],
+    "readers": [Endpoint, ...]}}. A topic with readers but no writers: someone listens for data nobody
+    sends (e.g. a command topic with no controller)."""
     index = {}
     for e in snapshot.endpoints:
-        entry = index.setdefault(e.topic_name, {"types": set(), "writer": [], "reader": []})
+        entry = index.setdefault(e.topic_name, {"types": set(), "writers": [], "readers": []})
         entry["types"].add(e.type_name)
-        entry[e.kind].append(e)
+        entry[e.kind + "s"].append(e)  # "writer" -> "writers"
     return index
 
 
 def _count_participants(index, dds_topic, kind):
-    """How many programs (participants) have a `kind` ("writer"/"reader") on `dds_topic`; 0 if it wasn't seen."""
+    """How many programs (participants) have a `kind` ("writers"/"readers") on `dds_topic`; 0 if it wasn't seen."""
     return len({e.participant_key for e in index.get(dds_topic, {}).get(kind, [])})
 
 
@@ -160,7 +166,7 @@ def _sort_topic(dds_topic):
 def _build_topic(index, dds_topic):
     entry = index[dds_topic]
     return Topic(_get_short_name(dds_topic), dds_topic, tuple(sorted(_get_short_type(t) for t in entry["types"])),
-                 tuple(entry["writer"]), tuple(entry["reader"]))
+                 tuple(entry["writers"]), tuple(entry["readers"]))
 
 
 def _build_service(index, name):
@@ -169,7 +175,7 @@ def _build_service(index, name):
     reply = f"{REPLY_PREFIX}{name[1:]}{REPLY_SUFFIX}"
     dds_type = _first_type(index, request, reply)
     return Service(name, STANDARD, _get_service_short_type(dds_type) if dds_type else None,
-                   _count_participants(index, request, "reader"), _count_participants(index, request, "writer"),
+                   _count_participants(index, request, "readers"), _count_participants(index, request, "writers"),
                    (request, reply))
 
 
@@ -178,7 +184,7 @@ def _build_unitree_service(index, service):
     request = f"{UNITREE_PREFIX}{service}{UNITREE_REQUEST}"
     reply = f"{UNITREE_PREFIX}{service}{UNITREE_RESPONSE}"
     return Service(f"{UNITREE_NAME_PREFIX}{service}", UNITREE, None,
-                   _count_participants(index, request, "reader"), _count_participants(index, request, "writer"),
+                   _count_participants(index, request, "readers"), _count_participants(index, request, "writers"),
                    (request, reply))
 
 
@@ -187,14 +193,14 @@ def _build_action(index, name, dds_topics):
     goal = f"{REQUEST_PREFIX}{name[1:]}{ACTION_GOAL}{REQUEST_SUFFIX}"
     dds_type = _first_type(index, goal)
     return Action(name, _get_service_short_type(dds_type) if dds_type else None,
-                  _count_participants(index, goal, "reader"), _count_participants(index, goal, "writer"),
+                  _count_participants(index, goal, "readers"), _count_participants(index, goal, "writers"),
                   tuple(sorted(dds_topics)))
 
 
 # ----- All interfaces -----
 def list_interfaces(snapshot):
     """Sort a discovery Snapshot into its topics, services and actions (each list by name), and the rest."""
-    index = _index_by_topic(snapshot)
+    index = group_by_topic(snapshot)
     topics, services, unitree, actions, other = [], set(), set(), {}, []
     for dds_topic in index:
         kind, name = _sort_topic(dds_topic)
@@ -217,3 +223,37 @@ def list_interfaces(snapshot):
         actions=tuple(sorted(built_actions, key=lambda a: a.name)),
         other=tuple(sorted(other)),
     )
+
+
+# ----- Participants -----
+def group_endpoints_by_participant(snapshot):
+    """Group a Snapshot's endpoints by the participant that owns them.
+
+    Returns {participant_key: [Endpoint, ...]}; participants with no endpoints are left out.
+    """
+    owned = {}
+    for e in snapshot.endpoints:
+        owned.setdefault(e.participant_key, []).append(e)
+    return owned
+
+
+def get_participant_ips(participant):
+    """The unicast IP addresses a participant announced, e.g. ["192.168.123.161"].
+
+    Reads CycloneDDS's __NetworkAddresses property, which looks like
+    "udp/239.255.0.1:7400@3,udp/192.168.123.161:49394@3". Multicast group
+    addresses (224.x to 239.x) are shared by everyone, so they're skipped.
+    Empty if the property is missing (e.g. a non-CycloneDDS program).
+    """
+    ips = []
+    for address in participant.properties.get("__NetworkAddresses", "").split(","):
+        # "udp/192.168.123.161:49394@3" -> "192.168.123.161"
+        if "/" not in address or ":" not in address:
+            continue
+        ip = address.split("/", 1)[1].rsplit(":", 1)[0]
+        first_octet = ip.split(".")[0]
+        if first_octet.isdigit() and 224 <= int(first_octet) <= 239:
+            continue
+        if ip not in ips:
+            ips.append(ip)
+    return ips

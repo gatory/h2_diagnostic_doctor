@@ -78,3 +78,6 @@ dashboard/tesla.design.md
 bridge/outputs/
 
 temp/
+
+# Local convenience: the camera relay with this computer's webcam as head/0 (not for the robot)
+bridge/camera_relay/webcam_relay.py

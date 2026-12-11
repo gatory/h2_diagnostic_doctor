@@ -6,14 +6,14 @@ rich Table; printing is up to the caller (cli/discovery_commands.py). One table
 per kind of row:
 
     topics_table(found)                       one row per topic
-    services_table(found)                     one row per service, standard and Unitree RPC
+    services_table(found, getters)            one row per service, standard and Unitree RPC (+ its getters, summed up)
     actions_table(found)                      one row per action
+    cameras_table(cams)                       one row per camera (relay) or video device (Thor)
+    microphones_table(mics)                   one row per microphone stream
+    getters_table(getters)                    one row per query-only getter, under its service: answered, time, answer
     participants_table(snapshot)              one row per participant
     endpoints_table(name, info, snapshot)     one row per writer/reader of one topic
-    saved_table(files)                        one row per saved snapshot file
-    modes_table(answers, all_fsms)            one row per robot query (discovery modes)
-    fsm_map_table(steps, names)               one row per mode stepped through (discovery modes --map)
-    fsm_text(fsm_id, names)                   "601 HybridWalk", for --watch and --map lines
+    saved_table(files)                        one row per saved scan file
 
 participants_table and endpoints_table share the owner columns
 (Participants, Process, PID, Host, IP) via the _owner_* helpers below.
@@ -49,10 +49,24 @@ def topics_table(found):
     return table
 
 
-def services_table(found):
+def _getters_summary(answers):
+    """A service's getters in a few words: "8 of 8 answer", or "0 of 7: service not running (3102)"."""
+    ok = sum(a.code == 0 for a in answers)
+    text = f"{ok} of {len(answers)} answer"
+    failed = {(a.code, a.error) for a in answers if a.code != 0}
+    if len(failed) == 1:  # all failed the same way: say how
+        code, error = failed.pop()
+        text += f": {error} ({code})"
+    return text if ok == len(answers) else f"[dim]{text}[/]"
+
+
+def services_table(found, getters=None):
     """One row per service, standard and Unitree RPC, from list_interfaces().
 
     Servers: programs that read its requests (0: nobody answers it now). Clients: programs that send them.
+    Getters (with a GetterScan): how many of the allowlisted getters of that service answered; the
+    details are getters_table. A service is a program that answers requests; a getter is one read-only
+    call inside it (a service also has commands, which aren't asked).
     """
     from rich.table import Table
 
@@ -64,15 +78,24 @@ def services_table(found):
     table.add_column("Type", style="magenta")
     table.add_column("Servers", justify="right", style="green")
     table.add_column("Clients", justify="right", style="yellow")
+    by_service = {}
+    for answer in getters.answers if getters else ():
+        by_service.setdefault(answer.service, []).append(answer)
+    if getters:
+        table.add_column("Getters (asked once)")
 
     for service in found.services:
-        table.add_row(
+        row = [
             service.name,
             "Standard" if service.kind == STANDARD else "Unitree RPC",
             service.type or "[dim]api_id in the request[/]",
             str(service.servers) if service.servers else "[dim]0[/]",
             str(service.clients),
-        )
+        ]
+        if getters:
+            answers = by_service.get(service.name)
+            row.append(_getters_summary(answers) if answers else "")
+        table.add_row(*row)
 
     standard = sum(s.kind == STANDARD for s in found.services)
     table.caption = f"{len(found.services)} service(s): {standard} standard, {len(found.services) - standard} Unitree RPC"
@@ -110,7 +133,7 @@ def _add_owner_columns(table):
 
 def _owner_cells(participant, participant_key):
     """Cell values for the owner columns. `participant` may be None if it wasn't seen."""
-    from h2_bridge.discovery.snapshot_views import get_participant_ips
+    from h2_bridge.discovery.interfaces import get_participant_ips
 
     if participant is None:
         return [participant_key[:13], "?", "?", "?", "?"]
@@ -145,7 +168,7 @@ def participants_table(snapshot):
     """
     from rich.table import Table
 
-    from h2_bridge.discovery.snapshot_views import group_endpoints_by_participant
+    from h2_bridge.discovery.interfaces import group_endpoints_by_participant
 
     owned = group_endpoints_by_participant(snapshot)
 
@@ -196,11 +219,91 @@ def endpoints_table(name, info, snapshot):
     return table
 
 
-def saved_table(files):
-    """Build a rich Table listing saved snapshots (find_outputs()'s result), newest first."""
+def _number(value, fmt="{}"):
+    return fmt.format(value) if value is not None else "[dim]-[/]"
+
+
+def cameras_table(cams):
+    """One row per camera the relay knows, then one per video device on the Thor (a CameraScan).
+    The status is the relay's own measurement (ok / failed / never checked), not a verdict of ours."""
     from rich.table import Table
 
-    table = Table(title="Saved Snapshots", header_style="bold cyan")
+    table = Table(title="Cameras", header_style="bold cyan")
+    table.add_column("Name", style="bold")
+    table.add_column("What")
+    table.add_column("Seen by", style="magenta")
+    table.add_column("Device", style="dim")
+    table.add_column("Size", justify="right")
+    table.add_column("FPS", justify="right")
+    table.add_column("Measured")
+    table.add_column("Note", style="dim")
+
+    for c in cams.cameras:
+        measured = "" if c.source == "devices" else "[dim]never[/]" if c.ok is None else "ok" if c.ok else "failed"
+        size = f"{c.width}x{c.height}" if c.width and c.height else "[dim]-[/]"
+        what = c.label if not c.driver_name else f"{c.label} [dim]({c.driver_name})[/]"
+        table.add_row(c.name, what, "relay" if c.source == "relay" else "Thor devices", c.device or "",
+                      size, _number(c.fps), measured, c.note)
+
+    relay = f"relay {'answered' if cams.relay_answered else 'not asked' if not cams.relay_url else 'no answer'}"
+    notes = [relay] + [n for n in (cams.relay_note, f"device list: {cams.devices_note}" if cams.devices_note else "") if n]
+    table.caption = f"{len(cams.cameras)} camera(s); " + "; ".join(notes)
+    return table
+
+
+def microphones_table(mics):
+    """One row per microphone stream heard (a MicScan): packets counted, no audio kept."""
+    from rich.table import Table
+
+    table = Table(title="Microphones", header_style="bold cyan")
+    table.add_column("Name", style="bold")
+    table.add_column("Address", style="magenta")
+    table.add_column("Packets", justify="right")
+    table.add_column("Packet bytes", justify="right")
+    table.add_column("Packets/s", justify="right")
+    table.add_column("Sample rate", justify="right")
+    table.add_column("Note", style="dim")
+
+    for m in mics.streams:
+        rate = f"{m.sample_rate / 1000:.1f} kHz" if m.sample_rate else None
+        table.add_row(m.name, m.address, f"{m.packets} in {m.listened_s:g}s", _number(m.packet_bytes),
+                      _number(m.packets_per_s), _number(rate), m.note)
+    table.caption = f"listened on {mics.interface} ({mics.local_ip}); counted only, no audio kept"
+    return table
+
+
+def getters_table(getters):
+    """One row per allowlisted getter, asked once (a GetterScan): answered or why not, how fast, the answer."""
+    from rich.table import Table
+
+    table = Table(title="Getters (query-only), by service", header_style="bold cyan")
+    table.add_column("Service / getter")
+    table.add_column("SDK call")
+    table.add_column("Answered")
+    table.add_column("Time", justify="right")
+    table.add_column("Answer")
+    table.add_column("Tells", style="dim")
+
+    by_service = {}
+    for g in getters.answers:
+        by_service.setdefault(g.service, []).append(g)
+    for service, answers in by_service.items():
+        table.add_row(f"[bold magenta]{service}[/]", "", _getters_summary(answers), "", "", "")
+        for g in answers:
+            answered = "yes" if g.code == 0 else f"[dim]no: {g.error} ({g.code})[/]"
+            table.add_row(f"  {g.name}", g.method, answered, f"{g.seconds * 1000:.0f} ms", g.summary, g.about)
+
+    ok = sum(g.code == 0 for g in getters.answers)
+    table.caption = (f"{ok} of {len(getters.answers)} answered; each asked once, at most {getters.timeout_s:g}s; "
+                     "the allowlist is robot_queries.QUERIES")
+    return table
+
+
+def saved_table(files):
+    """Build a rich Table listing saved scans (find_outputs()'s result), newest first."""
+    from rich.table import Table
+
+    table = Table(title="Saved Scans", header_style="bold cyan")
     table.add_column("Date")
     table.add_column("Time")
     table.add_column("Name", style="bold")
@@ -210,85 +313,5 @@ def saved_table(files):
     for f in files:
         table.add_row(f.date, f"{f.time[:2]}:{f.time[2:4]}:{f.time[4:]}", f.name, f.interface, f.path.name)
 
-    table.caption = f"{len(files)} snapshot(s) in outputs/discovery/"
-    return table
-
-
-from h2_bridge.robot.fsm import MOTION_CLIP_IDS  # FSM ids from here up are motion clips
-
-
-def modes_table(answers, all_fsms=False):
-    """One row per robot_queries.Answer: the query, its answer (or the error), and how long it took.
-
-    The FSM list shows the main states; the motion clips are summed up in one line unless `all_fsms`.
-    """
-    from rich.table import Table
-
-    from h2_bridge.robot_queries import QUERIES
-
-    table = Table(title="Robot modes (query-only)", header_style="bold cyan")
-    table.add_column("Query", style="bold")
-    table.add_column("SDK call", style="magenta")
-    table.add_column("Answer")
-    table.add_column("ms", justify="right", style="dim")
-
-    for answer in answers:
-        _, method, _ = QUERIES[answer.name]
-        if answer.ok:
-            text = _answer_text(answer, all_fsms)
-        else:
-            text = f"[red]{answer.error}[/] [dim]({answer.code})[/]"
-        table.add_row(answer.name, method, text, f"{answer.seconds * 1000:.0f}")
-    table.caption = f"{sum(a.ok for a in answers)} of {len(answers)} answered"
-    return table
-
-
-def _answer_text(answer, all_fsms=False):
-    """An answer's value as text; available_fsms as one "id name" line per state."""
-    import json
-
-    from rich.markup import escape
-
-    if answer.name == "available_fsms" and isinstance(answer.value, tuple) and len(answer.value) == 2:
-        ids, names = answer.value
-        rows = [(i, n) for i, n in zip(ids, names) if all_fsms or i < MOTION_CLIP_IDS]
-        lines = [f"{i}  {escape(str(n))}" for i, n in rows]
-        clips = len(ids) - len(rows)
-        if clips:
-            lines.append(f"[dim]+ {clips} motion clips (ids {MOTION_CLIP_IDS}+; --all lists them)[/]")
-        return "\n".join(lines) or "[dim](none)[/]"
-    if isinstance(answer.value, (dict, list)):
-        return escape(json.dumps(answer.value))
-    return escape(str(answer.value))
-
-
-def fsm_text(fsm_id, names, markup=True):
-    """"601 HybridWalk" (bold), or "no answer" when the robot didn't say."""
-    from rich.markup import escape
-
-    if fsm_id is None:
-        return "[red]no answer[/]" if markup else "no answer"
-    name = names.get(fsm_id, "?")
-    return f"[bold]{fsm_id}[/] {escape(str(name))}" if markup else f"{fsm_id} {name}"
-
-
-def fsm_map_table(steps, names):
-    """One row per mode stepped through in --map: the mode, its FSM id and name, and whether it was settled."""
-    from rich.table import Table
-
-    table = Table(title="FSM map (from the remote)", header_style="bold cyan")
-    table.add_column("Mode", style="bold")
-    table.add_column("FSM id", justify="right")
-    table.add_column("FSM name", style="magenta")
-    table.add_column("Readings", style="dim")
-
-    for _, label, reading in steps:
-        if reading is None:
-            table.add_row(label, "-", "[dim]skipped[/]", "")
-            continue
-        fsm_id = "?" if reading.fsm_id is None else str(reading.fsm_id)
-        readings = ", ".join("-" if r is None else str(r) for r in reading.seen)
-        if not reading.stable:
-            readings = f"[yellow]{readings} (changing)[/]"
-        table.add_row(label, fsm_id, str(names.get(reading.fsm_id, "?")), readings)
+    table.caption = f"{len(files)} scan(s) in outputs/discovery/"
     return table
