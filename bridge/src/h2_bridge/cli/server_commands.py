@@ -8,7 +8,7 @@ Both run the one poll loop with the snapshot builder, checkup and the
 SnapshotPublisher, at --rate polls (and messages) a second. This module only
 parses arguments and picks the source; the server is h2_bridge.server.
 
-`server live` also takes the dashboard's commands (server/commands.py) when a
+`server live` also takes the dashboard's commands (h2_bridge/control/) when a
 command key is set (H2_COMMAND_KEY, in the environment or bridge/.env); without
 one, and always on a replay, every command is refused.
 """
@@ -132,64 +132,29 @@ def _cmd_replay(args):
         err.print(f"[bold red]Can't replay:[/] {e}")
         return 1
     with source:
-        from h2_bridge.server.commands import CommandDesk
+        from h2_bridge.control.desk import CommandDesk
 
         return _serve(err, source, f"[bold]{path}[/] at {args.speed:g}x", args, CommandDesk(None, live=False))
 
 
 def _live_desk(err, interface):
-    """The CommandDesk for `server live`: the key, the voice clients, and the log. Needs init_dds() first.
-    Without a key it still asks the volume (a getter), but never makes the setters' client."""
-    from h2_bridge.robot_commands import RobotCommands
-    from h2_bridge.robot_queries import RobotQueries
-    from h2_bridge.server.command_key import KEY_VARIABLE, BadKeyError, load_key
-    from h2_bridge.server.commands import CommandDesk
+    """control.setup.live_desk() with its notes and each command printed on `err`. Needs init_dds() first."""
+    from h2_bridge.control.setup import live_desk
 
-    try:
-        key = load_key()
-    except BadKeyError as e:
-        err.print(f"[yellow]{e}[/]: commands are off")
-        key = None
-    queries = robot = robot_error = None
-    try:
-        queries = RobotQueries(timeout_s=1.0, services=("voice",))
-        if key is not None:
-            robot = RobotCommands()
-    except Exception as e:  # the telemetry matters more: serve without them
-        robot_error = f"can't reach the voice service client: {e}"
-        err.print(f"[yellow]{robot_error}[/]")
-    if key is None:
-        err.print(f"Commands: [bold]off[/] (no {KEY_VARIABLE}); read-only.")
-    else:
-        err.print("Commands: [bold]on[/] for browsers that send the key; logged to outputs/commands/.")
-    return CommandDesk(key, live=True, robot=robot, queries=queries, robot_error=robot_error,
-                       log=_CommandLog(err, interface)).start()
+    def say(text, warn):
+        err.print(f"[yellow]{text}[/]" if warn else text, highlight=False)
+
+    return live_desk(interface, say, echo=lambda entry: _print_command(err, entry))
 
 
-class _CommandLog:
-    """Each command as one JSON line in outputs/commands/<date>/commands_<time>_<iface>.jsonl, and one line
-    on the console. The file is made at the first command (none: no file)."""
+def _print_command(err, entry):
+    """One console line per command (the JSON line is control.log.CommandLog's)."""
+    from rich.markup import escape
 
-    def __init__(self, err, interface):
-        self.err = err
-        self.interface = interface
-        self.path = None
-
-    def __call__(self, entry):
-        import json
-
-        from rich.markup import escape
-
-        from h2_bridge.utils.output_paths import output_path
-
-        if self.path is None:
-            self.path = output_path("commands", "commands", self.interface, ext="jsonl")
-        with open(self.path, "a", encoding="utf-8") as f:
-            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
-        colour = {"done": "green", "failed": "red"}.get(entry["status"], "yellow")
-        detail = f": {escape(entry['error'])}" if entry["error"] else ""
-        self.err.print(f"command [bold]{escape(entry['name'])}[/] {escape(str(entry['args'] or ''))} "
-                       f"from {escape(entry['who'])}: [{colour}]{entry['status']}[/]{detail}", highlight=False)
+    colour = {"done": "green", "failed": "red"}.get(entry["status"], "yellow")
+    detail = f": {escape(entry['error'])}" if entry["error"] else ""
+    err.print(f"command [bold]{escape(entry['name'])}[/] {escape(str(entry['args'] or ''))} "
+              f"from {escape(entry['who'])}: [{colour}]{entry['status']}[/]{detail}", highlight=False)
 
 
 def _serve(err, source, what, args, desk):

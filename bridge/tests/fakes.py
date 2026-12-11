@@ -151,3 +151,22 @@ class FakeSource(Source):
 def after(seconds):
     """True for times at least `seconds` after the start: for tweaks that start a fault part-way."""
     return lambda t: t - START >= seconds
+
+
+class FakeGateway:
+    """robot_commands.RobotCommands' run(), without a robot: records each call, answers `code`.
+
+    Like the real one, it refuses (CommandError) anything check() refuses, before "sending".
+    """
+
+    def __init__(self, code=0):
+        self.code = code
+        self.sent = []
+
+    def run(self, name, args):
+        from h2_bridge.robot_commands import check
+        from h2_bridge.robot_queries import Answer
+
+        args = check(name, args)
+        self.sent.append((name, args))
+        return Answer(name, self.code, None, 0.01)

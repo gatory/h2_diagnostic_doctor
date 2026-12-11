@@ -9,8 +9,9 @@ from websockets.sync.client import connect
 
 from h2_bridge.robot_commands import COMMANDS, CommandError, RobotCommands, check
 from h2_bridge.robot_queries import RobotQueries, volume_of
-from h2_bridge.server.command_key import BadKeyError, key_matches, load_key
-from h2_bridge.server.commands import MAX_WAITING, CommandDesk
+from h2_bridge.control.command_key import BadKeyError, key_matches, load_key
+from h2_bridge.control.desk import CommandDesk
+from h2_bridge.control.service import MAX_WAITING
 from h2_bridge.server.ws_server import WebSocketServer
 
 KEY = "test-key-1234"

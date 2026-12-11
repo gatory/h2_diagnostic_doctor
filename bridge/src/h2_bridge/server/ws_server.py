@@ -16,7 +16,7 @@ further and further behind, and a client that connects late gets the newest one
 at once.
 
 What a browser sends goes to `on_message(text, reply, who)` (dropped without one),
-called on the server's thread, so it must not block (server/commands.py only checks
+called on the server's thread, so it must not block (control/desk.py only checks
 and queues). `reply(text)` sends to that one browser only, safe from any thread;
 replies are a queue (each one matters), sent before the newest broadcast message.
 """

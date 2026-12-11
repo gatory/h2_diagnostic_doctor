@@ -3,7 +3,7 @@
 This is the contract between the bridge and the dashboard. The snapshot message is
 sent many times a second, always complete (never a diff), so a browser that connects
 late is up to date with the first message it gets. The other kind, "reply", answers
-one browser's command, to it alone (server/commands.py has both command and reply).
+one browser's command, to it alone (control/requests.py has both command and reply).
 
     {"type": "snapshot",
      "protocol": 1,

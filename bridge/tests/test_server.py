@@ -166,7 +166,7 @@ def _wait_for_client(server, timeout=2.0):
 
 
 def test_controls_are_null_without_a_desk_and_sent_with_one():
-    from h2_bridge.server.commands import CommandDesk
+    from h2_bridge.control.desk import CommandDesk
 
     source, builder, checkup = _judged()
     assert snapshot_message(builder.snapshot(source.now()), checkup, live=False)["controls"] is None
