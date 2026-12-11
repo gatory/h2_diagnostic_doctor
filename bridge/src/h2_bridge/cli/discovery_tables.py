@@ -11,11 +11,10 @@ per kind of row:
     cameras_table(cams)                       one row per camera (relay) or video device (Thor)
     microphones_table(mics)                   one row per microphone stream
     getters_table(getters)                    one row per query-only getter, under its service: answered, time, answer
+    modes_table(getters)                      one row per mode (FSM state) the robot lists; motion clips counted
     participants_table(snapshot)              one row per participant
     endpoints_table(name, info, snapshot)     one row per writer/reader of one topic
     saved_table(files)                        one row per saved scan file
-    fsm_text(fsm_id, names)                   "601 HybridWalk", for the `modes watch` and `modes map` lines
-    fsm_map_table(steps, names)               one row per mode stepped through (discovery modes map)
 
 participants_table and endpoints_table share the owner columns
 (Participants, Process, PID, Host, IP) via the _owner_* helpers below.
@@ -301,6 +300,42 @@ def getters_table(getters):
     return table
 
 
+def modes_table(getters):
+    """One row per FSM state the robot lists (GetAvailableFsmIds, asked by the getters probe): its id, the
+    robot's name for it, which of the five gears it is, and the one the robot is in now (GetFsmId).
+    Motion clips (ids MOTION_CLIP_IDS and up, ~250) are only counted."""
+    from rich.markup import escape
+    from rich.table import Table
+
+    from h2_bridge.robot.fsm import GEAR_LABELS, MOTION_CLIP_IDS, gear_of
+
+    by_name = {g.name: g for g in getters.answers}
+    listed, current = by_name.get("available_fsms"), by_name.get("fsm_id")
+    modes = dict(zip(*listed.value)) if listed and listed.code == 0 and listed.value else {}
+    now = current.value if current and current.code == 0 else None
+
+    table = Table(title="Modes (FSM states)", header_style="bold cyan")
+    table.add_column("FSM id", justify="right")
+    table.add_column("Name", style="bold")
+    table.add_column("Gear (remote)", style="magenta")
+    table.add_column("Now")
+
+    states = sorted(i for i in modes if i < MOTION_CLIP_IDS)
+    for fsm_id in states:
+        gear = gear_of(fsm_id)
+        table.add_row(str(fsm_id), escape(str(modes[fsm_id])), GEAR_LABELS[gear] if gear else "",
+                      "[bold green]now[/]" if fsm_id == now else "")
+
+    if not listed or listed.code != 0:
+        why = listed.error if listed else "not asked"
+        table.caption = f"the robot didn't list its modes: {why}"
+    else:
+        clips = len(modes) - len(states)
+        table.caption = (f"{len(states)} states + {clips} motion clips (ids {MOTION_CLIP_IDS}+, not listed); "
+                         f"now: {now if now is not None else 'unknown'}")
+    return table
+
+
 def saved_table(files):
     """Build a rich Table listing saved scans (find_outputs()'s result), newest first."""
     from rich.table import Table
@@ -316,36 +351,4 @@ def saved_table(files):
         table.add_row(f.date, f"{f.time[:2]}:{f.time[2:4]}:{f.time[4:]}", f.name, f.interface, f.path.name)
 
     table.caption = f"{len(files)} scan(s) in outputs/discovery/"
-    return table
-
-
-def fsm_text(fsm_id, names, markup=True):
-    """"601 HybridWalk" (bold), or "no answer" when the robot didn't say."""
-    from rich.markup import escape
-
-    if fsm_id is None:
-        return "[red]no answer[/]" if markup else "no answer"
-    name = names.get(fsm_id, "?")
-    return f"[bold]{fsm_id}[/] {escape(str(name))}" if markup else f"{fsm_id} {name}"
-
-
-def fsm_map_table(steps, names):
-    """One row per mode stepped through in --map: the mode, its FSM id and name, and whether it was settled."""
-    from rich.table import Table
-
-    table = Table(title="FSM map (from the remote)", header_style="bold cyan")
-    table.add_column("Mode", style="bold")
-    table.add_column("FSM id", justify="right")
-    table.add_column("FSM name", style="magenta")
-    table.add_column("Readings", style="dim")
-
-    for _, label, reading in steps:
-        if reading is None:
-            table.add_row(label, "-", "[dim]skipped[/]", "")
-            continue
-        fsm_id = "?" if reading.fsm_id is None else str(reading.fsm_id)
-        readings = ", ".join("-" if r is None else str(r) for r in reading.seen)
-        if not reading.stable:
-            readings = f"[yellow]{readings} (changing)[/]"
-        table.add_row(label, fsm_id, str(names.get(reading.fsm_id, "?")), readings)
     return table

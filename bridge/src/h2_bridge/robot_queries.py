@@ -38,6 +38,10 @@ QUERIES = {
 # Every service QUERIES uses. RobotQueries makes a client for each one it's given (all by default).
 SERVICES = ("motion_switcher", "loco", "voice")
 
+# Each one's name on the network (rt/api/<name>/request), from the SDK's *_SERVICE_NAME constants.
+# Not always ours: the H2 LocoClient talks to Unitree's "sport" service.
+SERVICE_NAMES = {"motion_switcher": "motion_switcher", "loco": "sport", "voice": "voice"}
+
 # The SDK's RPC error codes (unitree_sdk2py/rpc/internal.py), for messages.
 ERROR_NAMES = {
     3001: "unknown error",

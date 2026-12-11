@@ -180,7 +180,7 @@ def test_every_allowlisted_getter_is_asked_once_and_summed_up():
     found = _getters()
     assert [g.name for g in found.answers] == list(QUERIES)  # a getter added to QUERIES shows up by itself
     by = {g.name: g for g in found.answers}
-    assert (by["fsm_id"].service, by["fsm_id"].method, by["fsm_id"].summary) == ("/api/loco", "GetFsmId", "4 (FixStand)")
+    assert (by["fsm_id"].service, by["fsm_id"].method, by["fsm_id"].summary) == ("/api/sport", "GetFsmId", "4 (FixStand)")
     assert by["available_fsms"].summary == "3 states" and by["volume"].summary == "60"
     assert by["motion_mode"].summary == '{"name": "ai", "form": "0"}'
 
@@ -245,3 +245,40 @@ def test_prepare_runs_on_the_main_thread_first_and_a_failing_one_skips_only_its_
     scan = run_scan(SETTINGS, probes=probes)
     assert log == [("prepare", True), ("run", False)]  # b never ran
     assert scan.results == {"a": "ok"} and scan.errors == {"b": "ImportError: half-loaded module"}
+
+
+
+def test_modes_lists_the_states_with_their_gear_and_the_current_one():
+    from rich.console import Console
+
+    from h2_bridge.cli.discovery_tables import modes_table
+
+    found = _getters()  # fake robot: FSMs 0, 1, 4; in FSM 4
+    console = Console(width=120, record=True)
+    console.print(modes_table(found))
+    text = console.export_text()
+    assert "FixStand" in text and "Ready" in text and "now" in text
+    assert "3 states + 0 motion clips" in text
+
+
+def test_modes_without_an_answer_says_why():
+    from rich.console import Console
+
+    from h2_bridge.cli.discovery_tables import modes_table
+
+    console = Console(width=120, record=True)
+    console.print(modes_table(_getters(loco_missing=True)))
+    assert "didn't list its modes: service not running" in " ".join(console.export_text().split())
+
+
+def test_old_scans_get_the_right_service_back():
+    from dataclasses import asdict
+
+    from h2_bridge.discovery.probes import getters
+
+    saved = json.loads(json.dumps(asdict(_getters())))
+    for answer in saved["answers"]:
+        if answer["service"] == "/api/sport":
+            answer["service"] = "/api/loco"  # what scans saved before the fix say
+    by = {g.name: g for g in getters.load(saved).answers}
+    assert by["fsm_id"].service == "/api/sport" and by["volume"].service == "/api/voice"

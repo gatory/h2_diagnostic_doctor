@@ -18,7 +18,7 @@ from dataclasses import dataclass
 
 from h2_bridge.discovery.models import Probe
 from h2_bridge.robot.fsm import MOTION_CLIP_IDS
-from h2_bridge.robot_queries import QUERIES, fsm_names, volume_of
+from h2_bridge.robot_queries import QUERIES, SERVICE_NAMES, fsm_names, volume_of
 
 
 # ----- Result -----
@@ -27,7 +27,7 @@ class GetterAnswer:
     """One allowlisted getter, asked once: did its service answer, how fast, and what."""
 
     name: str  # the query's name in robot_queries.QUERIES, "fsm_id"
-    service: str  # the service it asks, in the services list's form: "/api/loco"
+    service: str  # the service it asks, as the services list names it: "/api/sport" (LocoClient's)
     method: str  # the SDK call, "GetFsmId"
     about: str  # what it tells
     code: int  # 0: answered; else the RPC error (3102: service not running, 3104: no answer in time)
@@ -73,14 +73,19 @@ def _summary(answer, names):
     return text if len(text) <= SUMMARY_CHARS else text[:SUMMARY_CHARS - 3] + "..."
 
 
+def _service_of(name):
+    """The service a getter asks, as the services list names it: "fsm_id" -> "/api/sport"."""
+    return f"/api/{SERVICE_NAMES[QUERIES[name][0]]}"
+
+
 def describe(answers):
     """A GetterScan from RobotQueries' Answers (pure: the answers only)."""
     by_name = {a.name: a for a in answers}
     names = fsm_names(by_name["available_fsms"]) if "available_fsms" in by_name else {}
     rows = []
     for a in answers:
-        service, method, about = QUERIES[a.name]
-        rows.append(GetterAnswer(a.name, f"/api/{service}", method, about, a.code, a.error, round(a.seconds, 3),
+        _, method, about = QUERIES[a.name]
+        rows.append(GetterAnswer(a.name, _service_of(a.name), method, about, a.code, a.error, round(a.seconds, 3),
                                  _json_safe(a.value) if a.ok else None, _summary(a, names)))
     return GetterScan(TIMEOUT_S, tuple(rows))
 
@@ -107,7 +112,11 @@ def run(settings, queries=None):
 
 
 def load(data):
-    return GetterScan(data["timeout_s"], tuple(GetterAnswer(**a) for a in data["answers"]))
+    """A GetterScan from its saved dict. The service is worked out again from the getter's name: scans saved
+    before 2026-12-11 (evening) say "/api/loco" for what is Unitree's "sport" service."""
+    answers = (GetterAnswer(**{**a, "service": _service_of(a["name"])} if a["name"] in QUERIES else a)
+               for a in data["answers"])
+    return GetterScan(data["timeout_s"], tuple(answers))
 
 
 PROBE = Probe("getters", run, load, prepare)
