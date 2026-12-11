@@ -114,21 +114,33 @@ class RobotQueries:
         return [self.ask(name) for name, (service, _, _) in QUERIES.items() if service in self.__clients]
 
 
-def _make_client(service):
-    """A new SDK client for `service` (a name in SERVICES)."""
+def _client_class(service):
+    """The SDK's client class for `service` (a name in SERVICES); importing it is the slow, not-thread-safe part."""
     if service == "motion_switcher":
         from unitree_sdk2py.comm.motion_switcher.motion_switcher_client import MotionSwitcherClient
 
-        return MotionSwitcherClient()
+        return MotionSwitcherClient
     if service == "loco":
         from unitree_sdk2py.h2.loco.h2_loco_client import LocoClient
 
-        return LocoClient()
+        return LocoClient
     if service == "voice":  # Unitree documents the G1 AudioClient as the H2's (docs/voice.md)
         from unitree_sdk2py.g1.audio.g1_audio_client import AudioClient
 
-        return AudioClient()
+        return AudioClient
     raise KeyError(service)
+
+
+def _make_client(service):
+    """A new SDK client for `service` (a name in SERVICES)."""
+    return _client_class(service)()
+
+
+def import_clients(services=SERVICES):
+    """Import the SDK client modules now, on this thread, without making any client: for code that
+    makes them in another thread while other threads import CycloneDDS too (discovery's probes)."""
+    for service in services:
+        _client_class(service)
 
 
 def volume_of(answer):
