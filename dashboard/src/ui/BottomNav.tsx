@@ -1,33 +1,23 @@
-// Bottom bar in the style of Tesla's in-car UI. Left: the bridge connection (on every tab).
-// Centre: the tabs, each a white icon on its own coloured tile (Phosphor icons); hovering (or
-// keyboard focus) shows the name above. Right: the camera window's button and the app's name.
+// Bottom bar in the style of Tesla's in-car UI. Left: the bridge connection (on every layout).
+// Centre: the layouts (layout/layouts.ts), each a white icon on its own coloured tile (Phosphor
+// icons); hovering (or keyboard focus) shows the name above. Right: the "Follow robot" switch
+// (layout/follow.ts) and the app's name.
 //
 // Layout: one flex row, items spread out with justify-between (no wrapping):
-//   [ status: may shrink ] ......... [ tabs: never grow or shrink ] ......... [ name: may shrink ]
+//   [ status: may shrink ] ......... [ layouts: never grow or shrink ] ......... [ name: may shrink ]
 // None of them grow; justify-between puts the free space between them. On a narrow screen the side
-// texts shrink and end in "…" (min-w-0 + truncate) instead of pushing the tabs out of the bar.
+// texts shrink and end in "…" (min-w-0 + truncate) instead of pushing the buttons out of the bar.
 
-import { ClockCounterClockwise, GearSix, House, Pulse, SlidersHorizontal, Stethoscope, VideoCamera, type Icon } from '@phosphor-icons/react'
+import { Robot } from '@phosphor-icons/react'
 import type { BridgeView } from '../bridge/useBridge'
-
-// Each tab's tile colour. Green, amber and red are left out on purpose: on this dashboard they
-// only ever mean checkup's pass / warn / fail.
-export const TABS = [
-  { id: 'home', label: 'Home', Icon: House, colour: 'bg-sky-500' },
-  { id: 'telemetry', label: 'Telemetry', Icon: Pulse, colour: 'bg-violet-500' },
-  { id: 'replays', label: 'Replays', Icon: ClockCounterClockwise, colour: 'bg-pink-500' },
-  { id: 'checkup', label: 'Checkup', Icon: Stethoscope, colour: 'bg-cyan-600' },
-  { id: 'features', label: 'Features', Icon: SlidersHorizontal, colour: 'bg-blue-600' }, // controls for bridge/features/
-  { id: 'settings', label: 'Settings', Icon: GearSix, colour: 'bg-indigo-500' },
-] as const satisfies readonly { id: string; label: string; Icon: Icon; colour: string }[]
-export type Tab = (typeof TABS)[number]['id']
+import { LAYOUTS, type LayoutId } from './layout/layouts'
 
 type Props = {
   view: BridgeView
-  tab: Tab
-  onTab: (tab: Tab) => void
-  camerasOpen: boolean // the floating camera window (not a tab: it stays open over every tab)
-  onCameras: () => void
+  tab: LayoutId
+  onTab: (tab: LayoutId) => void
+  follow: boolean // the layout follows the robot (Drive while it walks)
+  onFollow: (on: boolean) => void
 }
 
 // dot: the dot's colour, plus a soft glow of the same colour (shadow-ok = a shadow in --ok).
@@ -39,7 +29,7 @@ function connection({ state, latest }: BridgeView): { text: string; dot: string 
   return { text: 'Connecting…', dot: 'bg-placeholder shadow-placeholder' }
 }
 
-export function BottomNav({ view, tab, onTab, camerasOpen, onCameras }: Props) {
+export function BottomNav({ view, tab, onTab, follow, onFollow }: Props) {
   const { text, dot } = connection(view)
 
   return (
@@ -57,7 +47,7 @@ export function BottomNav({ view, tab, onTab, camerasOpen, onCameras }: Props) {
       </span>
 
       <div className="flex flex-none gap-16">
-        {TABS.map(({ id, label, Icon, colour }) => (
+        {LAYOUTS.map(({ id, label, Icon, colour }) => (
           // group: the label below reacts to this button's hover/focus (group-hover, group-focus-visible)
           <button
             key={id}
@@ -88,16 +78,16 @@ export function BottomNav({ view, tab, onTab, camerasOpen, onCameras }: Props) {
       </div>
 
       <div className="flex min-w-0 shrink items-center gap-5">
-        {/* Camera window toggle: a plain icon, not a tile, because it isn't a tab. Bright while open. */}
+        {/* Follow robot: a plain switch, not a tile, because it isn't a layout. Bright while on. */}
         <button
-          onClick={onCameras}
-          aria-label={camerasOpen ? 'Hide cameras' : 'Show cameras'}
-          aria-pressed={camerasOpen}
-          title={camerasOpen ? 'Hide cameras' : 'Show cameras'}
-          className={`grid size-9 flex-none cursor-pointer place-items-center rounded-xs border-0 bg-transparent transition
-            ${camerasOpen ? 'text-on-surface' : 'text-placeholder hover:text-on-surface'}`}
+          onClick={() => onFollow(!follow)}
+          aria-pressed={follow}
+          title={follow ? 'Following the robot: Drive while it walks. Click to stop.' : 'Follow the robot: show Drive while it walks'}
+          className={`flex flex-none cursor-pointer items-center gap-2 rounded-xs border px-2.5 py-1.5 text-sm font-medium transition
+            ${follow ? 'border-on-surface/40 bg-on-surface/10 text-on-surface' : 'border-divider bg-transparent text-placeholder hover:text-on-surface'}`}
         >
-          <VideoCamera className="size-6" weight={camerasOpen ? 'fill' : 'regular'} aria-hidden />
+          <Robot className="size-5" weight={follow ? 'fill' : 'regular'} aria-hidden />
+          Follow robot
         </button>
         <span className="min-w-0 truncate text-base font-medium">The H2 Doctor</span>
       </div>

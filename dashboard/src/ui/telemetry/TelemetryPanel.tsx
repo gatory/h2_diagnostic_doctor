@@ -101,11 +101,11 @@ function SectionNav() {
     return () => scroller.removeEventListener('scroll', update)
   }, [])
   return (
-    // Stuck to the top of the panel while it scrolls (-top-8 cancels the panel's padding; pt-4 keeps a
+    // Stuck to the top of the panel while it scrolls (-top-5 cancels the panel's padding; pt-4 keeps a
     // little air above the bar once it is stuck). Kept on one line
     // (it scrolls sideways when the panel is narrow): Section's scroll-mt-20 is the bar's height, so a jump
     // never lands with the heading under the bar.
-    <nav ref={ref} className="sticky -top-8 z-10 -mx-8 mt-2 bg-panel px-8 pt-4 pb-2">
+    <nav ref={ref} className="sticky -top-5 z-10 -mx-5 mt-2 bg-panel px-5 pt-4 pb-2">
       <div className="flex gap-1 overflow-x-auto rounded-xs bg-tint p-1 whitespace-nowrap">
         {SECTIONS.map(([id, label]) => (
           <a
@@ -141,12 +141,12 @@ type Props = PanelProps & { pressureHand: Side | null; onPressureHand: (side: Si
 export function TelemetryPanel({ open, view, pressureHand, onPressureHand }: Props) {
   // The sparklines' history keeps filling while the panel is hidden, so they have no hole on return.
   const history = useHistory(view.latest)
-  // Hidden: keep handing PanelBody the last view it showed. Same props = React skips it (memo), and the
-  // slide-out animation still shows the content.
+  // Hidden (its pane isn't in the current layout): keep handing PanelBody the last view it showed.
+  // Same props = React skips it (memo), so a hidden panel costs nothing per message.
   const shown = useRef(view)
   if (open) shown.current = view
   return (
-    <Panel open={open} title="Telemetry">
+    <Panel title="Telemetry">
       <PanelBody view={shown.current} history={history} pressureHand={pressureHand} onPressureHand={onPressureHand} />
     </Panel>
   )

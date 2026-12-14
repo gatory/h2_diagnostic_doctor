@@ -717,6 +717,9 @@ export class RobotScene {
     this.labelRenderer.setSize(w, h)
     this.camera.aspect = w / h
     this.applyShift() // also updates the projection
+    // setSize wipes the canvas; draw again now, or it shows blank until the next frame (a flash
+    // on every step of a layout change's glide)
+    this.renderer.render(this.scene, this.camera)
   }
 
   /** Slide the rendered picture left without moving the camera, so orbiting still circles the robot. */

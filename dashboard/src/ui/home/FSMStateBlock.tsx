@@ -29,7 +29,7 @@ const isGear = (value: string | null): value is Gear => GEARS.some((g) => g.id =
 
 // An answer older than this means the bridge's poller has stopped: FSM_STALE_S in
 // bridge/src/h2_bridge/telemetry/sources/fsm_poller.py (3 missed rounds of ~1 s).
-const FSM_STALE_S = 3
+export const FSM_STALE_S = 3
 
 // The query never went out: nothing listens on rt/api/sport/request, i.e. Unitree's walking
 // controller isn't running (seen in development mode). NO_SERVICE in bridge/src/h2_bridge/robot_queries.py.

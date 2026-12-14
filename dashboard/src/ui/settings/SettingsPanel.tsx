@@ -5,7 +5,8 @@ import type { ReactNode } from 'react'
 import { PROTOCOL } from '../../bridge/protocol'
 import type { BridgeView } from '../../bridge/useBridge'
 import type { Theme } from '../../robot/backdrop'
-import { Panel, type PanelProps } from '../Panel'
+import type { PanelProps } from '../Panel'
+import { SidePanel } from '../SidePanel'
 import { AddressField } from './AddressField'
 import { Row, Segmented, type Option } from './controls'
 import type { BridgeAddress } from './settings'
@@ -24,7 +25,7 @@ const THEMES: Option<Theme>[] = [
 
 export function SettingsPanel({ open, view, address, theme, onTheme }: SettingsProps) {
   return (
-    <Panel open={open} title="Settings">
+    <SidePanel open={open} title="Settings">
       <div className="grid max-w-[640px] gap-8">
         <Section title="Bridge">
           <AddressField address={address} />
@@ -38,7 +39,7 @@ export function SettingsPanel({ open, view, address, theme, onTheme }: SettingsP
           <ConnectionInfo view={view} />
         </Section>
       </div>
-    </Panel>
+    </SidePanel>
   )
 }
 
