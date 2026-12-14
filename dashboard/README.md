@@ -13,6 +13,7 @@ cd dashboard
 npm install        # once
 npm run dev        # http://localhost:5173
 npm run build      # type-check (tsc) and build to dist/
+npm run models     # optional: Mime's pose model (~9 MB) into public/mediapipe/, so Mime works offline
 ```
 
 With data, from `bridge/` in another terminal: `uv run h2-doctor server replay` (the newest
@@ -30,6 +31,7 @@ The bottom bar picks a **layout**, each built for one question (`src/ui/layout/l
 | Drive | It's walking: what's ahead, is it still OK? | the cameras (left eye big), robot, Checkup |
 | Cameras | Are the cameras working? | the cameras, Camera health (the relay's numbers + checkup's camera verdicts) |
 | Features | Talk to it, set its light | Features beside the cameras and the robot |
+| Mime | Does it copy my arm right? | the webcam (Mime) beside the robot, whose left arm copies yours, tagged Simulation (`docs/mime.md`) |
 | Replays | What happened then? | robot, Replays, Telemetry |
 | Settings | | slides in over the robot |
 
@@ -67,6 +69,9 @@ src/
                           Pinned.tsx = useSlots() + Pinned: a view drawn once in App.tsx and placed over its
                           pane, so switching layouts never reloads the robot or empties a panel (glides on a
                           layout change); follow.ts = Follow robot (followStep: walking -> Drive and back)
+  ui/mime/                MimePanel.tsx = the Mime view (webcam, switches, angles); poseTracker.ts = MediaPipe Pose
+                          (loaded only when the webcam turns on); retarget.ts = landmarks -> torso frame -> the
+                          arm's 4 angles (solver, one-euro filter), pure. robot/simArm.ts = the joints Mime takes over
   ui/cameras/             CameraHealthPanel.tsx = the Camera health view (snapshot.cameras + checkup's cameras rule);
                           cameras.ts = useCameras() (on, main; remembered), relayUrl(); CameraDeck.tsx = the
                           Cameras pane (chips, one big tile, thumbnails; streams only while on screen);

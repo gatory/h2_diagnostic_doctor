@@ -10,6 +10,7 @@
 
 import { Robot } from '@phosphor-icons/react'
 import type { BridgeView } from '../bridge/useBridge'
+import { SimulationTag } from '../robot/RobotView'
 import { LAYOUTS, type LayoutId } from './layout/layouts'
 
 type Props = {
@@ -18,6 +19,7 @@ type Props = {
   onTab: (tab: LayoutId) => void
   follow: boolean // the layout follows the robot (Drive while it walks)
   onFollow: (on: boolean) => void
+  simulating: boolean // part of the 3D robot is simulated (Mime's arm): tagged next to Live
 }
 
 // dot: the dot's colour, plus a soft glow of the same colour (shadow-ok = a shadow in --ok).
@@ -29,7 +31,7 @@ function connection({ state, latest }: BridgeView): { text: string; dot: string 
   return { text: 'Connecting…', dot: 'bg-placeholder shadow-placeholder' }
 }
 
-export function BottomNav({ view, tab, onTab, follow, onFollow }: Props) {
+export function BottomNav({ view, tab, onTab, follow, onFollow, simulating }: Props) {
   const { text, dot } = connection(view)
 
   return (
@@ -44,6 +46,7 @@ export function BottomNav({ view, tab, onTab, follow, onFollow }: Props) {
       <span className="flex min-w-0 shrink items-center gap-2.5 text-base font-medium text-on-surface">
         <span className={`size-2.5 flex-none rounded-full shadow-[0_0_8px] ${dot}`} />
         <span className="truncate">{text}</span>
+        {simulating && <SimulationTag />}
       </span>
 
       <div className="flex flex-none gap-16">

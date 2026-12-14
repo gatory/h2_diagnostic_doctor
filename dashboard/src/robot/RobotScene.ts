@@ -23,6 +23,8 @@ import type { Stage } from './stage'
 import { urdfJointName } from './jointNames'
 import { HAND_URDF, MOUNT_LINK, PALM, SIDES, type Side, dexJointName, mountHand, paintHand } from './dexHands'
 import { HandPressure } from './handPressure'
+import { SIM_JOINTS, armChain } from './simArm'
+import type { Chain } from '../ui/mime/retarget'
 
 const URDF_URL = '/renders/h2_description/H2.urdf'
 
@@ -162,6 +164,8 @@ export class RobotScene {
   // The camera moves by as much as the palm did, so it follows the arm; orbiting and zooming still work.
   private follow: { side: Side; last: THREE.Vector3 } | null = null
   private followNow = new THREE.Vector3() // scratch
+  private simArm: readonly number[] | null = null // Mime's angles for the left arm (simArm.ts), or null: telemetry
+  private chain: Chain | null = null // the left arm for Mime's solver, read at load
   private findings: Finding[] = []
   private tags = new Map<string, Tag>() // rule/subject/status -> its tag on the body
   private focused: string | null = null
@@ -265,6 +269,12 @@ export class RobotScene {
       this.applyStageT() // a stage set before the model loaded
       if (this.pose) this.setPose(this.pose) // data arrived before the meshes
       this.poseHands()
+      try {
+        this.chain = armChain(robot)
+      } catch (err) {
+        console.warn(`no arm chain for Mime: ${String(err)}`)
+      }
+      this.applySimArm()
       this.placeBase() // now, not next frame: the intro starts in place
       this.flyTo(this.framing, INTRO_MS, true)
       this.updateTags()
@@ -344,6 +354,7 @@ export class RobotScene {
     for (const joint of joints) {
       if (joint.q === null) continue
       const name = urdfJointName(joint.name)
+      if (this.simArm && SIM_JOINTS.includes(name)) continue // Mime has this arm (setSimulatedArm)
       if (!robot.joints[name]) {
         if (!this.unknownJoints.has(name)) console.warn(`no URDF joint ${name} for bridge joint ${joint.name}`)
         this.unknownJoints.add(name)
@@ -351,6 +362,36 @@ export class RobotScene {
       }
       robot.setJointValue(name, joint.q)
     }
+    this.baseDirty = true
+  }
+
+  /** Mime (docs/mime.md): show the left arm at these angles (shoulder pitch, roll, yaw, elbow, in
+   *  radians; the wrist at 0) instead of the robot's; null gives the arm back to telemetry. */
+  setSimulatedArm(q: readonly number[] | null) {
+    const was = this.simArm
+    this.simArm = q
+    if (q) this.applySimArm()
+    else if (was) this.restoreArm()
+  }
+
+  /** The left arm's joints for Mime's solver, from the loaded URDF; null until it has loaded. */
+  armChain(): Chain | null {
+    return this.chain
+  }
+
+  private applySimArm() {
+    const robot = this.robot
+    if (!robot || !this.simArm) return
+    SIM_JOINTS.forEach((name, i) => robot.setJointValue(name, this.simArm![i] ?? 0))
+    this.baseDirty = true
+  }
+
+  /** Back to the robot's own angles (the newest telemetry), or angle 0 without any. */
+  private restoreArm() {
+    const robot = this.robot
+    if (!robot) return
+    const fromTelemetry = new Map((this.pose ?? []).map((joint) => [urdfJointName(joint.name), joint.q]))
+    for (const name of SIM_JOINTS) robot.setJointValue(name, fromTelemetry.get(name) ?? 0)
     this.baseDirty = true
   }
 

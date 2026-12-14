@@ -17,6 +17,7 @@ import { followStep, useFollowRobot } from './ui/layout/follow'
 import { layoutOf, panesOf, type LayoutId } from './ui/layout/layouts'
 import { Pinned, useSlots } from './ui/layout/Pinned'
 import { Workspace } from './ui/layout/Workspace'
+import { MimePanel } from './ui/mime/MimePanel'
 import { ReplaysPanel } from './ui/replays/ReplaysPanel'
 import { SettingsPanel } from './ui/settings/SettingsPanel'
 import { useBridgeAddress } from './ui/settings/settings'
@@ -41,6 +42,7 @@ export default function App() {
   }
   const [theme, setTheme] = useTheme()
   const [fps, setFps] = useState(0)
+  const [simulating, setSimulating] = useState(false) // Mime drives the 3D robot's left arm
   const [focused, setFocused] = useState<string | null>(null)
   const sceneRef = useRef<RobotScene | null>(null)
   const address = useBridgeAddress() // ?bridge=, else Robot / This computer from Settings (Robot at first)
@@ -113,6 +115,7 @@ export default function App() {
             theme={theme}
             findings={findings}
             dimmed={view.state === 'closed'}
+            simulation={simulating ? 'Left arm: copying you (Mime)' : null}
             sceneRef={sceneRef}
             onFps={setFps}
             onFocus={setFocused}
@@ -137,6 +140,9 @@ export default function App() {
         <Pinned id="features" {...pin}>
           <FeaturesPanel open={shown.has('features')} view={view} client={client} />
         </Pinned>
+        <Pinned id="mime" {...pin}>
+          <MimePanel open={shown.has('mime')} view={view} sceneRef={sceneRef} onSimulating={setSimulating} />
+        </Pinned>
         <Pinned id="replays" {...pin}>
           <ReplaysPanel open={shown.has('replays')} view={view} />
         </Pinned>
@@ -149,7 +155,7 @@ export default function App() {
         </Pinned>
         <SettingsPanel open={tab === 'settings'} view={view} address={address} theme={theme} onTheme={setTheme} />
       </main>
-      <BottomNav view={view} tab={tab} onTab={setTab} follow={follow} onFollow={setFollow} />
+      <BottomNav view={view} tab={tab} onTab={setTab} follow={follow} onFollow={setFollow} simulating={simulating} />
     </div>
   )
 }

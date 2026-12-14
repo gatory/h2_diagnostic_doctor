@@ -19,12 +19,13 @@ type Props = {
   theme: Theme
   findings: Finding[]
   dimmed: boolean // bridge offline: grey the robot out, so a stale pose doesn't look live
+  simulation: string | null // what on the robot isn't live (Mime's arm), shown as a Simulation tag; null: all live
   sceneRef: RefObject<RobotScene | null> // for the overlay: focusSubject() from the banner's list
   onFps: (fps: number) => void
   onFocus: (subject: string | null) => void
 }
 
-export function RobotView({ panelOpen, pressureHand, client, theme, findings, dimmed, sceneRef, onFps, onFocus }: Props) {
+export function RobotView({ panelOpen, pressureHand, client, theme, findings, dimmed, simulation, sceneRef, onFps, onFocus }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<SceneStatus>({ state: 'loading' })
   // The callbacks can change every render; the scene keeps calling the newest ones.
@@ -79,6 +80,22 @@ export function RobotView({ panelOpen, pressureHand, client, theme, findings, di
     >
       {status.state === 'loading' && <div className={OVERLAY}>Loading H2 model…</div>}
       {status.state === 'error' && <div className={`${OVERLAY} text-on-surface`}>{status.message}</div>}
+      {simulation && (
+        <div className="pointer-events-none absolute top-3 left-3 flex items-center gap-2 text-sm text-on-surface">
+          <SimulationTag />
+          <span className="text-placeholder">{simulation}</span>
+        </div>
+      )}
     </div>
+  )
+}
+
+/** "Simulation": part of what's drawn isn't the robot's data. Neutral, like the bottom bar's "Live":
+ *  green/amber/red are checkup's. */
+export function SimulationTag() {
+  return (
+    <span className="rounded-xs border border-on-surface/40 bg-on-surface/10 px-2 py-px text-xs font-semibold tracking-wider text-on-surface uppercase">
+      Simulation
+    </span>
   )
 }
