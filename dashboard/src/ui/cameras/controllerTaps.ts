@@ -6,7 +6,7 @@
 // button pressed at any point in between. Unitree uses the same buttons to start combos (L2 + B,
 // L1 + A, ...); holding L2 to start one must not flip a camera.
 //
-//   useControllerTaps(client, CONTROLLER_TOGGLE, cameras.toggle)   // in App.tsx
+//   useControllerTaps(client, CONTROLLER_TOGGLE, onCameraTap)   // in App.tsx: show that camera big
 
 import { useEffect, useRef } from 'react'
 import type { BridgeClient } from '../../bridge/BridgeClient'

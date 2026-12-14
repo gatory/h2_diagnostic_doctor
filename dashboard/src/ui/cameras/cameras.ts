@@ -1,10 +1,11 @@
 // The robot's cameras, as served by the camera relay (bridge/camera_relay/relay.py, port 8090 on the
-// Thor), and which of them the floating camera window shows. One hook, called once in App.tsx:
+// Thor), and which of them the Cameras pane shows. One hook, called once in App.tsx:
 //
-//   const cameras = useCameraWindow()
-//   cameras.toggleWindow()      // the bottom bar's camera button: open with the last pick, or close
-//   cameras.toggle('head/0')    // one camera on/off (later also the controller's L1/R1/L2/R2 taps)
-//   relayUrl(address.url)       // http://<the bridge's host>:8090
+//   const cameras = useCameras()
+//   cameras.on, cameras.main     // the cameras turned on, and the one shown big
+//   cameras.toggle('wrist/0')    // a chip: on (and big) / off
+//   cameras.show('head/1')       // on and big: a thumbnail clicked, or the controller's L1/R1/L2/R2 tap
+//   relayUrl(address.url)        // http://<the bridge's host>:8090
 //
 // Video never goes through the bridge: the browser loads each camera straight from the relay with an
 // <img>, and the relay runs a camera only while an <img> is loading it.
@@ -24,6 +25,7 @@ export const CAMERAS = [
 export type CameraName = (typeof CAMERAS)[number]['name']
 
 const PICK_KEY = 'h2-doctor.cameras.pick'
+const MAIN_KEY = 'h2-doctor.cameras.main'
 const DEFAULT_PICK: CameraName[] = ['head/0', 'head/1']
 
 /** The relay's address: the same host as the bridge (the relay runs next to it), port 8090. */
@@ -32,63 +34,67 @@ export function relayUrl(bridgeUrl: string): string {
   return `http://${host.includes(':') ? `[${host}]` : host}:${RELAY_PORT}` // IPv6 hosts need brackets
 }
 
-export type CameraWindow = {
-  open: boolean
-  shown: CameraName[] // in CAMERAS order; the window closes when the last one is turned off
-  toggleWindow: () => void
+export type Cameras = {
+  on: CameraName[] // in CAMERAS order; may be empty
+  main: CameraName | null // the big one: always one of `on`, null when none is on
   toggle: (name: CameraName) => void
-  close: () => void
+  show: (name: CameraName) => void
 }
+
+const ORDER = CAMERAS.map((c) => c.name)
 
 function readPick(): CameraName[] {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(PICK_KEY) ?? 'null')
-    if (Array.isArray(saved)) {
-      const pick = CAMERAS.map((c) => c.name).filter((name) => saved.includes(name))
-      if (pick.length > 0) return pick
-    }
+    if (Array.isArray(saved)) return ORDER.filter((name) => saved.includes(name))
   } catch {
     // storage blocked or junk saved: the default pick
   }
   return DEFAULT_PICK
 }
 
-function writePick(pick: CameraName[]) {
+function readMain(on: CameraName[]): CameraName | null {
   try {
-    localStorage.setItem(PICK_KEY, JSON.stringify(pick))
+    const saved = localStorage.getItem(MAIN_KEY)
+    const found = on.find((name) => name === saved)
+    if (found) return found
+  } catch {
+    // storage blocked: the first one
+  }
+  return on[0] ?? null
+}
+
+function remember(on: CameraName[], main: CameraName | null) {
+  try {
+    localStorage.setItem(PICK_KEY, JSON.stringify(on))
+    if (main) localStorage.setItem(MAIN_KEY, main)
   } catch {
     // not remembered; fine
   }
 }
 
-export function useCameraWindow(): CameraWindow {
-  // The pick is remembered in this browser; whether the window is open is not, so loading the page
-  // never starts a camera by itself.
-  const [pick, setPick] = useState(readPick)
-  const [open, setOpen] = useState(false)
-
-  const remember = (next: CameraName[]) => {
-    setPick(next)
-    if (next.length > 0) writePick(next) // keep the last non-empty pick for the next open
+export function useCameras(): Cameras {
+  // Which cameras are on is remembered in this browser. A camera only streams while the Cameras pane
+  // is on screen (CameraDeck.tsx), so loading the page never starts one by itself.
+  const [state, setState] = useState(() => {
+    const on = readPick()
+    return { on, main: readMain(on) }
+  })
+  const update = (on: CameraName[], main: CameraName | null) => {
+    remember(on, main)
+    setState({ on, main })
   }
 
   return {
-    open,
-    shown: open ? pick : [],
-    toggleWindow: () => setOpen(!open),
+    ...state,
     toggle: (name) => {
-      if (!open) {
-        // Window closed: open it with just this camera.
-        remember([name])
-        setOpen(true)
-        return
+      if (state.on.includes(name)) {
+        const on = state.on.filter((n) => n !== name)
+        update(on, state.main === name ? (on[0] ?? null) : state.main)
+      } else {
+        update(ORDER.filter((n) => n === name || state.on.includes(n)), name)
       }
-      const next = pick.includes(name)
-        ? pick.filter((n) => n !== name)
-        : CAMERAS.map((c) => c.name).filter((n) => n === name || pick.includes(n))
-      if (next.length === 0) setOpen(false)
-      else remember(next)
     },
-    close: () => setOpen(false),
+    show: (name) => update(ORDER.filter((n) => n === name || state.on.includes(n)), name),
   }
 }

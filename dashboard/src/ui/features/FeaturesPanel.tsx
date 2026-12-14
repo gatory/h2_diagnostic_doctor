@@ -15,13 +15,13 @@ import { VoiceSection } from './VoiceSection'
 
 type FeaturesProps = PanelProps & { client: BridgeClient | null }
 
-export function FeaturesPanel({ open, view, client }: FeaturesProps) {
+export function FeaturesPanel({ view, client }: FeaturesProps) {
   const controls = view.latest?.controls ?? null
   const why = whyOff(view, controls)
   const ctx: CommandContext = { client, ready: why === null }
 
   return (
-    <Panel open={open} title="Features">
+    <Panel title="Features">
       <div className="grid max-w-[760px] gap-6">
         {why && (
           <p role="status" className="m-0 rounded-xs bg-tint px-4 py-3 text-sm text-on-surface">

@@ -25,7 +25,7 @@ function waitingText({ state, latest, url }: BridgeView): string | null {
 const CARD = 'rounded-xs bg-tint p-4'
 const CARD_VALUE = 'mt-1 text-[22px] leading-tight'
 
-export function CheckupPanel({ open, view }: PanelProps) {
+export function CheckupPanel({ view }: PanelProps) {
   const [stored, setStored] = useState(EMPTY_LOG)
   // Rules the user opened or closed by hand; the others start open.
   const [toggled, setToggled] = useState<Record<string, boolean>>({})
@@ -45,7 +45,7 @@ export function CheckupPanel({ open, view }: PanelProps) {
   const runStart = latest?.t != null && checkup?.running_s != null ? latest.t - checkup.running_s : null
 
   return (
-    <Panel open={open} title="Checkup">
+    <Panel title="Checkup">
       {waiting || !checkup ? (
         <p className="m-0 text-placeholder">{waiting}</p>
       ) : (
