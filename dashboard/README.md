@@ -21,13 +21,32 @@ recording) or `uv run h2-doctor server live`. Settings → Bridge says where the
 (`ws://localhost:8765`, e.g. a local replay). The choice is remembered in the browser; the page retries
 every 2 s. `?bridge=ws://<host>:<port>` in the page's URL overrides it.
 
-The **Features** tab sends commands (speaker volume, light strip colour; see `docs/voice.md`). It needs `server live` (any connected browser may send them; a replay takes none). There's no command key for now: it's kept on branch `feat/command_key`.
+The bottom bar picks a **layout**, each built for one question (`src/ui/layout/layouts.ts`):
+
+| Layout | Question | Panes |
+|---|---|---|
+| Home | Is it OK? | the robot full screen, with its overlays |
+| Diagnose | Something's wrong: what, and where? | Checkup beside the robot (its tags show where), Telemetry underneath |
+| Drive | It's walking: what's ahead, is it still OK? | the cameras (left eye big), robot, Checkup |
+| Cameras | Are the cameras working? | the cameras, Camera health (the relay's numbers + checkup's camera verdicts) |
+| Features | Talk to it, set its light | Features beside the cameras and the robot |
+| Replays | What happened then? | robot, Replays, Telemetry |
+| Settings | | slides in over the robot |
+
+Drag the gaps between panes to resize (remembered per layout; double-click a gap to reset). Switching
+layouts glides the views that stay and fades in the new ones. **Follow robot** (bottom right, on by
+default): when the robot starts walking (W1/W2) the dashboard shows Drive with the left eye big, and goes
+back when it stops; no other state change moves the layout. A clean tap of L1 / R1 / L2 / R2 on the
+robot's controller shows that camera big in Cameras; the same tap again goes back.
+
+The **Features** view sends commands (speaker volume, light strip colour; see `docs/voice.md`). It needs `server live` (any connected browser may send them; a replay takes none). There's no command key for now: it's kept on branch `feat/command_key`.
 
 ## Layout
 
 ```
 src/
-  main.tsx, App.tsx       page shell: tabs, theme (dark/light, remembered), the bridge client
+  main.tsx, App.tsx       page shell: layouts, theme (dark/light, remembered), the bridge client; every view
+                          drawn once and placed over its pane (Pinned)
   index.css               colour tokens (dark default; data-theme="light" on <html>; --unknown = violet for
                           unconfirmed fields, not a verdict), the Tailwind theme
                           that turns them into classes (bg-panel, text-ok, ...), and the robot tags' placement
@@ -43,9 +62,18 @@ src/
   ui/home/                Home: homeState() (offline/connecting/waiting/preflight/pass/warn/fail),
                           FSMStateBlock (gear row from snapshot.fsm) + BatteryBlock (top left), Clock + ThemeToggle and
                           VerdictBanner (+ findings list) (top centre), RatesHud (top right), StatusBlock (off)
-  ui/<tab>/<Tab>Panel.tsx one folder per tab: telemetry/, replays/, checkup/, features/, settings/; all take PanelProps
-                          ({ open, view }) and are rendered once in App.tsx
-  ui/telemetry/           the Telemetry tab: everything in the newest snapshot, drawn rather than listed.
+  ui/layout/              layouts.ts = the presets (which panes, how the screen is split; LAYOUTS, panesOf);
+                          Workspace.tsx = draws them (react-resizable-panels: panes, splitters, sizes saved);
+                          Pinned.tsx = useSlots() + Pinned: a view drawn once in App.tsx and placed over its
+                          pane, so switching layouts never reloads the robot or empties a panel (glides on a
+                          layout change); follow.ts = Follow robot (followStep: walking -> Drive and back)
+  ui/cameras/             CameraHealthPanel.tsx = the Camera health view (snapshot.cameras + checkup's cameras rule);
+                          cameras.ts = useCameras() (on, main; remembered), relayUrl(); CameraDeck.tsx = the
+                          Cameras pane (chips, one big tile, thumbnails; streams only while on screen);
+                          CameraTile.tsx = one MJPEG <img> from the relay; controllerTaps.ts = L1/R1/L2/R2 taps
+  ui/<view>/<View>Panel.tsx one folder per view: telemetry/, replays/, checkup/, features/, settings/; all take
+                          PanelProps ({ open: its pane is on screen, view }) and are rendered once in App.tsx
+  ui/telemetry/           the Telemetry view: everything in the newest snapshot, drawn rather than listed.
                           TelemetryPanel.tsx (tiles: source, up time, battery, joints, topics; sticky section
                           links; redraws only while open), then one file per section: TopicsTable, JointsTable
                           (by limb), ImuTable (two levels), PowerCard (battery + main board), FsmCard (gear
@@ -57,23 +85,24 @@ src/
                           row); unknowns.ts = fields whose meaning isn't confirmed, with a guess and a test.
                           Rule: marks are neutral; green/amber/red only from a checkup finding; violet "?"
                           (--unknown) marks an unconfirmed field and is not a verdict
-  ui/checkup/             the Checkup tab, from what the server already sends (checkup.now, worst, running_s,
+  ui/checkup/             the Checkup view, from what the server already sends (checkup.now, worst, running_s,
                           preflight, findings): summary tiles, preflight bar, current findings grouped by rule
                           (RuleRow), and EpisodeLog: when each finding started and cleared since this page opened
                           (episodes.ts, pure, kept in the browser). words.ts = status and rule-id words.
                           No list of passing rules yet: the bridge doesn't send one
-  ui/settings/            the Settings tab: bridge address (AddressField: Robot / This computer, Thor IP;
+  ui/settings/            the Settings view: bridge address (AddressField: Robot / This computer, Thor IP;
                           settings.ts = useBridgeAddress(), the one way to change the bridge URL, called once in
                           App.tsx), theme, connection info; controls.tsx = shared Row and
                           Segmented
-  ui/features/            the Features tab: controls for bridge/features/, sent as commands through the bridge
+  ui/features/            the Features view: controls for bridge/features/, sent as commands through the bridge
                           (BridgeClient.send). VoiceSection (volume, light strip); useCommand.ts = one control's send + last reply; parts.tsx = layout
                           and ReplyLine. Values come from the snapshot's `controls`; greyed out with the reason
                           when commands aren't possible
   ui/replays/             placeholder (ComingSoon) until the bridge can list and play recordings
-  ui/ComingSoon.tsx       placeholder body for a tab that isn't built yet
-  ui/BottomNav.tsx        connection, tabs
-  ui/Panel.tsx            the sliding side panel every tab but Home uses; PanelProps
+  ui/ComingSoon.tsx       placeholder body for a view that isn't built yet
+  ui/BottomNav.tsx        connection, the layout buttons
+  ui/Panel.tsx            the box a view's content sits in (fills its pane, scrolls); PanelProps
+  ui/SidePanel.tsx        the card Settings slides in over the robot
   ui/styles.ts            class sets used in several places: STATUS_TEXT/EDGE/FILL, HUD_BOX
 public/renders/
   h2_description/         H2.urdf + its .stl meshes (served at /renders/...); see docs/robot_models.md
