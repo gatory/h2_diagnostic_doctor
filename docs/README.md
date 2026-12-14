@@ -15,6 +15,7 @@ Dashboard can be ran anywhere
 - [voice.md](voice.md): the H2's speaker, microphone and speech recognition, the L1 + L2 voice modes, and every command to make it speak, listen, and hold a conversation (English or Chinese, local model via Ollama)
 - [vendor/camera_driver_readme.md](vendor/camera_driver_readme.md): the camera adapter board's driver readme, copied from the Thor (not our text)
 - [robot_findings.md](robot_findings.md): facts about the H2 learned from the bridge's tools and spec sheets (e.g. topics whose readers use the wrong message type, how the Dex5 hand spec maps onto its data), and bugs found in Unitree's SDK with our fixes
+- [mime.md](mime.md): the robot's arm copies yours: the plan in steps, and step 1 (the ghost arm in the dashboard)
 - [deploy.md](deploy.md): running `h2-doctor server live` on the Thor at boot (systemd service), the cameras at boot (what is installed, how to undo it), and the milestone tags (`v0.x.0`)
 - [robot_models.md](robot_models.md): where the dashboard's H2 URDF and meshes came from, and how their joints match the bridge's
 
