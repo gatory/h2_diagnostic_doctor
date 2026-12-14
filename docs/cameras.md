@@ -275,7 +275,7 @@ Nothing new is needed: findings already show in the preflight and the Checkup ta
 5. **Dashboard camera panel** with the four tiles.
 **Robot test of steps 1-4 (2026-12-10):** SSH Thor -> PC2 by key works; all four cameras show through the relay, on its test page and in the dashboard's camera window; no delay you can see. PC2's ffmpeg (one per wrist) used about 0 % CPU in a `top` snapshot (copying JPEGs, no decoding). Thor CPU not measured yet.
 
-6. **Boot:** the camera bring-up (`set_i2c3.sh`, `load_modules.sh`) and the relay as systemd services. **Written 2026-12-10, not installed yet:** `bridge/deploy/` (`h2-camera-bringup.service` + `camera-bringup.sh`, a drop-in that gives NVIDIA's `nvargus-daemon` service the readme's `enableCamInfiniteTimeout=1` and orders it after the bring-up, `h2-camera-relay.service`); install steps in `docs/deploy.md`, "Cameras at boot". Whether the plain daemon would do without the setting stays untested: the drop-in sidesteps the question.
+6. **Boot:** the camera bring-up (`set_i2c3.sh`, `load_modules.sh`) and the relay as systemd services. **Written 2026-12-10, installed on the robot 2026-12-14:** `bridge/deploy/` (`h2-camera-bringup.service` + `camera-bringup.sh`, a drop-in that gives NVIDIA's `nvargus-daemon` service the readme's `enableCamInfiniteTimeout=1` and `NVCAMERA_NITO_PATH=CONFIG` (needed: without it "No cameras available", 2026-12-14) and orders it after the bring-up, `h2-camera-relay.service`); install steps in `docs/deploy.md`, "Cameras at boot". Whether the plain daemon would do without the setting stays untested: the drop-in sidesteps the question.
 
 **Measure along the way:** Thor CPU of the relay and pipelines (step 4, `top`), PC2 CPU of ffmpeg (step 2), and the delay as seen in the dashboard.
 

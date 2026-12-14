@@ -146,8 +146,29 @@ reboot instead of by hand (terminal A and B in `docs/cameras.md`):
 | Piece | What it does | Runs as |
 |---|---|---|
 | `camera-bringup.sh` + `h2-camera-bringup.service` | Unitree's two bring-up scripts (`set_i2c3.sh`, `load_modules.sh`), once at boot; skipped if the camera driver (`sgcam_gmsl2`) is already loaded | root (the scripts load kernel modules) |
-| `nvargus-daemon-h2.conf` | a **drop-in** for NVIDIA's own `nvargus-daemon` service: adds to it without replacing it. Starts it after the bring-up, with the vendor's `enableCamInfiniteTimeout=1` | (NVIDIA's service) |
+| `nvargus-daemon-h2.conf` | a **drop-in** for NVIDIA's own `nvargus-daemon` service: adds to it without replacing it. Starts it after the bring-up, with the vendor's `enableCamInfiniteTimeout=1` and `NVCAMERA_NITO_PATH=CONFIG` (a keyword, not a folder: without it the daemon finds no head cameras) | (NVIDIA's service) |
 | `h2-camera-relay.service` | `camera_relay/relay.py` on port 8090, always on, restarted if it crashes | your user (its SSH key reaches PC2) |
+
+**Installed on the robot 2026-12-14.** What that changed on the Thor, all of it undone by "Undo" below:
+
+| File on the Thor | From | Owner |
+|---|---|---|
+| `/usr/local/sbin/h2-camera-bringup` | a copy of `bridge/deploy/camera-bringup.sh` | root, 0755 |
+| `/etc/systemd/system/h2-camera-bringup.service` | `bridge/deploy/h2-camera-bringup.service`, `@UNITREE_DIR@` filled in | root |
+| `/etc/systemd/system/nvargus-daemon.service.d/h2-cameras.conf` | `bridge/deploy/nvargus-daemon-h2.conf` | root |
+| `/etc/systemd/system/h2-camera-relay.service` | `bridge/deploy/h2-camera-relay.service`, `@USER@`/`@BRIDGE@` filled in | root |
+
+Plus two services enabled at boot: `h2-camera-bringup` and `h2-camera-relay`. Nothing else changes:
+Unitree's scripts and the daemon's service file stay as they are, and nothing here talks to the motors.
+(On the H2 that service file is already a local copy, `/etc/systemd/system/nvargus-daemon.service`, with
+`enableCamInfiniteTimeout=1` added by Unitree, and it was already enabled at boot before we came, so the
+`enable` below changes nothing for it.)
+
+**What runs, and when.** The bring-up runs once at boot and exits. The daemon and the relay keep
+running, but the relay opens a camera only while someone watches it (a dashboard tile on screen, head
+tracking), shares one capture between viewers, and stops it 3 s after the last one leaves
+(`LINGER_S` in `relay.py`). A `POST /check` opens every camera briefly to measure it; `GET /health`
+only reads the last numbers. So with no camera on screen, no camera runs.
 
 The bridge doesn't ask the relay yet: `h2-doctor.service` still runs `server live` without `--relay`.
 Add `--relay` to its `ExecStart` (after `live`) once the camera check has been tried on the robot
@@ -195,7 +216,7 @@ sudo systemctl start h2-camera-bringup && sudo systemctl restart nvargus-daemon 
 
 ```bash
 systemctl is-enabled h2-camera-bringup nvargus-daemon h2-camera-relay   # enabled x3
-systemctl show nvargus-daemon -p Environment                           # includes enableCamInfiniteTimeout=1
+systemctl show nvargus-daemon -p Environment                           # enableCamInfiniteTimeout=1 and NVCAMERA_NITO_PATH=CONFIG
 sudo journalctl -u h2-camera-bringup --no-pager                        # "loaded" or "already loaded"
 curl -s -X POST localhost:8090/check | python3 -m json.tool            # four cameras, "ok": true
 ```
@@ -208,10 +229,27 @@ Then **reboot once** and run the same checks without doing anything by hand: tha
   follow the repo). After a commit changed only `camera_relay/relay.py`: move the worktree (Update,
   above), then `sudo systemctl restart h2-camera-relay`.
 - Logs: `sudo journalctl -u h2-camera-relay -f` (each camera start/stop, each viewer, each check).
-- Undo: `sudo systemctl disable --now h2-camera-relay h2-camera-bringup`, delete
-  `/etc/systemd/system/h2-camera-{relay,bringup}.service`, `/usr/local/sbin/h2-camera-bringup` and
-  `/etc/systemd/system/nvargus-daemon.service.d/h2-cameras.conf`, then `sudo systemctl daemon-reload`
-  and `sudo systemctl restart nvargus-daemon` (back to NVIDIA's plain service).
+
+### Undo
+
+Back to before (cameras brought up by hand after each reboot, `docs/cameras.md`):
+
+```bash
+# stop our two services and take them off the boot list
+sudo systemctl disable --now h2-camera-relay h2-camera-bringup
+# delete the four installed files
+sudo rm /etc/systemd/system/h2-camera-relay.service /etc/systemd/system/h2-camera-bringup.service
+sudo rm /usr/local/sbin/h2-camera-bringup
+sudo rm /etc/systemd/system/nvargus-daemon.service.d/h2-cameras.conf
+# systemd forgets them; the daemon restarts as it was before (we never edit its own file)
+sudo systemctl daemon-reload
+sudo systemctl restart nvargus-daemon
+```
+
+The camera drivers stay loaded until the next reboot (unloading them isn't needed; a reboot without the bring-up leaves them out).
+Check: `systemctl list-unit-files 'h2-camera*'` lists nothing, `systemctl show nvargus-daemon -p
+DropInPaths` is empty, and its `Environment` no longer has `NVCAMERA_NITO_PATH` (the head cameras then
+need the manual daemon from `docs/cameras.md` again).
 
 ## Good to know
 
