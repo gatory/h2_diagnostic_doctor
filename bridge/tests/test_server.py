@@ -174,3 +174,32 @@ def test_controls_are_null_without_a_desk_and_sent_with_one():
     msg = snapshot_message(builder.snapshot(source.now()), checkup, live=False, controls=controls)
     assert msg["controls"]["enabled"] is False and msg["controls"]["off_reason"]
     json.dumps(msg, allow_nan=False)
+
+
+def test_server_replay_command_builds_a_desk_that_refuses_commands(tmp_path, monkeypatch):
+    """The `server replay` command itself, up to the server: a recording in, a replay's desk out."""
+    from h2_bridge.cli import server_commands
+    from h2_bridge.cli.root_parser import cli
+    from h2_bridge.telemetry.core_topics import CORE_TOPICS
+    from h2_bridge.telemetry.recording_format import RecordingWriter
+    from h2_bridge.utils import output_paths
+
+    class LiveLike:  # just what RecordingWriter reads from a source
+        interface, domain_id, topics = "test0", 0, CORE_TOPICS
+        dropped = dict.fromkeys(CORE_TOPICS, 0)
+
+    monkeypatch.setattr(output_paths, "OUTPUT_DIR", tmp_path)
+    source = FakeSource(duration=1.0)
+    with RecordingWriter(LiveLike(), "test") as writer:
+        while not source.done:
+            writer.add(source.poll(), source.now())
+
+    served = {}
+
+    def fake_serve(err, source, what, args, desk):
+        served["desk"] = desk
+        return 0
+
+    monkeypatch.setattr(server_commands, "_serve", fake_serve)
+    assert cli(args=["server", "replay", str(writer.path)]) == 0
+    assert served["desk"].state()["enabled"] is False

@@ -132,7 +132,7 @@ def _cmd_replay(args):
     with source:
         from h2_bridge.control.desk import CommandDesk
 
-        return _serve(err, source, f"[bold]{path}[/] at {args.speed:g}x", args, CommandDesk(None, live=False))
+        return _serve(err, source, f"[bold]{path}[/] at {args.speed:g}x", args, CommandDesk(live=False))
 
 
 def _live_desk(err, interface):
