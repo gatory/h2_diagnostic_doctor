@@ -75,6 +75,44 @@ second.
 If the commit changed `bridge/deploy/h2-doctor.service`, run the Install commands again instead of
 only `restart`. To go back, `git checkout --detach <older commit>`, `uv sync`, restart.
 
+## Milestones (tags)
+
+A **tag** is a permanent name for one commit (a branch moves on with every commit; a tag never
+moves). Each milestone is an annotated tag `v0.x.0` on `main`, with a one-line message saying what it
+brought. `0` means early and still changing; `x` counts the milestones.
+
+**When to tag:** a set of work has landed on `main` **and has run on the robot**, so a tag always
+means "this worked here". Tag the commit, not a branch, and push it (tags don't go with branches):
+
+```bash
+git tag -a v0.8.0 <commit> -m "What this milestone brought"
+git push origin v0.8.0
+git tag -n                           # every tag with its message
+```
+
+| Tag | Date | Milestone |
+|---|---|---|
+| `v0.1.0` | 2026-11-24 | CLI + DDS discovery |
+| `v0.2.0` | 2026-11-26 | Telemetry (watch, record, replay) + checkup |
+| `v0.3.0` | 2026-11-27 | WebSocket server for the dashboard |
+| `v0.4.0` | 2026-12-04 | FSM state in the dashboard, CPU cut, home screen, boot service |
+| `v0.5.0` | 2026-12-10 | Dashboard tabs, commands, camera window, voice + vision |
+| `v0.6.0` | 2026-12-11 | Bridge refactor, data catalog, Dex5 hands |
+| `v0.7.0` | 2026-12-14 | SDK leak fix, no command key |
+
+**Using them:**
+
+```bash
+git switch --detach v0.5.0           # look at a milestone (git switch main to come back)
+git switch -c fix/something v0.5.0   # start work from one
+git log --oneline v0.6.0..v0.7.0     # what changed between two
+```
+
+**On the Thor**, the service can run a milestone instead of the newest `main`: in the Update steps
+above, `git fetch --tags` and `git checkout --detach v0.7.0` instead of `origin/main`. `git describe
+--tags` in `~/dev/h2-doctor-service` then says which one it runs (e.g. `v0.7.0`, or
+`v0.7.0-3-g1a2b3c4`: 3 commits after it).
+
 ## Use
 
 ```bash
