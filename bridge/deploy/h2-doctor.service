@@ -1,6 +1,6 @@
 # systemd service: run `h2-doctor server live` on the Jetson Thor from boot, always on.
-# Never moves the robot: it subscribes to DDS, asks query-only getters, and takes the dashboard's
-# harmless commands (speaker volume, light strip).
+# Read and write: it subscribes to DDS and asks query-only getters (read), and takes the dashboard's
+# commands (write; today the speaker volume and light strip). Only what needs to write does.
 #
 # A template: replace the @...@ placeholders when installing (docs/deploy.md).
 #   @USER@             the Thor user that owns the repo
@@ -10,7 +10,7 @@
 # Logs: journalctl -u h2-doctor -f
 
 [Unit]
-Description=H2 Diagnostic Doctor live server (WebSocket)
+Description=H2 Diagnostic Doctor live server (WebSocket, read and write)
 # Wait for the network to be configured. eth10 may still be coming up: if DDS can't
 # start, the command exits 1 and Restart= tries again.
 After=network-online.target

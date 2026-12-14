@@ -136,7 +136,9 @@ So every request that times out stays on the list for as long as the program run
 - **Our fix:** `bridge/src/h2_bridge/sdk_fixes.py` replaces `Remove` with a working one, in our process only (the SDK checkout is unchanged). `init_dds()` applies it before any RPC client exists, so everything in `h2_bridge` gets it. It first checks that `Remove` is still broken, so it does nothing once Unitree fixes the SDK. Tests: `bridge/tests/test_sdk_fixes.py`.
 - **Not covered:** the standalone scripts in `bridge/features/` and `bridge/motion_tests/` don't call `init_dds()`, so they still leak on timeouts (they run for minutes, not days).
 - **When Unitree updates the SDK:** if their `Remove` works, delete `fix_request_future_remove()` and its call in `dds_setup.py` (and the tests). Not reported upstream (decided 2026-12-14).
-- *Open:* confirm on the robot that memory stays flat (`server live` in development mode, `ps -o rss= -p <pid>` over ~10 minutes).
+- **Confirmed on the robot (2026-12-14, development mode, `fsm_id` answering 3102):**
+  - Counted directly: 50 `fsm_id` requests, then the live `RequestFuture` objects (`gc.get_objects()`). The SDK as shipped leaves **50**; with `init_dds()` (our fix) **0**.
+  - The boot service at `fcc64e9`, 30 min with one timeout a second (540 in the last 9 min): memory 48.3 -> 50.6 MB, rising in steps and then flat for the last 5 min (a leak would add ~90 KB every minute). Python keeps the memory it takes in chunks, so total memory alone is a weak test; count the futures instead.
 
 ## Battery, main board and hand IMU fields: what's settled (2026-12-07)
 
