@@ -1,0 +1,82 @@
+"""The H2's voice service, opened once and shared by every robot stage: speaker (TtsMaker), light strip,
+and rt/audio_msg (recognised speech + play state). From voice/chat.py's Robot. Only opened if a stage needs it."""
+
+import json
+import threading
+import time
+from collections.abc import Callable
+
+
+class H2Audio:
+    def __init__(self, interface: str):
+        from unitree_sdk2py.core.channel import ChannelFactoryInitialize, ChannelSubscriber
+        from unitree_sdk2py.g1.audio.g1_audio_api import ROBOT_API_ID_AUDIO_TTS
+        from unitree_sdk2py.g1.audio.g1_audio_client import AudioClient
+        from unitree_sdk2py.idl.std_msgs.msg.dds_ import String_
+
+        ChannelFactoryInitialize(0, interface)
+        self.client = AudioClient()
+        self.client.SetTimeout(10.0)
+        self.client.Init()
+        self._tts_api = ROBOT_API_ID_AUDIO_TTS
+        self._tts_index = 0
+
+        self.speaking = threading.Event()  # the speaker is playing (play_state 1)
+        self.stopped_at = 0.0  # monotonic time the speaker last stopped
+        self._text_listeners: list[Callable[[float, str, str], None]] = []
+        self._sub = ChannelSubscriber("rt/audio_msg", String_)
+        self._sub.Init(self._on_audio_msg, 10)
+
+        code, data = self.client.GetVolume()
+        if code != 0:
+            raise RuntimeError(f"the voice service didn't answer (GetVolume error {code}); check the interface")
+        print(f"voice service ok, volume {data}")
+
+    def on_text(self, listener: Callable[[float, str, str], None]) -> None:
+        """listener(monotonic time, text, language) for every utterance Unitree's ASR recognises."""
+        self._text_listeners.append(listener)
+
+    def _on_audio_msg(self, msg) -> None:
+        try:
+            d = json.loads(msg.data)
+        except (ValueError, TypeError):
+            return
+        if "play_state" in d:
+            if d["play_state"] == 1:
+                self.speaking.set()
+            else:
+                self.speaking.clear()
+                self.stopped_at = time.monotonic()
+        elif d.get("text"):
+            # One message per utterance; is_final is always false on the H2 (measured 2026-12-01).
+            language = str(d.get("language") or "").strip("<|>")
+            for listener in self._text_listeners:
+                listener(time.monotonic(), d["text"].strip(), language)
+
+    def tts(self, text: str, speaker_id: int) -> int:
+        """Start TtsMaker; returns its code. Our own call: the SDK's never counts its message index up."""
+        self._tts_index += 1
+        request = json.dumps({"index": self._tts_index, "text": text, "speaker_id": speaker_id})
+        code, _ = self.client._Call(self._tts_api, request)
+        return code
+
+    def wait_spoken(self, text: str, cancelled: threading.Event) -> None:
+        """Block until the speaker stops (play_state), an estimate runs out, or `cancelled` is set."""
+        estimate = 1.0 + len(text.split()) / 2.5  # ~150 words a minute
+        if not self._wait_for(self.speaking.is_set, 3.0, cancelled):
+            cancelled.wait(estimate)  # no play_state came; guess
+            self.stopped_at = time.monotonic()
+            return
+        self._wait_for(lambda: not self.speaking.is_set(), estimate + 10, cancelled)
+
+    @staticmethod
+    def _wait_for(condition: Callable[[], bool], timeout_s: float, cancelled: threading.Event) -> bool:
+        deadline = time.monotonic() + timeout_s
+        while not condition():
+            if cancelled.is_set() or time.monotonic() >= deadline:
+                return False
+            time.sleep(0.05)
+        return True
+
+    def led(self, rgb: tuple[int, int, int]) -> None:
+        self.client.LedControl(*rgb)

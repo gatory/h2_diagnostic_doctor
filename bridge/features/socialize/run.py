@@ -1,0 +1,213 @@
+"""Socialize mode: the state machine driven by the stages config.toml picks. Talks only, never moves the robot.
+
+    uv run python features/socialize/run.py                              # on the robot (config.toml)
+    uv run python features/socialize/run.py --config features/socialize/offline.toml   # no robot, no model
+
+Typed text always counts as heard. Commands:
+    /seen /lost      a person appears / leaves (until vision does it)
+    /allow /deny     the gate (until the FSM gate does it)
+    /quit            stop (Ctrl-C does the same)
+Every stage's time goes to bridge/outputs/socialize/<date>/timings_<time>.jsonl, under the name config.toml gave it.
+"""
+
+import argparse
+import json
+import queue
+import sys
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+
+import config as config_file
+from language import language_of
+from machine import (Allowed, Answer, Forget, Heard, Light, Mode, NotAllowed, PersonLost, PersonSeen, Quit, Say,
+                     SpokeDone, Stop, StopSpeaking, Tick, step)
+
+TICK_S = 0.25
+COMMANDS = {"/seen": PersonSeen, "/lost": PersonLost, "/allow": Allowed, "/deny": NotAllowed, "/quit": Stop}
+OUTPUT_DIR = Path(__file__).resolve().parents[2] / "outputs" / "socialize"
+
+
+class Timings:
+    """One JSON line per measured stage, also printed."""
+
+    def __init__(self, names: dict[str, str]):
+        now = datetime.now()
+        folder = OUTPUT_DIR / now.strftime("%Y-%m-%d")
+        folder.mkdir(parents=True, exist_ok=True)
+        self.path = folder / f"timings_{now.strftime('%H%M%S')}.jsonl"
+        self._file = self.path.open("x")
+        self._lock = threading.Lock()
+        self.log("config", "-", 0.0, stages=names)
+
+    def log(self, stage: str, name: str, seconds: float, **extra) -> None:
+        if stage != "config":
+            print(f"  ({stage} {name}: {seconds:.2f} s)")
+        line = {"t": round(time.time(), 3), "stage": stage, "name": name, "s": round(seconds, 3)} | extra
+        with self._lock:
+            self._file.write(json.dumps(line, ensure_ascii=False) + "\n")
+            self._file.flush()
+
+    def close(self) -> None:
+        self._file.close()
+
+
+class Speaker:
+    """Runs Say / Answer one at a time in its own thread (brain, then voice), so the main loop never blocks
+    and a cut-off can stop it. Puts SpokeDone on the event queue when a job finishes uncut."""
+
+    def __init__(self, stages, events: queue.Queue, timings: Timings):
+        self.stages = stages
+        self.events = events
+        self.timings = timings
+        self.jobs: queue.Queue = queue.Queue()
+        self.cancelled = threading.Event()
+        threading.Thread(target=self._work, daemon=True, name="speaker").start()
+
+    def start(self, job: Say | Answer, heard_at: float | None) -> None:
+        self.cancelled = threading.Event()
+        self.jobs.put((job, heard_at, self.cancelled))
+
+    def cut_off(self) -> None:
+        self.cancelled.set()
+        while not self.jobs.empty():
+            self.jobs.get_nowait()
+
+    def _work(self) -> None:
+        while True:
+            job, heard_at, cancelled = self.jobs.get()
+            try:
+                self._run(job, heard_at, cancelled)
+            except Exception as e:  # a failing stage must not kill the mode silently
+                print(f"  (speaker failed: {type(e).__name__}: {e})")
+                if not cancelled.is_set():
+                    self.events.put(SpokeDone())
+
+    def _run(self, job: Say | Answer, heard_at: float | None, cancelled: threading.Event) -> None:
+        names = self.stages.names
+        if isinstance(job, Answer):
+            self.stages.lights.show("thinking")
+            started = time.monotonic()
+            text = self.stages.brain.reply(job.heard)
+            self.timings.log("brain", names["brain"], time.monotonic() - started, heard=job.heard, reply=text)
+        else:
+            text = job.text
+        if cancelled.is_set():
+            return
+        language = language_of(text)
+        if language not in self.stages.voices:
+            language = "en"
+        voice = self.stages.voices[language]
+        if heard_at is not None:
+            self.timings.log("reply_delay", names["brain"], time.monotonic() - heard_at)
+        self.stages.lights.show("speaking")
+        started = time.monotonic()
+        voice.speak(text, cancelled)
+        self.timings.log("voice", names[f"voice_{language}"], time.monotonic() - started,
+                         language=language, chars=len(text), cut_off=cancelled.is_set())
+        if not cancelled.is_set():
+            self.events.put(SpokeDone())
+
+
+def read_stdin(events: queue.Queue) -> None:
+    for line in sys.stdin:
+        line = line.strip()
+        if line.startswith("/"):
+            command = COMMANDS.get(line)
+            if command is None:
+                print(f"  unknown command {line!r}; known: {' '.join(COMMANDS)}")
+            else:
+                events.put(command())
+        elif line:
+            events.put(Heard(line))
+    events.put(Stop())
+
+
+def run(stages, settings, timings: Timings) -> None:
+    events: queue.Queue = queue.Queue()
+    speaker = Speaker(stages, events, timings)
+
+    def heard(text: str) -> None:
+        print(f"heard: {text}")
+        events.put(Heard(text))
+
+    threading.Thread(target=read_stdin, args=(events,), daemon=True, name="stdin").start()
+    stages.ears.start(heard)
+    stages.gate.start(events.put)
+
+    mode = Mode()
+    stages.lights.show(mode.state)
+    last_heard_at = None
+    try:
+        while not mode.stopped:
+            try:
+                event = events.get(timeout=TICK_S)
+            except queue.Empty:
+                event = Tick()
+            now = time.monotonic()
+            if isinstance(event, Heard):
+                last_heard_at = now
+            before = mode.state
+            result = step(mode, event, now, settings)
+            mode = result.mode
+            if not isinstance(event, Tick) or result.actions:
+                change = f"{before} -> {mode.state}" if mode.state != before else mode.state
+                print(f"[{type(event).__name__}] {change}")
+            carry_out(result.actions, stages, speaker, last_heard_at)
+            if isinstance(event, SpokeDone) and mode.state == before:
+                stages.lights.show(mode.state)  # back from "speaking" to the state's own light
+    except KeyboardInterrupt:
+        carry_out(step(mode, Stop(), time.monotonic(), settings).actions, stages, speaker, None)
+
+
+def carry_out(actions, stages, speaker: Speaker, heard_at: float | None) -> None:
+    for action in actions:
+        match action:
+            case Say():
+                speaker.start(action, None)
+            case Answer():
+                speaker.start(action, heard_at)
+            case StopSpeaking():
+                speaker.cut_off()
+            case Light(state):
+                stages.lights.show(state)
+            case Forget():
+                stages.brain.forget()
+            case Quit():
+                pass
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--config", type=Path, metavar="FILE", help="a file laid over config.toml, e.g. offline.toml")
+    args = parser.parse_args()
+
+    config = config_file.load(args.config)
+    settings = config_file.settings_from(config)
+    opened = {}
+
+    def robot():
+        if "audio" not in opened:
+            from robot import H2Audio
+
+            opened["audio"] = H2Audio(config["robot"]["interface"])
+        return opened["audio"]
+
+    try:
+        stages = config_file.build_stages(config, robot)
+    except (ValueError, RuntimeError) as e:
+        sys.exit(f"can't start: {e}")
+    timings = Timings(stages.names)
+    print(__doc__.split("\n\n", 1)[1])
+    print("stages: " + ", ".join(f"{k}={v}" for k, v in stages.names.items()))
+    print(f"timings: {timings.path}\n")
+    try:
+        run(stages, settings, timings)
+    finally:
+        stages.lights.show("off")
+        timings.close()
+
+
+if __name__ == "__main__":
+    main()

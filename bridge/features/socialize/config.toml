@@ -1,0 +1,46 @@
+# Socialize mode on the robot. Every stage is picked here by name, never in code.
+# `--config offline.toml` lays another file over this one (no robot, no model).
+# A new stage = one class in stages.py + one line in its registry (EARS, BRAINS, VOICES, LIGHTS, GATES).
+
+[stages]
+gate = "always"        # always | (increment 3: fsm)
+ears = "unitree_asr"   # typed | unitree_asr   (typed text always counts as heard, whatever the ears)
+brain = "ollama"       # echo | ollama
+lights = "led"         # print | led
+voices = { en = "tts_maker", zh = "tts_maker" }   # per language; print | tts_maker
+
+[mode]
+greeting_words = ["hello", "hi", "hey", "good morning", "good afternoon", "perseus", "你好", "珀尔修斯"]
+goodbye_words = ["goodbye", "bye", "see you", "that's all", "再见", "拜拜"]
+notice_s = 2.0
+silence_s = 20.0
+greeting_text = "Hello, I'm Perseus. How can I help you?"
+farewell_text = "It was nice talking to you. Goodbye!"
+
+[robot]
+interface = "eth10"    # only used when a stage needs the robot
+
+[brain.ollama]
+model = "qwen3:32b"
+url = "http://127.0.0.1:11434/api/chat"
+temperature = 1.0
+keep_messages = 20
+prompt_file = "prompt.txt"
+
+[voice.tts_maker]
+speaker_ids = { en = 6, zh = 0 }   # 0 Chinese, 1 English documented; 6 picked by ear 2026-12-01
+
+[ears.unitree_asr]
+echo_guard_s = 1.0     # ignore speech recognised this soon after the robot stops talking
+min_letters = 2        # fewer latin letters / Chinese characters than this = noise
+
+[lights.led]
+# R, G, B per state
+off = [0, 0, 0]
+idle = [0, 0, 40]
+noticing = [0, 120, 255]
+greeting = [0, 255, 0]
+talking = [0, 0, 255]
+thinking = [255, 160, 0]
+speaking = [0, 255, 0]
+parting = [0, 255, 0]

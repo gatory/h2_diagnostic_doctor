@@ -1,0 +1,6 @@
+# No robot, no model: laid over config.toml by `run.py --config offline.toml`.
+[stages]
+ears = "typed"
+brain = "echo"
+lights = "print"
+voices = { en = "print", zh = "print" }

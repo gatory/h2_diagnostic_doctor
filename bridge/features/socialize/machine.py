@@ -1,0 +1,216 @@
+"""Socialize mode's state machine: (mode, event, now) -> (new mode, actions). Pure: no robot, no clock, no I/O.
+
+States:  off -> idle -> noticing -> greeting -> talking -> parting -> idle
+- off:      not allowed to run (the gate said no, or not asked yet); ignores everything but Allowed and Stop
+- idle:     allowed, nobody around
+- noticing: a person is seen; greets them after `notice_s` if they stay
+- greeting: saying hello; listens once it's said
+- talking:  a conversation; ends on a goodbye phrase, `silence_s` without speech, or the person leaving
+- parting:  saying goodbye; back to idle (conversation forgotten) once it's said
+
+NotAllowed and Stop cut off whatever is being said, from any state.
+Every change of state also emits Light(new state) so the driver can show it.
+The driver carries out the actions and feeds events back (SpokeDone after Say / Answer).
+"""
+
+from dataclasses import dataclass, field, replace
+
+from settings import Settings
+from words import mentions
+
+
+# Events: what happened.
+@dataclass(frozen=True)
+class Allowed:
+    pass
+
+
+@dataclass(frozen=True)
+class NotAllowed:
+    pass
+
+
+@dataclass(frozen=True)
+class PersonSeen:
+    pass
+
+
+@dataclass(frozen=True)
+class PersonLost:
+    pass
+
+
+@dataclass(frozen=True)
+class Heard:
+    text: str
+
+
+@dataclass(frozen=True)
+class SpokeDone:
+    pass
+
+
+@dataclass(frozen=True)
+class Tick:
+    pass
+
+
+@dataclass(frozen=True)
+class Stop:
+    pass
+
+
+Event = Allowed | NotAllowed | PersonSeen | PersonLost | Heard | SpokeDone | Tick | Stop
+
+
+# Actions: what the driver should do.
+@dataclass(frozen=True)
+class Say:
+    text: str
+
+
+@dataclass(frozen=True)
+class Answer:
+    """Ask the brain to reply to `heard`, then say the reply."""
+
+    heard: str
+
+
+@dataclass(frozen=True)
+class StopSpeaking:
+    pass
+
+
+@dataclass(frozen=True)
+class Light:
+    state: str
+
+
+@dataclass(frozen=True)
+class Forget:
+    """Drop the conversation so far (the next person starts fresh)."""
+
+
+@dataclass(frozen=True)
+class Quit:
+    pass
+
+
+Action = Say | Answer | StopSpeaking | Light | Forget | Quit
+
+STATES = ("off", "idle", "noticing", "greeting", "talking", "parting")
+SPEAKING_STATES = ("greeting", "parting")
+
+
+@dataclass(frozen=True)
+class Mode:
+    state: str = "off"
+    since: float = 0.0  # when this state was entered
+    last_activity: float = 0.0  # talking: when the person last spoke or the robot last finished speaking
+    replying: bool = False  # talking: an Answer is being said
+    stopped: bool = False
+
+
+@dataclass(frozen=True)
+class Step:
+    mode: Mode
+    actions: tuple[Action, ...] = field(default_factory=tuple)
+
+
+def step(mode: Mode, event: Event, now: float, settings: Settings) -> Step:
+    """The one transition function. A stopped mode ignores everything."""
+    if mode.stopped:
+        return Step(mode)
+    result = _transition(mode, event, now, settings)
+    if result.mode.state == mode.state:
+        return result
+    light = (Light(result.mode.state),)
+    if result.actions and isinstance(result.actions[-1], Quit):
+        return Step(result.mode, result.actions[:-1] + light + (Quit(),))
+    return Step(result.mode, result.actions + light)
+
+
+def _enter(mode: Mode, state: str, now: float, replying: bool = False, stopped: bool = False) -> Mode:
+    return replace(mode, state=state, since=now, last_activity=now, replying=replying, stopped=stopped)
+
+
+def _is_speaking(mode: Mode) -> bool:
+    return mode.state in SPEAKING_STATES or mode.replying
+
+
+def _transition(mode: Mode, event: Event, now: float, settings: Settings) -> Step:
+    cut_off = (StopSpeaking(),) if _is_speaking(mode) else ()
+
+    if isinstance(event, Stop):
+        return Step(_enter(mode, "off", now, stopped=True), cut_off + (Quit(),))
+
+    if mode.state == "off":
+        if isinstance(event, Allowed):
+            return Step(_enter(mode, "idle", now))
+        return Step(mode)
+    if isinstance(event, NotAllowed):
+        return Step(_enter(mode, "off", now), cut_off)
+
+    handler = _HANDLERS[mode.state]
+    return handler(mode, event, now, settings)
+
+
+def _start_from_words(mode: Mode, text: str, now: float, settings: Settings) -> Step:
+    """Someone spoke before a conversation: a greeting gets a greeting, anything else gets an answer."""
+    if mentions(text, settings.greeting_words):
+        return Step(_enter(mode, "greeting", now), (Answer(text),))
+    return Step(_enter(mode, "talking", now, replying=True), (Answer(text),))
+
+
+def _idle(mode: Mode, event: Event, now: float, settings: Settings) -> Step:
+    if isinstance(event, PersonSeen):
+        return Step(_enter(mode, "noticing", now))
+    if isinstance(event, Heard):
+        return _start_from_words(mode, event.text, now, settings)
+    return Step(mode)
+
+
+def _noticing(mode: Mode, event: Event, now: float, settings: Settings) -> Step:
+    if isinstance(event, PersonLost):
+        return Step(_enter(mode, "idle", now))
+    if isinstance(event, Heard):
+        return _start_from_words(mode, event.text, now, settings)
+    if isinstance(event, Tick) and now - mode.since >= settings.notice_s:
+        return Step(_enter(mode, "greeting", now), (Say(settings.greeting_text),))
+    return Step(mode)
+
+
+def _greeting(mode: Mode, event: Event, now: float, settings: Settings) -> Step:
+    if isinstance(event, SpokeDone):
+        return Step(_enter(mode, "talking", now))
+    return Step(mode)
+
+
+def _talking(mode: Mode, event: Event, now: float, settings: Settings) -> Step:
+    if isinstance(event, SpokeDone):
+        return Step(replace(mode, replying=False, last_activity=now))
+    if isinstance(event, PersonLost):
+        cut_off = (StopSpeaking(),) if mode.replying else ()
+        return Step(_enter(mode, "parting", now), cut_off + (Say(settings.farewell_text),))
+    if isinstance(event, Heard) and not mode.replying:
+        if mentions(event.text, settings.goodbye_words):
+            return Step(_enter(mode, "parting", now), (Answer(event.text),))
+        return Step(replace(mode, replying=True, last_activity=now), (Answer(event.text),))
+    if isinstance(event, Tick) and not mode.replying and now - mode.last_activity >= settings.silence_s:
+        return Step(_enter(mode, "parting", now), (Say(settings.farewell_text),))
+    return Step(mode)
+
+
+def _parting(mode: Mode, event: Event, now: float, settings: Settings) -> Step:
+    if isinstance(event, SpokeDone):
+        return Step(_enter(mode, "idle", now), (Forget(),))
+    return Step(mode)
+
+
+_HANDLERS = {
+    "idle": _idle,
+    "noticing": _noticing,
+    "greeting": _greeting,
+    "talking": _talking,
+    "parting": _parting,
+}
