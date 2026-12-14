@@ -1,8 +1,7 @@
 # Running the live server at boot (Jetson Thor)
 
 `bridge/deploy/h2-doctor.service` runs `h2-doctor server live` from boot, always on, and
-restarts it if it exits with an error. It never moves the robot: it subscribes to DDS, asks
-query-only getters, and takes the dashboard's harmless commands (speaker volume, light strip).
+restarts it if it exits with an error. It is read-only: it only subscribes to DDS.
 
 ## The service's own checkout
 

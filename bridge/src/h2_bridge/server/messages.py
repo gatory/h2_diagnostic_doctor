@@ -37,7 +37,7 @@ one browser's command, to it alone (control/requests.py has both command and rep
         "findings": [{"rule": "joint_limits", "subject": "L_knee", "status": "warn",
                       "message": "...", "value": -0.118, "limit": -0.087, "since": ...}, ...]},
      "controls": {                            # the Features tab's controls (CommandDesk.state()), or null
-        "enabled": true,                      # commands accepted: a live bridge (false on a replay)
+        "enabled": true,                      # commands accepted (with the key): live and a key is set
         "off_reason": null | "...",           # why not, in words
         "busy": 0,                            # commands waiting or running
         "volume": {"value": 60, "code": 0, "age_s": 1.2} | null,   # asked every 2 s; value = last good

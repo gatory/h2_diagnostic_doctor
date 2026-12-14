@@ -113,11 +113,15 @@ you speak -> Unitree's ASR (PC1) -> rt/audio_msg (text)
 
 ## From the dashboard (Features tab, 2026-12-09)
 
-The bridge can set the speaker volume and the light strip colour from the dashboard's **Features** tab. Speaking and the chat stay in the scripts above. Any browser connected to `server live` (the boot service included) may send them; there's no command key for now (a research robot, and these commands never move it; the key is kept on branch `feat/command_key`, to merge back when wanted). A replay takes no commands.
+The bridge can set the speaker volume and the light strip colour from the dashboard's **Features** tab. Speaking and the chat stay in the scripts above. Commands are off unless the bridge has a key:
 
 ```bash
-uv run h2-doctor server live          # prints "Commands: on (volume and light strip, ...)"
+# on the Thor, once: a key of 8+ characters in bridge/.env (git-ignored)
+echo 'H2_COMMAND_KEY=pick-something-long' >> ~/dev/h2_diagnostic_doctor/bridge/.env
+uv run h2-doctor server live          # prints "Commands: on ..." (or "off" without a key)
 ```
+
+In the dashboard, type the same key in **Settings → Commands** (saved in that browser only), then use **Features**.
 
 | Control | Sends | Notes |
 |---|---|---|

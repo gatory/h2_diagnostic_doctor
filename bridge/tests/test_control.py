@@ -1,4 +1,4 @@
-"""The command path's layers, each on its own: transport format, service, log. No robot, no server.
+"""The command path's layers, each on its own: transport format, auth, service, log. No robot, no server.
 
 The whole desk (all layers together, through the WebSocket server) is tested in test_commands.py.
 """
@@ -7,13 +7,17 @@ import json
 import time
 
 from fakes import FakeGateway
+from h2_bridge.control.auth import KeyCheck
 from h2_bridge.control.log import CommandLog
 from h2_bridge.control.requests import MAX_ID, Reply, Request, parse_command
 from h2_bridge.control.service import CommandService
 from h2_bridge.utils import output_paths
 
-def request(name="set_volume", args=None, cid="c1", who="test"):
-    return Request(cid, name, {"volume": 30} if args is None else args, who)
+KEY = "test-key-1234"
+
+
+def request(name="set_volume", args=None, key=KEY, cid="c1", who="test"):
+    return Request(cid, name, {"volume": 30} if args is None else args, key, who)
 
 
 class Outcomes:
@@ -37,9 +41,9 @@ class Outcomes:
 
 
 def test_parse_command_keeps_the_shape_and_ignores_the_rest():
-    text = json.dumps({"type": "command", "id": "c9", "key": "from-an-older-dashboard", "name": "set_led", "args": {"r": 1}})
+    text = json.dumps({"type": "command", "id": "c9", "key": KEY, "name": "set_led", "args": {"r": 1}})
     req = parse_command(text, "10.0.0.5:5000")
-    assert (req.id, req.name, req.args, req.who) == ("c9", "set_led", {"r": 1}, "10.0.0.5:5000")
+    assert (req.id, req.name, req.args, req.key, req.who) == ("c9", "set_led", {"r": 1}, KEY, "10.0.0.5:5000")
     for other in ("not json", "[1]", json.dumps({"type": "hello"})):
         assert parse_command(other, "x") is None
 
@@ -49,13 +53,29 @@ def test_parse_command_trims_long_ids_and_names():
     assert req.id is None and len(req.name) == MAX_ID and req.args == {}
 
 
+def test_the_key_never_shows_in_a_requests_repr():
+    assert KEY not in repr(request())
+
+
 def test_reply_to_json():
     assert json.loads(Reply("c1", "set_volume", "done", code=0, seconds=0.5).to_json()) == {
         "type": "reply", "protocol": 1, "id": "c1", "name": "set_volume", "status": "done",
         "error": "", "code": 0, "seconds": 0.5}
 
 
-# ---------------------------------------------------------------- Service (fake gateway)
+# ---------------------------------------------------------------- Auth
+
+
+def test_key_check():
+    assert KeyCheck(None).off_reason and "off" in KeyCheck(None).refusal(request())
+    check = KeyCheck(KEY)
+    assert check.off_reason is None
+    assert check.refusal(request()) is None
+    assert "wrong command key" in check.refusal(request(key="nope-nope"))
+    assert "wrong command key" in check.refusal(request(key=None))
+
+
+# ---------------------------------------------------------------- Service (fake gateway, no auth)
 
 
 def test_service_runs_a_good_command_through_the_gateway():

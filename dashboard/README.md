@@ -21,7 +21,8 @@ recording) or `uv run h2-doctor server live`. Settings → Bridge says where the
 (`ws://localhost:8765`, e.g. a local replay). The choice is remembered in the browser; the page retries
 every 2 s. `?bridge=ws://<host>:<port>` in the page's URL overrides it.
 
-The **Features** tab sends commands (speaker volume, light strip colour; see `docs/voice.md`). It needs `server live` (any connected browser may send them; a replay takes none). There's no command key for now: it's kept on branch `feat/command_key`.
+The **Features** tab sends commands (speaker volume, light strip colour; see `docs/voice.md`). It needs `server live` with `H2_COMMAND_KEY` set on the bridge, and the same key in
+Settings → Commands (kept in this browser only).
 
 ## Layout
 
@@ -64,7 +65,8 @@ src/
                           No list of passing rules yet: the bridge doesn't send one
   ui/settings/            the Settings tab: bridge address (AddressField: Robot / This computer, Thor IP;
                           settings.ts = useBridgeAddress(), the one way to change the bridge URL, called once in
-                          App.tsx), theme, connection info; controls.tsx = shared Row and
+                          App.tsx), command key (CommandKeyField; commandKey.ts = useCommandKey(), called once
+                          in App.tsx, localStorage only), theme, connection info; controls.tsx = shared Row and
                           Segmented
   ui/features/            the Features tab: controls for bridge/features/, sent as commands through the bridge
                           (BridgeClient.send). VoiceSection (volume, light strip); useCommand.ts = one control's send + last reply; parts.tsx = layout

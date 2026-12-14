@@ -1,4 +1,4 @@
-"""Commands from the dashboard: the allowlist, one at a time, replies to the sender only. No robot."""
+"""Commands from the dashboard: the allowlist, the key, one at a time, replies to the sender only. No robot."""
 
 import json
 import threading
@@ -9,9 +9,12 @@ from websockets.sync.client import connect
 
 from h2_bridge.robot_commands import COMMANDS, CommandError, RobotCommands, check
 from h2_bridge.robot_queries import RobotQueries, volume_of
+from h2_bridge.control.command_key import BadKeyError, key_matches, load_key
 from h2_bridge.control.desk import CommandDesk
 from h2_bridge.control.service import MAX_WAITING
 from h2_bridge.server.ws_server import WebSocketServer
+
+KEY = "test-key-1234"
 
 
 class FakeAudio:
@@ -62,13 +65,13 @@ class Replies:
         return self.got
 
 
-def command(name, args, cid="c1"):
-    return json.dumps({"type": "command", "id": cid, "name": name, "args": args})
+def command(name, args, key=KEY, cid="c1"):
+    return json.dumps({"type": "command", "id": cid, "key": key, "name": name, "args": args})
 
 
-def make_desk(live=True, audio=None, log=None, **kwargs):
+def make_desk(key=KEY, live=True, audio=None, log=None, **kwargs):
     audio = audio or FakeAudio()
-    desk = CommandDesk(live, robot=RobotCommands(client=audio),
+    desk = CommandDesk(key, live, robot=RobotCommands(client=audio),
                        queries=RobotQueries(clients={"voice": audio}), log=log, **kwargs)
     return desk, audio
 
@@ -122,40 +125,62 @@ def test_volume_of_reads_the_sdks_shapes():
     assert volume_of(RobotQueries(clients={"voice": FakeAudio(code=3104)}).ask("volume")) is None
 
 
+# ---------------------------------------------------------------- The key
+
+
+def test_key_from_environment_or_env_file(tmp_path):
+    env = tmp_path / ".env"
+    assert load_key({}, env) is None  # nothing set: commands off
+    env.write_text('# comment\nexport H2_COMMAND_KEY="from-the-file"\n')
+    assert load_key({}, env) == "from-the-file"
+    assert load_key({"H2_COMMAND_KEY": "from-the-environment"}, env) == "from-the-environment"
+    with pytest.raises(BadKeyError):
+        load_key({"H2_COMMAND_KEY": "short"}, env)
+
+
+def test_key_matches():
+    assert key_matches(KEY, KEY)
+    assert not key_matches("wrong", KEY)
+    assert not key_matches(None, KEY)
+    assert not key_matches(KEY, None)  # no key on the bridge: nothing matches
+
+
 # ---------------------------------------------------------------- CommandDesk
 
 
-def test_a_live_desk_takes_commands_without_a_key():
-    desk, audio = make_desk()
+def test_commands_are_off_without_a_key():
+    desk, audio = make_desk(key=None)
     with desk:
         replies = Replies()
         desk.submit(command("set_volume", {"volume": 30}), replies, "test")
         (reply,) = replies.wait()
-    assert reply["status"] == "done"
-    assert ("SetVolume", 30) in audio.calls
-    assert desk.state()["enabled"] is True and desk.state()["off_reason"] is None
+    assert reply["status"] == "refused" and "H2_COMMAND_KEY" in reply["error"]
+    assert ("SetVolume", 30) not in audio.calls
+    assert desk.state()["enabled"] is False
 
 
 def test_commands_are_off_on_a_replay():
-    desk = CommandDesk(live=False)
+    desk = CommandDesk(KEY, live=False)
     replies = Replies()
     desk.submit(command("set_volume", {"volume": 30}), replies, "test")
     assert replies.wait()[0]["status"] == "refused"
     assert desk.state()["enabled"] is False and "replay" in desk.state()["off_reason"]
 
 
-def test_unknown_name_and_bad_args_are_refused_and_logged():
+def test_wrong_key_unknown_name_and_bad_args_are_refused():
     log = []
     desk, audio = make_desk(log=log.append)
     with desk:
         replies = Replies()
+        desk.submit(command("set_volume", {"volume": 30}, key="nope-nope"), replies, "test")
         desk.submit(command("SetFsmId", {"id": 4}), replies, "test")
         desk.submit(command("set_volume", {"volume": 300}), replies, "test")
-        got = replies.wait(2)
-    assert [r["status"] for r in got] == ["refused"] * 2
-    assert "unknown command" in got[0]["error"]
+        got = replies.wait(3)
+    assert [r["status"] for r in got] == ["refused"] * 3
+    assert "key" in got[0]["error"] and "unknown command" in got[1]["error"]
     assert not any(call[0] == "SetVolume" for call in audio.calls)
-    assert len(log) == 2
+    assert len(log) == 3 and all("key" not in entry or entry.get("key") is None for entry in log)
+    assert KEY not in json.dumps(log)  # the key is never logged
 
 
 def test_a_command_runs_and_the_volume_follows():

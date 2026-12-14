@@ -162,7 +162,7 @@ export type Snapshot = {
 
 /** The Features tab's controls: CommandDesk.state() in bridge/src/h2_bridge/server/commands.py. */
 export type Controls = {
-  enabled: boolean // commands accepted: a live bridge (false on a replay)
+  enabled: boolean // commands accepted (with the key): a live bridge with H2_COMMAND_KEY set
   off_reason: string | null // why not, in words
   busy: number // commands waiting or running on the bridge
   volume: { value: number | null; code: number; age_s: number | null } | null // asked every 2 s; value = last good
@@ -197,6 +197,7 @@ export type CommandName = keyof CommandArgs
 export type CommandMessage<N extends CommandName = CommandName> = {
   type: 'command'
   id: string // echoed in the reply
+  key: string // the command key from Settings
   name: N
   args: CommandArgs[N]
 }

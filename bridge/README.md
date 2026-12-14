@@ -188,13 +188,13 @@ uv run h2-doctor server replay FILE -s 4             # a given recording, 4x fas
 uv run h2-doctor server --port 9000 --rate 10 live   # server options go before live/replay
 ```
 
-It runs the same poll loop as `watch`, with the snapshot builder, checkup and a publisher, and sends each connected browser one complete message per poll: the whole `Snapshot` (including `fsm`, the robot's FSM state, which drives the dashboard's gear row) plus checkup's verdicts (`src/h2_bridge/server/messages.py` is the format; `dashboard/src/bridge/protocol.ts` mirrors it). It polls at `--rate` (30 Hz by default, `SERVER_DEFAULTS` in `constants.py`), not the usual 4 Hz, so the 3D robot moves smoothly. A slow browser gets the newest message, never a queue, and one that connects late gets it at once. Browsers can also send commands (the Features tab's volume and light strip), from any connected browser (no command key for now; it's kept on branch `feat/command_key`), handled by `control/`. With `--relay [URL]` it also asks the camera relay how the cameras are, for checkup's camera rule. On the Thor it runs at boot as a systemd service: `docs/deploy.md`.
+It runs the same poll loop as `watch`, with the snapshot builder, checkup and a publisher, and sends each connected browser one complete message per poll: the whole `Snapshot` (including `fsm`, the robot's FSM state, which drives the dashboard's gear row) plus checkup's verdicts (`src/h2_bridge/server/messages.py` is the format; `dashboard/src/bridge/protocol.ts` mirrors it). It polls at `--rate` (30 Hz by default, `SERVER_DEFAULTS` in `constants.py`), not the usual 4 Hz, so the 3D robot moves smoothly. A slow browser gets the newest message, never a queue, and one that connects late gets it at once. Browsers can also send commands (the Features tab's volume and light strip), only with a command key set (`H2_COMMAND_KEY`; without one the server is read-only) and handled by `control/`. With `--relay [URL]` it also asks the camera relay how the cameras are, for checkup's camera rule. On the Thor it runs at boot as a systemd service: `docs/deploy.md`.
 
 `--foxglove` (a spike, the Foxglove trial) also serves the same data to Foxglove on `ws://localhost:8766`; it needs the `foxglove-sdk` dev dependency (`uv sync`).
 
 ### `motion_tests/`: scripts that move the robot
 
-Not part of `h2-doctor`, which only listens, asks query-only getters, and (from `server live`) sets the speaker volume and light strip. These standalone scripts **send commands that move the robot**:
+Not part of `h2-doctor`, which only listens, asks query-only getters, and (from `server live`, with a command key) sets the speaker volume and light strip. These standalone scripts **send commands that move the robot**:
 
 ```bash
 uv run python motion_tests/head_lowcmd.py --dry-run   # print the planned head targets, no robot
@@ -299,8 +299,8 @@ src/h2_bridge/
                     #   publisher.py = SnapshotPublisher (a consumer): one message per poll, skipped with no clients
                     #   foxglove_publisher.py = FoxglovePublisher: SPIKE, the same data to Foxglove (--foxglove)
   control/          # the dashboard's commands, in layers (WebSocket only):
-                    #   requests.py = the message format; service.py = one at a time
-                    #   log.py = one line per command in outputs/commands/
+                    #   requests.py = the message format; auth.py = the command key check; service.py = one at a time
+                    #   command_key.py = H2_COMMAND_KEY; log.py = one line per command in outputs/commands/
                     #   desk.py = CommandDesk: puts them together; setup.py = builds the desk for `server live`
   robot/            # robot facts, plain data (no telemetry imports):
                     #   joints.py  = body and hand slots -> joint names and limits
