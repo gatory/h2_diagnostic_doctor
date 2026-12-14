@@ -1,9 +1,9 @@
 """CommandLog: every command as one JSON line in outputs/commands/<date>/commands_<time>_<iface>.jsonl.
 
     log = CommandLog("eth10", echo=print_one)   # echo(entry): also show it (the CLI's console line)
-    desk = CommandDesk(key, live=True, ..., log=log)
+    desk = CommandDesk(live=True, ..., log=log)
 
-The file is made at the first command (none: no file). An entry never holds the key (desk.py builds it).
+The file is made at the first command (none: no file). Each entry is built by desk.py.
 """
 
 import json

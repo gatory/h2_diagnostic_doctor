@@ -8,9 +8,8 @@ Both run the one poll loop with the snapshot builder, checkup and the
 SnapshotPublisher, at --rate polls (and messages) a second. This module only
 parses arguments and picks the source; the server is h2_bridge.server.
 
-`server live` also takes the dashboard's commands (h2_bridge/control/) when a
-command key is set (H2_COMMAND_KEY, in the environment or bridge/.env); without
-one, and always on a replay, every command is refused.
+`server live` also takes the dashboard's commands (h2_bridge/control/) from any
+connected browser; on a replay every command is refused.
 """
 
 import argparse
@@ -30,9 +29,8 @@ Each message is one complete snapshot plus checkup's verdicts (see
 h2_bridge/server/messages.py).
 
 Commands from the dashboard (speaker volume, light strip colour) are
-accepted only by `server live`, only with H2_COMMAND_KEY set (environment or
-bridge/.env, 8+ characters), and only from a browser that sends the same key.
-Each one is logged to outputs/commands/. Without a key: read-only.
+accepted only by `server live`, from any connected browser (no key: a research
+robot). Each one is logged to outputs/commands/.
 """
 
 
@@ -69,7 +67,7 @@ def register(commands):
         help="Serve the robot's core topics",
         description="Subscribe to the core topics and serve them until Ctrl-C. Needs the robot's "
                     "network (see the global --iface / --domain). Takes the dashboard's commands "
-                    "only if H2_COMMAND_KEY is set; read-only otherwise.",
+                    "(speaker volume, light strip).",
     )
     add_relay_option(live)
     live.set_defaults(func=_cmd_live)

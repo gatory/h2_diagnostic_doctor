@@ -1,6 +1,6 @@
-"""CommandDesk: puts the layers together. A browser's text goes parse -> auth -> service.
+"""CommandDesk: puts the layers together. A browser's text goes parse -> replay check -> service.
 
-    desk = CommandDesk(key, live=True, robot=RobotCommands(), queries=RobotQueries(services=("voice",)),
+    desk = CommandDesk(live=True, robot=RobotCommands(), queries=RobotQueries(services=("voice",)),
                        log=CommandLog("eth10")).start()
     server = WebSocketServer(host, port, on_message=desk.submit)
     desk.state()          # the "controls" part of each snapshot message (server/messages.py)
@@ -8,12 +8,11 @@
 
 Names: robot_commands.COMMANDS (set_volume, set_led). Anything a browser sends that isn't a
 command message is ignored. Every command, refused ones too, is replied to (to the browser
-that sent it) and logged, never with its key: _finish() is the one place both happen.
+that sent it) and logged: _finish() is the one place both happen.
 """
 
 import time
 
-from h2_bridge.control.auth import KeyCheck
 from h2_bridge.control.requests import Reply, parse_command
 from h2_bridge.control.service import CommandService
 
@@ -25,8 +24,6 @@ class CommandDesk:
 
     Parameters
     ----------
-    key : str | None
-        The command key (command_key.load_key()); None: every command is refused.
     live : bool
         False on a replay: no robot, so every command is refused and nothing is polled.
     robot : RobotCommands | None
@@ -37,9 +34,8 @@ class CommandDesk:
         log(entry): one dict per command (t, who, id, name, args, status, code, error, seconds); log.CommandLog.
     """
 
-    def __init__(self, key, live, robot=None, queries=None, log=None, robot_error=None, clock=time.time):
+    def __init__(self, live, robot=None, queries=None, log=None, robot_error=None, clock=time.time):
         self._live = live
-        self._auth = KeyCheck(key)
         self._log = log or (lambda entry: None)
         self._clock = clock
         self._service = CommandService(robot, queries, self._finish, robot_error=robot_error, clock=clock)
@@ -50,8 +46,8 @@ class CommandDesk:
 
     @property
     def off_reason(self):
-        """Why commands are refused, in words; None when they're accepted (with the key)."""
-        return REPLAY_OFF if not self._live else self._auth.off_reason
+        """Why commands are refused, in words; None when they're accepted."""
+        return REPLAY_OFF if not self._live else None
 
     # ------------------------------------------------------------ Lifetime (main thread)
 
@@ -80,12 +76,9 @@ class CommandDesk:
             self.take(request, reply)
 
     def take(self, request, reply):
-        """One Request: refused at once (off, or auth says no), or handed to the service."""
+        """One Request: refused at once on a replay, or handed to the service."""
         if not self._live:
             return self._finish(request, reply, "refused", f"commands are off: {REPLAY_OFF}")
-        refusal = self._auth.refusal(request)
-        if refusal:
-            return self._finish(request, reply, "refused", refusal)
         self._service.take(request, reply)
 
     # ------------------------------------------------------------ Any thread

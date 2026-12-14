@@ -170,7 +170,7 @@ def test_controls_are_null_without_a_desk_and_sent_with_one():
 
     source, builder, checkup = _judged()
     assert snapshot_message(builder.snapshot(source.now()), checkup, live=False)["controls"] is None
-    controls = CommandDesk(None, live=False).state()
+    controls = CommandDesk(live=False).state()
     msg = snapshot_message(builder.snapshot(source.now()), checkup, live=False, controls=controls)
     assert msg["controls"]["enabled"] is False and msg["controls"]["off_reason"]
     json.dumps(msg, allow_nan=False)

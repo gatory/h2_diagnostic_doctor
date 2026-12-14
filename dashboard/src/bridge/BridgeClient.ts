@@ -3,7 +3,7 @@
 //
 //   const client = new BridgeClient('ws://172.16.68.113:8765')  // the url comes from useBridgeAddress()
 //   const stop = client.subscribe(() => draw(client.latest))   // after every message / state change
-//   const reply = await client.send('set_volume', { volume: 40 }, key)  // a command; only we get the reply
+//   const reply = await client.send('set_volume', { volume: 40 })  // a command; only we get the reply
 //   client.close()
 
 import { PROTOCOL, type CommandArgs, type CommandName, type ReplyMessage, type SnapshotMessage } from './protocol'
@@ -57,7 +57,7 @@ export class BridgeClient {
 
   /** Send a command to the bridge. Always resolves (never rejects): with the bridge's reply, or with a
    *  'refused' reply made here when it couldn't be sent or no reply came. */
-  send<N extends CommandName>(name: N, args: CommandArgs[N], key: string): Promise<ReplyMessage> {
+  send<N extends CommandName>(name: N, args: CommandArgs[N]): Promise<ReplyMessage> {
     const id = `c${this.nextId++}`
     const local = (error: string): ReplyMessage =>
       ({ type: 'reply', protocol: PROTOCOL, id, name, status: 'refused', error, code: null, seconds: null })
@@ -72,7 +72,7 @@ export class BridgeClient {
         window.clearTimeout(timer)
         resolve(reply)
       })
-      socket.send(JSON.stringify({ type: 'command', id, key, name, args }))
+      socket.send(JSON.stringify({ type: 'command', id, name, args }))
     })
   }
 

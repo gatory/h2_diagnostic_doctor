@@ -8,30 +8,29 @@ import { useCallback, useState } from 'react'
 import type { BridgeClient } from '../../bridge/BridgeClient'
 import type { CommandArgs, CommandName, ReplyMessage } from '../../bridge/protocol'
 
-/** What every control needs to send: the client, the key, and whether commands are possible now. */
+/** What every control needs to send: the client, and whether commands are possible now. */
 export type CommandContext = {
   client: BridgeClient | null
-  commandKey: string | null
-  ready: boolean // connected, a live bridge that takes commands, and a key saved
+  ready: boolean // connected to a live bridge that takes commands
 }
 
 export function useCommand<N extends CommandName>(ctx: CommandContext, name: N) {
   const [sending, setSending] = useState(false)
   const [reply, setReply] = useState<ReplyMessage | null>(null)
-  const { client, commandKey, ready } = ctx
+  const { client, ready } = ctx
   const send = useCallback(
     async (args: CommandArgs[N]): Promise<ReplyMessage | null> => {
-      if (!client || !commandKey || !ready) return null
+      if (!client || !ready) return null
       setSending(true)
       try {
-        const answer = await client.send(name, args, commandKey)
+        const answer = await client.send(name, args)
         setReply(answer)
         return answer
       } finally {
         setSending(false)
       }
     },
-    [client, commandKey, ready, name],
+    [client, ready, name],
   )
   return { send, sending, reply }
 }

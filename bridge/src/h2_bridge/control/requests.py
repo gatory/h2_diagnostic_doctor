@@ -2,21 +2,21 @@
 
 A browser sends (one JSON text message):
 
-    {"type": "command", "id": "c12", "key": "<H2_COMMAND_KEY>", "name": "set_volume", "args": {"volume": 60}}
+    {"type": "command", "id": "c12", "name": "set_volume", "args": {"volume": 60}}
 
 and gets one reply, to it alone (never broadcast):
 
     {"type": "reply", "protocol": 1, "id": "c12", "name": "set_volume",
      "status": "done" | "failed" | "refused", "error": "", "code": 0 | null, "seconds": 0.04}
 
-  refused  never reached the robot: commands off (no key / a replay), wrong key, unknown name,
+  refused  never reached the robot: commands off (a replay), unknown name,
            bad args, or too many waiting (service.MAX_WAITING)
   failed   the robot answered with an RPC error (`code`, robot_queries.ERROR_NAMES)
   done     the robot accepted it (code 0)
 """
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from h2_bridge.server.messages import PROTOCOL
 
@@ -30,7 +30,6 @@ class Request:
     id: str | None  # the browser's id for it (echoed in the reply); None if missing or too long
     name: str  # as sent, at most MAX_ID characters
     args: object  # as sent; the service checks them
-    key: object = field(repr=False)  # as sent; only auth reads it, it's never logged or shown
     who: str = ""  # the browser's address
 
 
@@ -63,4 +62,4 @@ def parse_command(text, who):
     cid = message.get("id")
     cid = cid if isinstance(cid, str) and len(cid) <= MAX_ID else None
     name = str(message.get("name"))[:MAX_ID]
-    return Request(cid, name, message.get("args", {}), message.get("key"), who)
+    return Request(cid, name, message.get("args", {}), who)
