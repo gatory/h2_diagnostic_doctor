@@ -38,7 +38,8 @@ On the Thor, from the **service's worktree** root (`~/dev/h2-doctor-service`), w
 ```bash
 cd ~/dev/h2-doctor-service
 BRIDGE="$(pwd)/bridge"
-CYCLONEDDS_HOME="/path/to/cyclonedds/install"     # the value in bridge/.envrc
+CYCLONEDDS_HOME="/path/to/cyclonedds/install"     # the value in your main checkout's bridge/.envrc
+ls "$CYCLONEDDS_HOME/lib/libddsc.so"               # must exist: a blank or wrong path breaks the service
 
 sed -e "s|@USER@|$USER|g" \
     -e "s|@BRIDGE@|$BRIDGE|g" \
@@ -50,6 +51,8 @@ sudo systemctl enable --now h2-doctor    # start now and at every boot
 ```
 
 After changing the template, run the same commands again (the installed copy doesn't follow the repo).
+`bridge/.envrc` is local (not in git), so the worktree has none: type the path, don't read it from
+there (2026-12-14: reading it gave a blank path and the service failed with `lib/libddsc.so`).
 Check with `systemctl is-enabled h2-doctor` (should say `enabled`): on 2026-12-03 it was found
 `disabled`, so it wouldn't have started at the next boot.
 
