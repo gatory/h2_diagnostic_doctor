@@ -311,7 +311,8 @@ src/h2_bridge/
                     #   inputs.py  = the inputs worth building on, by sense (INPUT_GROUPS), for the catalog
   robot_queries.py  # query-only Unitree service calls (RobotQueries.ask, allowlist in QUERIES, SERVICE_NAMES)
   robot_commands.py # the harmless commands (set_volume, set_led), only for control/
-  dds_setup.py      # shared DDS setup (init_dds, thread-safe; make_participant)
+  dds_setup.py      # shared DDS setup (init_dds, thread-safe; make_participant); applies sdk_fixes first
+  sdk_fixes.py      # fixes for unitree_sdk2py bugs, in our process only (docs/robot_findings.md, "SDK bug")
   utils/            # small shared helpers (no DDS, no argparse):
                     #   msg_to_dict.py = SDK message -> plain dict (msg_to_dict)
                     #   output_paths.py = paths for saved files (outputs/<group>/<date>/...)

@@ -119,6 +119,25 @@ From `h2-doctor discovery modes` (query-only getters, `bridge/src/h2_bridge/robo
 - **Not readable from Python as sent** (2026-12-11, the catalog's "not in the Python SDK" mark): `rt/lf/sportmodestate`'s writer sends `unitree_hg::msg::dds_::SportModeState_`, which `unitree_sdk2py` has no class for (only `unitree_go`'s, which one reader uses); `rt/dog_imu_raw` is `sensor_msgs::msg::dds_::Imu_`, also not in the SDK.
 - *Open:* is there a query that names development mode directly? (CheckMode says "ai" in both.)
 
+## SDK bug: a request that times out is never forgotten (found 2026-12-10, fixed 2026-12-14)
+
+In `unitree_sdk2py` 1.0.1 (`unitree_sdk2py/rpc/request_future.py`). Every RPC request (`GetFsmId`, `GetVolume`, ...) puts a *future* (the place its answer will go) on a waiting list, keyed by request id. An answer takes it off. On a timeout, the SDK means to take it off too (`client_base.py` calls `RemoveFuture`), but `RequestFutureQueue.Remove` checks the wrong name:
+
+```python
+def Remove(self, requestId: int):
+    with self.__lock:
+        if id in self.__data:            # Python's built-in id(), never a key: should be requestId
+            self.__data.pop(requestId)
+```
+
+So every request that times out stays on the list for as long as the program runs, about **1.5 KB each** (measured). It adds up when nothing answers: in development mode the FSM poller's `fsm_id` fails every second (3102, see above), about **130 MB a day** for the boot service; `GetVolume` every 2 s leaks the same way when the voice service doesn't answer. Answered requests are fine.
+
+- **Reproduce** (from `bridge/`, no robot needed): `RequestFutureQueue()`, `Set(7, RequestFuture())`, `Remove(7)`, then `Get(7)` still returns the future.
+- **Our fix:** `bridge/src/h2_bridge/sdk_fixes.py` replaces `Remove` with a working one, in our process only (the SDK checkout is unchanged). `init_dds()` applies it before any RPC client exists, so everything in `h2_bridge` gets it. It first checks that `Remove` is still broken, so it does nothing once Unitree fixes the SDK. Tests: `bridge/tests/test_sdk_fixes.py`.
+- **Not covered:** the standalone scripts in `bridge/features/` and `bridge/motion_tests/` don't call `init_dds()`, so they still leak on timeouts (they run for minutes, not days).
+- **When Unitree updates the SDK:** if their `Remove` works, delete `fix_request_future_remove()` and its call in `dds_setup.py` (and the tests). Not reported upstream (decided 2026-12-14).
+- *Open:* confirm on the robot that memory stays flat (`server live` in development mode, `ps -o rss= -p <pid>` over ~10 minutes).
+
 ## Battery, main board and hand IMU fields: what's settled (2026-12-07)
 
 Hands, battery and main board aren't in Unitree's SDK docs (see "Official LowState_ field meanings"), so these come from watching the robot with the dashboard's Telemetry tab. Its "Unknowns" section (`dashboard/src/ui/telemetry/unknowns.ts`) keeps the list of what is still open, with a guess and a test for each.

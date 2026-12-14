@@ -54,6 +54,10 @@ def init_dds(interface, domain_id):
 
         from unitree_sdk2py.core.channel import ChannelFactoryInitialize
 
+        from h2_bridge.sdk_fixes import fix_request_future_remove
+
+        fix_request_future_remove()  # before any RPC client: every RPC user needs init_dds() first
+
         try:
             ChannelFactoryInitialize(domain_id, interface)
         except Exception as e:
