@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Mime's pose model (npm run models), ~9 MB
+public/mediapipe/
