@@ -170,9 +170,11 @@ tracking), shares one capture between viewers, and stops it 3 s after the last o
 (`LINGER_S` in `relay.py`). A `POST /check` opens every camera briefly to measure it; `GET /health`
 only reads the last numbers. So with no camera on screen, no camera runs.
 
-The bridge doesn't ask the relay yet: `h2-doctor.service` still runs `server live` without `--relay`.
-Add `--relay` to its `ExecStart` (after `live`) once the camera check has been tried on the robot
-(backlog, "Camera check at startup").
+`h2-doctor.service` runs `server live --relay` (since 2026-12-14): the bridge asks the relay how the
+cameras are (`POST /check` once, then `GET /health` every 5 s), for checkup's `cameras` rule and the
+dashboard's Camera health pane. Without the camera services installed, that rule just warns
+"camera relay" and everything else works; to drop it, remove `--relay` from the installed unit's
+`ExecStart` and restart.
 
 ### Before installing: check two things by hand (once)
 
