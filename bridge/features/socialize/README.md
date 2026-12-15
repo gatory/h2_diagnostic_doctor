@@ -8,7 +8,7 @@ uv run python features/socialize/run.py                                         
 uv run pytest features/socialize/tests                                               # from bridge/
 ```
 
-On the robot it needs the mic on (wake-up mode, L1+L2 on the remote, see `docs/voice.md`) and Ollama running with the model named in `config.toml`.
+On the robot it needs the mic on (wake-up mode, L1+L2 on the remote, see `docs/voice.md`) and Ollama running with the model named in `config.toml`. With `brain = "vllm"` it needs a vLLM server instead (port 8000; not installed on the Thor yet).
 
 ## Turning it on and off
 

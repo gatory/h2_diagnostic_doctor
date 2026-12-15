@@ -5,7 +5,7 @@
 [stages]
 gate = "remote"        # always | remote
 ears = "unitree_asr"   # typed | unitree_asr   (typed text always counts as heard, whatever the ears)
-brain = "ollama"       # echo | ollama
+brain = "ollama"       # echo | ollama | vllm
 lights = "led"         # print | led
 voices = { en = "tts_maker", zh = "tts_maker" }   # per language; print | tts_maker
 
@@ -30,6 +30,14 @@ model = "qwen3:32b"
 url = "http://127.0.0.1:11434/api/chat"
 temperature = 1.0
 keep_messages = 20
+prompt_file = "prompt.txt"
+
+[brain.vllm]
+# model = "..."        # left out: whichever model vLLM is serving
+url = "http://127.0.0.1:8000/v1"
+temperature = 1.0
+keep_messages = 20
+max_tokens = 300       # a longer reply is cut short
 prompt_file = "prompt.txt"
 
 [voice.tts_maker]

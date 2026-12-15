@@ -55,7 +55,7 @@ def test_one_language_can_have_its_own_voice():
 def test_unknown_stage_name_says_what_is_known():
     config = config_file.load(HERE / "offline.toml")
     config["stages"]["brain"] = "hal9000"
-    with pytest.raises(ValueError, match="unknown brain 'hal9000'.*echo, ollama"):
+    with pytest.raises(ValueError, match="unknown brain 'hal9000'.*echo, ollama, vllm"):
         config_file.build_stages(config, no_robot)
 
 

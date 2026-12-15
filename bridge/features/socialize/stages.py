@@ -10,6 +10,7 @@ A factory takes (options, robot) and returns the stage; `options` is the stage's
 (e.g. [brain.ollama]), `robot()` opens the shared H2Audio on first use. Voices also get their language.
 """
 
+import io
 import json
 import re
 import threading
@@ -24,6 +25,7 @@ from remote_toggle import ComboPress
 from robot import CUT_OFFS
 
 HERE = Path(__file__).resolve().parent
+MODEL_TIMEOUT_S = 120
 
 
 # gates
@@ -93,65 +95,117 @@ class EchoBrain:
         pass
 
 
-class OllamaBrain:
-    """A local model served by Ollama. From voice/chat.py's LocalBrain."""
+class ChatBrain:
+    """The conversation and its error replies, shared by the model servers. A subclass sends it: _ask(messages)."""
+
+    default_url = ""
+    start_hint = ""
 
     def __init__(self, options: dict):
-        self.model = options["model"]
-        self.url = options.get("url", "http://127.0.0.1:11434/api/chat")
+        self.model = options.get("model")
+        self.url = options.get("url", self.default_url)
         self.temperature = options.get("temperature", 1.0)
         self.keep_messages = options.get("keep_messages", 20)
         self.system = (HERE / options.get("prompt_file", "prompt.txt")).read_text()
         self.messages: list[dict] = []
-        # Thinking models (qwen3) would reason before every reply: too slow for speech. Models without
-        # thinking reject the field; then we stop sending it.
-        self.think_off = True
+
+    def _ask(self, messages: list[dict]) -> str:
+        raise NotImplementedError
 
     def forget(self) -> None:
         self.messages = []
 
-    def _post(self) -> dict:
-        body = {
-            "model": self.model,
-            "messages": [{"role": "system", "content": self.system}] + self.messages[-self.keep_messages:],
-            "stream": False,
-            "keep_alive": "30m",
-            "options": {"num_ctx": 4096, "temperature": self.temperature},
-        }
-        if self.think_off:
-            body["think"] = False
-        request = urllib.request.Request(self.url, data=json.dumps(body).encode(),
-                                         headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(request, timeout=120) as response:
-            return json.load(response)
-
     def reply(self, text: str) -> str:
         self.messages.append({"role": "user", "content": text})
         try:
-            try:
-                data = self._post()
-            except urllib.error.HTTPError as e:
-                detail = e.read().decode(errors="replace")
-                if not (self.think_off and "think" in detail.lower()):
-                    raise urllib.error.HTTPError(e.url, e.code, detail, e.headers, None)
-                self.think_off = False
-                data = self._post()
+            answer = self._ask([{"role": "system", "content": self.system}] + self._recent_messages())
         except urllib.error.HTTPError as e:
             self.messages.pop()
-            print(f"  (Ollama error {e.code}: {str(e.msg)[:200]})")
+            print(f"  (model server error {e.code}: {e.read().decode(errors='replace')[:200]})")
             return "Sorry, something went wrong on my side."
-        except (urllib.error.URLError, TimeoutError) as e:
+        except OSError as e:
             self.messages.pop()
-            print(f"  (can't reach Ollama at {self.url}: {e}; is it running? `ollama serve`)")
+            print(f"  (can't reach the model at {self.url}: {e}; is it running? {self.start_hint})")
             return "My brain isn't running."
 
-        answer = data.get("message", {}).get("content", "")
         answer = re.sub(r"<think>.*?</think>", "", answer, flags=re.DOTALL).strip()
         if not answer:
             self.messages.pop()
             return "Sorry, I lost my train of thought."
         self.messages.append({"role": "assistant", "content": answer})
         return answer
+
+    def _recent_messages(self) -> list[dict]:
+        recent = self.messages[-self.keep_messages:]
+        # Some models' chat templates refuse a conversation that opens with the assistant.
+        return recent[1:] if recent[0]["role"] == "assistant" else recent
+
+
+def fetch_json(url: str, body: dict | None = None) -> dict:
+    """POST `body`, or GET without one."""
+    data = None if body is None else json.dumps(body).encode()
+    request = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=MODEL_TIMEOUT_S) as response:
+        return json.load(response)
+
+
+class OllamaBrain(ChatBrain):
+    """A local model served by Ollama. From voice/chat.py's LocalBrain."""
+
+    default_url = "http://127.0.0.1:11434/api/chat"
+    start_hint = "`ollama serve`"
+
+    def __init__(self, options: dict):
+        super().__init__(options)
+        # Thinking models (qwen3) would reason before every reply: too slow for speech. Models without
+        # thinking reject the field; then we stop sending it.
+        self.think_off = True
+
+    def _ask(self, messages: list[dict]) -> str:
+        body = {
+            "model": self.model,
+            "messages": messages,
+            "stream": False,
+            "keep_alive": "30m",
+            "options": {"num_ctx": 4096, "temperature": self.temperature},
+        }
+        if self.think_off:
+            try:
+                return self._content(fetch_json(self.url, body | {"think": False}))
+            except urllib.error.HTTPError as e:
+                detail = e.read()
+                if b"think" not in detail.lower():
+                    raise urllib.error.HTTPError(e.url, e.code, e.msg, e.headers, io.BytesIO(detail)) from None
+                self.think_off = False
+        return self._content(fetch_json(self.url, body))
+
+    @staticmethod
+    def _content(data: dict) -> str:
+        return data.get("message", {}).get("content") or ""
+
+
+class VllmBrain(ChatBrain):
+    """A local model served by vLLM (OpenAI-style API). Without a `model` option it uses the one being served."""
+
+    default_url = "http://127.0.0.1:8000/v1"
+    start_hint = "`vllm serve <model>`"
+
+    def __init__(self, options: dict):
+        super().__init__(options)
+        self.max_tokens = options.get("max_tokens", 300)
+
+    def _ask(self, messages: list[dict]) -> str:
+        if self.model is None:
+            self.model = fetch_json(f"{self.url}/models")["data"][0]["id"]
+            print(f"  (vLLM serves {self.model})")
+        data = fetch_json(f"{self.url}/chat/completions", {
+            "model": self.model,
+            "messages": messages,
+            "temperature": self.temperature,
+            "max_tokens": self.max_tokens,
+            "chat_template_kwargs": {"enable_thinking": False},  # qwen3 thinks first otherwise: too slow for speech
+        })
+        return data["choices"][0]["message"].get("content") or ""
 
 
 # voices
@@ -215,6 +269,7 @@ EARS = {
 BRAINS = {
     "echo": lambda options, robot: EchoBrain(),
     "ollama": lambda options, robot: OllamaBrain(options),
+    "vllm": lambda options, robot: VllmBrain(options),
 }
 VOICES = {
     "print": lambda options, robot, language: PrintVoice(),
