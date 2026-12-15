@@ -4,7 +4,7 @@
     uv run python features/socialize/run.py --config features/socialize/offline.toml   # no robot, no model
 
 Typed text always counts as heard. Commands:
-    /seen /lost      a person appears / leaves (until vision does it)
+    /seen /lost      a person appears / leaves (the camera eyes do this by themselves)
     /toggle          turn the mode on / off, like the button combo on the remote
     /allow /deny     turn it on / off
     /quit            stop (Ctrl-C does the same)
@@ -148,6 +148,7 @@ def run(stages, settings, timings: Timings) -> None:
     threading.Thread(target=read_stdin, args=(events,), daemon=True, name="stdin").start()
     stages.ears.start(heard)
     stages.gate.start(events.put)
+    stages.eyes.start(events.put)
 
     mode = Mode()
     stages.lights.show(mode.state)

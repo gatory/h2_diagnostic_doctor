@@ -1,6 +1,7 @@
 # No robot, no language model, but the real Kokoro voice on this computer's speakers.
 [stages]
 gate = "always"
+eyes = "typed"
 ears = "typed"
 brain = "echo"
 lights = "print"

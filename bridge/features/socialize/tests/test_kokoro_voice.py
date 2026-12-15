@@ -103,7 +103,7 @@ def test_unknown_voice_lists_the_known_ones(monkeypatch, robot):
 
 def test_missing_model_says_how_to_get_it(tmp_path):
     pytest.importorskip("kokoro_onnx")
-    with pytest.raises(RuntimeError, match="get_kokoro.sh"):
+    with pytest.raises(RuntimeError, match="get_models.sh"):
         kokoro_voice.load_model(tmp_path)
 
 

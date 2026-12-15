@@ -115,3 +115,10 @@ def test_ollama_brain_against_a_fake_server():
         assert len(asked[1]["messages"]) == 2  # system + the new question only
     finally:
         server.shutdown()
+
+
+@pytest.mark.parametrize("overlay", ["camera.toml", "offline_camera.toml"])
+def test_camera_overlays_pick_the_camera(overlay):
+    config = config_file.load(HERE / overlay)
+    assert config["stages"]["eyes"] == "camera"
+    assert 0 < config["eyes"]["camera"]["near_height"] <= 1

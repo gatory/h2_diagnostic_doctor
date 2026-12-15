@@ -1,0 +1,12 @@
+# No robot, no language model: this computer's webcam (through the relay) and its speakers.
+# First, in another terminal: uv run python camera_relay/webcam_relay.py
+[stages]
+gate = "always"
+eyes = "camera"
+ears = "typed"
+brain = "echo"
+lights = "print"
+voices = { en = "kokoro", zh = "print" }
+
+[voice.kokoro]
+speaker = "computer"

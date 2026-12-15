@@ -189,13 +189,13 @@ def test_not_allowed_goes_off_from_any_state(state):
 @pytest.mark.parametrize("mode", [mode_in("greeting"), mode_in("parting"), mode_in("talking", replying=True)])
 def test_not_allowed_cuts_off_speech(mode):
     _, actions = run([(1, NotAllowed())], mode)
-    assert actions == [StopSpeaking(), Light("off")]
+    assert actions == [StopSpeaking(), Forget(), Light("off")]
 
 
 @pytest.mark.parametrize("mode", [mode_in("idle"), mode_in("noticing"), mode_in("talking")])
 def test_not_allowed_while_silent_has_nothing_to_cut(mode):
     _, actions = run([(1, NotAllowed())], mode)
-    assert actions == [Light("off")]
+    assert actions == [Forget(), Light("off")]
 
 
 def test_allowed_again_starts_fresh_in_idle():
@@ -267,7 +267,7 @@ def test_toggle_turns_it_off_from_every_other_state(state):
 
 def test_toggle_cuts_off_a_reply():
     _, actions = run([(1, Toggle())], mode_in("talking", replying=True))
-    assert actions == [StopSpeaking(), Light("off")]
+    assert actions == [StopSpeaking(), Forget(), Light("off")]
 
 
 # farewell language
@@ -297,3 +297,44 @@ def test_the_next_person_starts_in_english(end_of_first_visit):
     assert mode.state == "idle"
     _, actions = run([(5, PersonSeen()), (8, Tick()), (9, SpokeDone()), (10, PersonLost())], mode)
     assert ENGLISH_FAREWELL in actions and CHINESE_FAREWELL not in actions
+
+
+# forgetting
+
+@pytest.mark.parametrize("event", [Toggle(), NotAllowed(), Stop()])
+@pytest.mark.parametrize("state", [s for s in STATES if s != "off"])
+def test_turning_off_forgets_the_conversation(state, event):
+    _, actions = run([(1, event)], mode_in(state))
+    assert actions.count(Forget()) == 1
+
+
+# someone arrives at a bad moment
+
+def test_someone_already_there_is_noticed_when_turned_on():
+    mode, _ = run([(0, PersonSeen()), (5, Toggle())])
+    assert mode.state == "noticing"
+    _, actions = run([(7, Tick())], mode)
+    assert Say("hello there") in actions
+
+
+def test_someone_who_left_before_it_was_turned_on_is_not():
+    mode, _ = run([(0, PersonSeen()), (1, PersonLost()), (5, Toggle())])
+    assert mode.state == "idle"
+
+
+def test_someone_arriving_during_the_goodbye_is_noticed_after_it():
+    mode, actions = run([(1, PersonLost()), (2, PersonSeen()), (3, SpokeDone())], mode_in("talking"))
+    assert mode.state == "noticing"
+    assert actions[-2:] == [Forget(), Light("noticing")]
+
+
+def test_turned_off_while_noticing_and_on_again_still_notices():
+    mode, _ = run([(0, Toggle()), (1, PersonSeen()), (2, Toggle()), (3, Toggle())])
+    assert mode.state == "noticing"
+
+
+def test_someone_who_stays_after_the_goodbye_is_not_greeted_again():
+    mode, _ = run([(0, Toggle()), (1, PersonSeen()), (3, Tick()), (4, SpokeDone()), (30, Tick()), (31, SpokeDone())])
+    assert mode.state == "idle"
+    mode, actions = run([(60, Tick())], mode)
+    assert mode.state == "idle" and actions == []

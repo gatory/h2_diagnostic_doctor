@@ -128,3 +128,15 @@ def test_other_ollama_errors_are_shown(serve, capsys):
     server = serve(lambda path, body: (404, {"error": "model not found"}))
     assert OllamaBrain({"url": server.url, "model": "mine"}).reply("hello").startswith("Sorry")
     assert "model not found" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("status", [200, 500])
+def test_forgetting_while_the_model_answers_keeps_nothing(serve, status):
+    def respond(path, body):
+        brain.forget()
+        return status, vllm(path, body)[1]
+
+    server = serve(respond)
+    brain = VllmBrain({"url": f"{server.url}/v1", "model": "mine"})
+    brain.reply("my tooth hurts")
+    assert brain.messages == []

@@ -120,10 +120,10 @@ def load_model(folder: Path):
     try:
         from kokoro_onnx import Kokoro
     except ImportError:
-        raise RuntimeError("Kokoro isn't installed; from bridge/: uv sync --group voice") from None
+        raise RuntimeError("Kokoro isn't installed; from bridge/: uv sync --group socialize") from None
     paths = [folder / name for name in MODEL_FILES]
     if not all(path.exists() for path in paths):
-        raise RuntimeError(f"no Kokoro model in {folder}; from bridge/: sh features/socialize/get_kokoro.sh")
+        raise RuntimeError(f"no Kokoro model in {folder}; from bridge/: sh features/socialize/get_models.sh")
     return Kokoro(*map(str, paths))
 
 

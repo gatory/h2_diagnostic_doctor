@@ -1,0 +1,3 @@
+# On the robot, with the camera noticing people instead of typed /seen and /lost. Laid over config.toml.
+[stages]
+eyes = "camera"

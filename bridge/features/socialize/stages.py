@@ -2,6 +2,7 @@
 
 A stage is any object with the stage's methods (no base class):
 - gate:   start(emit)                 emit(Allowed() / NotAllowed() / Toggle()) to turn the mode on or off
+- eyes:   start(emit)                 emit(PersonSeen() / PersonLost()) when someone arrives / leaves
 - ears:   start(heard)                heard(text) for every usable utterance
 - brain:  reply(text) -> str, forget()
 - voice:  speak(text, cancelled)      blocks until said or `cancelled` is set; returns the seconds until
@@ -23,6 +24,7 @@ from h2_bridge.robot.remote import BUTTONS
 from kokoro_voice import KokoroVoice
 from language import count_letters
 from machine import Allowed, Toggle
+from person_camera import CameraEyes
 from remote_toggle import ComboPress
 from robot import CUT_OFFS
 
@@ -56,6 +58,15 @@ class RemoteGate:
 
         self.robot.on_buttons(on_buttons)
         print(f"off; press {' + '.join(self.buttons)} on the remote to turn socialize mode on or off")
+
+
+# eyes
+
+class TypedEyes:
+    """Nothing extra: the driver already takes /seen and /lost."""
+
+    def start(self, emit) -> None:
+        pass
 
 
 # ears
@@ -118,27 +129,30 @@ class ChatBrain:
         self.messages = []
 
     def reply(self, text: str) -> str:
-        self.messages.append({"role": "user", "content": text})
+        # forget() may swap self.messages from another thread while the model answers: a late answer then
+        # goes to the old conversation, not the next person's.
+        conversation = self.messages
+        conversation.append({"role": "user", "content": text})
         try:
-            answer = self._ask([{"role": "system", "content": self.system}] + self._recent_messages())
+            answer = self._ask([{"role": "system", "content": self.system}] + self._recent(conversation))
         except urllib.error.HTTPError as e:
-            self.messages.pop()
+            conversation.pop()
             print(f"  (model server error {e.code}: {e.read().decode(errors='replace')[:200]})")
             return "Sorry, something went wrong on my side."
         except OSError as e:
-            self.messages.pop()
+            conversation.pop()
             print(f"  (can't reach the model at {self.url}: {e}; is it running? {self.start_hint})")
             return "My brain isn't running."
 
         answer = re.sub(r"<think>.*?</think>", "", answer, flags=re.DOTALL).strip()
         if not answer:
-            self.messages.pop()
+            conversation.pop()
             return "Sorry, I lost my train of thought."
-        self.messages.append({"role": "assistant", "content": answer})
+        conversation.append({"role": "assistant", "content": answer})
         return answer
 
-    def _recent_messages(self) -> list[dict]:
-        recent = self.messages[-self.keep_messages:]
+    def _recent(self, conversation: list[dict]) -> list[dict]:
+        recent = conversation[-self.keep_messages:]
         # Some models' chat templates refuse a conversation that opens with the assistant.
         return recent[1:] if recent[0]["role"] == "assistant" else recent
 
@@ -263,6 +277,10 @@ class LedLights:
 GATES = {
     "always": lambda options, robot: AlwaysGate(),
     "remote": RemoteGate,
+}
+EYES = {
+    "typed": lambda options, robot: TypedEyes(),
+    "camera": CameraEyes,
 }
 EARS = {
     "typed": lambda options, robot: TypedEars(),

@@ -8,7 +8,8 @@ States:  off -> idle -> noticing -> greeting -> talking -> parting -> idle
 - talking:  a conversation; ends on a goodbye phrase, `silence_s` without speech, or the person leaving
 - parting:  saying goodbye; back to idle (conversation forgotten) once it's said
 
-NotAllowed and Stop cut off whatever is being said, from any state.
+NotAllowed and Stop cut off whatever is being said and forget the conversation, from any state.
+Someone who arrives while off or parting is kept in mind (`waiting`) and noticed on reaching idle.
 Toggle is Allowed when off and NotAllowed in every other state.
 Every change of state also emits Light(new state) so the driver can show it.
 The driver carries out the actions and feeds events back (SpokeDone after Say / Answer).
@@ -116,6 +117,7 @@ class Mode:
     last_activity: float = 0.0  # talking: when the person last spoke or the robot last finished speaking
     replying: bool = False  # talking: an Answer is being said
     language: str = "en"  # what the person last spoke; picks the farewell
+    waiting: bool = False  # someone arrived at a moment when they couldn't be greeted
     stopped: bool = False
 
 
@@ -139,9 +141,12 @@ def step(mode: Mode, event: Event, now: float, settings: Settings) -> Step:
 
 
 def _enter(mode: Mode, state: str, now: float, replying: bool = False, stopped: bool = False) -> Mode:
-    language = "en" if state in ("off", "idle") else mode.language  # the next person starts fresh
+    if state == "idle" and mode.waiting:
+        state = "noticing"
+    waiting = state == "off" and (mode.waiting or mode.state == "noticing")
+    language = "en" if state in ("off", "idle", "noticing") else mode.language  # the next person starts fresh
     return replace(mode, state=state, since=now, last_activity=now, replying=replying, language=language,
-                   stopped=stopped)
+                   waiting=waiting, stopped=stopped)
 
 
 def _farewell(mode: Mode, settings: Settings) -> Say:
@@ -156,14 +161,19 @@ def _transition(mode: Mode, event: Event, now: float, settings: Settings) -> Ste
     cut_off = (StopSpeaking(),) if _is_speaking(mode) else ()
 
     if isinstance(event, Stop):
-        return Step(_enter(mode, "off", now, stopped=True), cut_off + (Quit(),))
+        return Step(_enter(mode, "off", now, stopped=True), cut_off + (Forget(), Quit()))
+
+    if isinstance(event, PersonSeen) and mode.state in ("off", "parting"):
+        return Step(replace(mode, waiting=True))
+    if isinstance(event, PersonLost):
+        mode = replace(mode, waiting=False)
 
     if mode.state == "off":
         if isinstance(event, Allowed | Toggle):
             return Step(_enter(mode, "idle", now))
         return Step(mode)
     if isinstance(event, NotAllowed | Toggle):
-        return Step(_enter(mode, "off", now), cut_off)
+        return Step(_enter(mode, "off", now), cut_off + (Forget(),))
 
     handler = _HANDLERS[mode.state]
     return handler(mode, event, now, settings)

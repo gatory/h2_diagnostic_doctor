@@ -14,6 +14,7 @@ DEFAULT_CONFIG = HERE / "config.toml"
 @dataclass
 class Stages:
     gate: object
+    eyes: object
     ears: object
     brain: object
     lights: object
@@ -64,10 +65,11 @@ def build_stages(config: dict, robot) -> Stages:
     for language, name in picked["voices"].items():
         make = _pick(stages.VOICES, "voice", name)
         voices[language] = make(options("voice", name), robot, language)
-    names = {kind: picked[kind] for kind in ("gate", "ears", "brain", "lights")}
+    names = {kind: picked[kind] for kind in ("gate", "eyes", "ears", "brain", "lights")}
     names |= {f"voice_{language}": name for language, name in picked["voices"].items()}
     return Stages(
         gate=_pick(stages.GATES, "gate", picked["gate"])(options("gate", picked["gate"]), robot),
+        eyes=_pick(stages.EYES, "eyes", picked["eyes"])(options("eyes", picked["eyes"]), robot),
         ears=_pick(stages.EARS, "ears", picked["ears"])(options("ears", picked["ears"]), robot),
         brain=_pick(stages.BRAINS, "brain", picked["brain"])(options("brain", picked["brain"]), robot),
         lights=_pick(stages.LIGHTS, "lights", picked["lights"])(options("lights", picked["lights"]), robot),
