@@ -10,14 +10,23 @@ uv run pytest features/socialize/tests                                          
 
 On the robot it needs the mic on (wake-up mode, L1+L2 on the remote, see `docs/voice.md`) and Ollama running with the model named in `config.toml`.
 
+## Turning it on and off
+
+With `gate = "remote"` the mode starts off. The button combo in `[gate.remote]` turns it on and off at any time, whatever FSM state the robot is in. Offline, `/toggle` does the same. `gate = "always"` turns it on at start.
+
+We only listen to the remote: Unitree's controller still sees the same press. **R2 + A is "run" on the G1 and unchecked on the H2**, so before using a combo, try it on the gantry in Damp, Ready and Walk with `h2-doctor watch` open, and pick another if the robot reacts.
+
+**Future: our own FSM state.** Today socialize is a feature running beside Unitree's FSM: the robot still reports Damp, Ready, Walk, and doesn't know about it. We hope to make it a real FSM state of the robot later. Open: whether Unitree's controller lets us add one at all; the SDK calls we use only switch between states it already has.
+
 ## How it fits together
 
 - `machine.py`: the state machine, pure: `step(mode, event, now, settings) -> Step(mode, actions)`. States `off -> idle -> noticing -> greeting -> talking -> parting -> idle`. Not allowed / stop cut off speech from any state.
 - `settings.py` / `[mode]` in `config.toml`: greeting and goodbye words, `notice_s`, `silence_s`, the fixed greeting and farewell lines.
 - `stages.py`: every stage implementation + the registries (`GATES`, `EARS`, `BRAINS`, `VOICES`, `LIGHTS`). A stage is any object with that stage's methods, no base class.
 - `config.toml`: picks each stage by name, plus each stage's options (`[brain.ollama]`, `[voice.tts_maker]`, ...). `offline.toml` is laid over it with `--config`. Voices are per language (`voices = { en = ..., zh = ... }`).
+- `remote_toggle.py`: turns the remote's held buttons into one toggle per press.
 - `config.py`: loads the files, builds the stages.
-- `robot.py`: the H2's voice service (speaker, light strip, `rt/audio_msg`), opened once, only if a stage needs it.
+- `robot.py`: the H2's voice service (speaker, light strip, `rt/audio_msg`) and the remote's buttons, opened once, only if a stage needs it.
 - `run.py`: the driver. Main loop = events in (typed text, ears, gate, ticks, speech done) -> `step` -> actions out. Say / Answer run in a `Speaker` thread (brain, then voice) so a cut-off can stop them.
 - `prompt.txt`: the brain's system prompt (from `voice/chat.py`, with its ALWAYS diagnose fixed to NEVER).
 
@@ -29,4 +38,5 @@ Change its name in `config.toml`. A new one: a class in `stages.py`, one line in
 
 - Speech heard while the robot speaks is dropped (the ears can't tell it from the robot's own voice yet).
 - `tts_maker` can't be cut off: no stop call for TtsMaker is known, so a cut-off only stops waiting and the robot finishes the sentence. Try `PlayStop` on the robot.
-- Noticing is typed (`/seen`, `/lost`) until vision does it; the gate is `always` until the FSM gate (increment 3).
+- Noticing is typed (`/seen`, `/lost`) until vision does it.
+- The FSM state is not checked, and losing the remote doesn't turn the mode off: use `/deny`, `/quit` or Ctrl-C.

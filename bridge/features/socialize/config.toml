@@ -3,7 +3,7 @@
 # A new stage = one class in stages.py + one line in its registry (EARS, BRAINS, VOICES, LIGHTS, GATES).
 
 [stages]
-gate = "always"        # always | (increment 3: fsm)
+gate = "remote"        # always | remote
 ears = "unitree_asr"   # typed | unitree_asr   (typed text always counts as heard, whatever the ears)
 brain = "ollama"       # echo | ollama
 lights = "led"         # print | led
@@ -16,6 +16,11 @@ notice_s = 2.0
 silence_s = 20.0
 greeting_text = "Hello, I'm Perseus. How can I help you?"
 farewell_text = "It was nice talking to you. Goodbye!"
+
+[gate.remote]
+# Pressed together, they turn the mode on / off in any FSM state. The robot still reacts to them too:
+# R2 + A is "run" on the G1, so check it on the H2 (gantry) before using it.
+buttons = ["R2", "A"]
 
 [robot]
 interface = "eth10"    # only used when a stage needs the robot

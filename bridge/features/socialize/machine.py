@@ -1,7 +1,7 @@
 """Socialize mode's state machine: (mode, event, now) -> (new mode, actions). Pure: no robot, no clock, no I/O.
 
 States:  off -> idle -> noticing -> greeting -> talking -> parting -> idle
-- off:      not allowed to run (the gate said no, or not asked yet); ignores everything but Allowed and Stop
+- off:      not running (not turned on yet, or the gate said no); ignores everything but Allowed, Toggle and Stop
 - idle:     allowed, nobody around
 - noticing: a person is seen; greets them after `notice_s` if they stay
 - greeting: saying hello; listens once it's said
@@ -9,6 +9,7 @@ States:  off -> idle -> noticing -> greeting -> talking -> parting -> idle
 - parting:  saying goodbye; back to idle (conversation forgotten) once it's said
 
 NotAllowed and Stop cut off whatever is being said, from any state.
+Toggle is Allowed when off and NotAllowed in every other state.
 Every change of state also emits Light(new state) so the driver can show it.
 The driver carries out the actions and feeds events back (SpokeDone after Say / Answer).
 """
@@ -27,6 +28,11 @@ class Allowed:
 
 @dataclass(frozen=True)
 class NotAllowed:
+    pass
+
+
+@dataclass(frozen=True)
+class Toggle:
     pass
 
 
@@ -60,7 +66,7 @@ class Stop:
     pass
 
 
-Event = Allowed | NotAllowed | PersonSeen | PersonLost | Heard | SpokeDone | Tick | Stop
+Event = Allowed | NotAllowed | Toggle | PersonSeen | PersonLost | Heard | SpokeDone | Tick | Stop
 
 
 # Actions: what the driver should do.
@@ -145,10 +151,10 @@ def _transition(mode: Mode, event: Event, now: float, settings: Settings) -> Ste
         return Step(_enter(mode, "off", now, stopped=True), cut_off + (Quit(),))
 
     if mode.state == "off":
-        if isinstance(event, Allowed):
+        if isinstance(event, Allowed | Toggle):
             return Step(_enter(mode, "idle", now))
         return Step(mode)
-    if isinstance(event, NotAllowed):
+    if isinstance(event, NotAllowed | Toggle):
         return Step(_enter(mode, "off", now), cut_off)
 
     handler = _HANDLERS[mode.state]

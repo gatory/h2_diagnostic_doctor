@@ -1,10 +1,12 @@
 """The H2's voice service, opened once and shared by every robot stage: speaker (TtsMaker), light strip,
-and rt/audio_msg (recognised speech + play state). From voice/chat.py's Robot. Only opened if a stage needs it."""
+rt/audio_msg (recognised speech + play state), and the remote's buttons (read only). From voice/chat.py's Robot. Only opened if a stage needs it."""
 
 import json
 import threading
 import time
 from collections.abc import Callable
+
+from h2_bridge.robot.remote import decode_remote
 
 
 class H2Audio:
@@ -35,6 +37,18 @@ class H2Audio:
     def on_text(self, listener: Callable[[float, str, str], None]) -> None:
         """listener(monotonic time, text, language) for every utterance Unitree's ASR recognises."""
         self._text_listeners.append(listener)
+
+    def on_buttons(self, listener: Callable[[tuple[str, ...]], None]) -> None:
+        """listener(buttons held) about 20 times a second; () while no remote is connected."""
+        from unitree_sdk2py.core.channel import ChannelSubscriber
+        from unitree_sdk2py.idl.unitree_hg.msg.dds_ import LowState_
+
+        def on_lowstate(msg) -> None:
+            remote = decode_remote(msg.wireless_remote)
+            listener(remote.buttons if remote.connected else ())
+
+        self._remote_sub = ChannelSubscriber("rt/lf/lowstate", LowState_)
+        self._remote_sub.Init(on_lowstate, 10)
 
     def _on_audio_msg(self, msg) -> None:
         try:

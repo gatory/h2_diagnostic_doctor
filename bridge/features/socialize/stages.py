@@ -1,7 +1,7 @@
 """Every stage implementation and the registries that name them. config.toml picks by name.
 
 A stage is any object with the stage's methods (no base class):
-- gate:   start(emit)                 emit(Allowed() / NotAllowed()) whenever the answer changes
+- gate:   start(emit)                 emit(Allowed() / NotAllowed() / Toggle()) to turn the mode on or off
 - ears:   start(heard)                heard(text) for every usable utterance
 - brain:  reply(text) -> str, forget()
 - voice:  speak(text, cancelled)      blocks until said or `cancelled` is set
@@ -17,8 +17,10 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from h2_bridge.robot.remote import BUTTONS
 from language import count_letters
-from machine import Allowed
+from machine import Allowed, Toggle
+from remote_toggle import ComboPress
 
 HERE = Path(__file__).resolve().parent
 
@@ -28,6 +30,27 @@ HERE = Path(__file__).resolve().parent
 class AlwaysGate:
     def start(self, emit) -> None:
         emit(Allowed())
+
+
+class RemoteGate:
+    """Off at start; a button combo on the robot's remote turns the mode on and off, in any FSM state."""
+
+    def __init__(self, options: dict, robot):
+        self.buttons = options["buttons"]
+        unknown = set(self.buttons) - set(BUTTONS)
+        if unknown or not self.buttons:
+            raise ValueError(f"bad [gate.remote] buttons {self.buttons}; known: {', '.join(BUTTONS)}")
+        self.robot = robot()
+
+    def start(self, emit) -> None:
+        combo = ComboPress(self.buttons)
+
+        def on_buttons(held: tuple[str, ...]) -> None:
+            if combo.pressed(held):
+                emit(Toggle())
+
+        self.robot.on_buttons(on_buttons)
+        print(f"off; press {' + '.join(self.buttons)} on the remote to turn socialize mode on or off")
 
 
 # ears
@@ -175,7 +198,10 @@ class LedLights:
             self.robot.led(self.colours[name])
 
 
-GATES = {"always": lambda options, robot: AlwaysGate()}
+GATES = {
+    "always": lambda options, robot: AlwaysGate(),
+    "remote": RemoteGate,
+}
 EARS = {
     "typed": lambda options, robot: TypedEars(),
     "unitree_asr": UnitreeAsrEars,

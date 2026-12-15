@@ -1,5 +1,6 @@
 # No robot, no model: laid over config.toml by `run.py --config offline.toml`.
 [stages]
+gate = "always"
 ears = "typed"
 brain = "echo"
 lights = "print"

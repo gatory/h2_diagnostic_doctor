@@ -5,7 +5,8 @@
 
 Typed text always counts as heard. Commands:
     /seen /lost      a person appears / leaves (until vision does it)
-    /allow /deny     the gate (until the FSM gate does it)
+    /toggle          turn the mode on / off, like the button combo on the remote
+    /allow /deny     turn it on / off
     /quit            stop (Ctrl-C does the same)
 Every stage's time goes to bridge/outputs/socialize/<date>/timings_<time>.jsonl, under the name config.toml gave it.
 """
@@ -22,10 +23,11 @@ from pathlib import Path
 import config as config_file
 from language import language_of
 from machine import (Allowed, Answer, Forget, Heard, Light, Mode, NotAllowed, PersonLost, PersonSeen, Quit, Say,
-                     SpokeDone, Stop, StopSpeaking, Tick, step)
+                     SpokeDone, Stop, StopSpeaking, Tick, Toggle, step)
 
 TICK_S = 0.25
-COMMANDS = {"/seen": PersonSeen, "/lost": PersonLost, "/allow": Allowed, "/deny": NotAllowed, "/quit": Stop}
+COMMANDS = {"/seen": PersonSeen, "/lost": PersonLost, "/toggle": Toggle, "/allow": Allowed,
+            "/deny": NotAllowed, "/quit": Stop}
 OUTPUT_DIR = Path(__file__).resolve().parents[2] / "outputs" / "socialize"
 
 

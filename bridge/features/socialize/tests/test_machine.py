@@ -3,7 +3,7 @@
 import pytest
 
 from machine import (STATES, Allowed, Answer, Forget, Heard, Light, Mode, NotAllowed, PersonLost, PersonSeen, Quit,
-                     Say, SpokeDone, Stop, StopSpeaking, Tick, step)
+                     Say, SpokeDone, Stop, StopSpeaking, Tick, Toggle, step)
 from settings import Settings
 from words import mentions
 
@@ -249,3 +249,22 @@ def test_a_whole_visit():
 ])
 def test_greeting_words(text, expected):
     assert mentions(text, SETTINGS.greeting_words) is expected
+
+
+# toggle
+
+def test_toggle_turns_it_on_when_off():
+    mode, actions = run([(0, Toggle())])
+    assert mode.state == "idle"
+    assert actions == [Light("idle")]
+
+
+@pytest.mark.parametrize("state", [s for s in STATES if s != "off"])
+def test_toggle_turns_it_off_from_every_other_state(state):
+    mode, _ = run([(1, Toggle())], mode_in(state))
+    assert mode.state == "off"
+
+
+def test_toggle_cuts_off_a_reply():
+    _, actions = run([(1, Toggle())], mode_in("talking", replying=True))
+    assert actions == [StopSpeaking(), Light("off")]

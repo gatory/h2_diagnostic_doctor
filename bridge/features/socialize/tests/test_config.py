@@ -30,7 +30,7 @@ def test_offline_overlay_builds_without_the_robot():
 def test_overlay_keeps_what_it_doesnt_mention():
     config = config_file.load(HERE / "offline.toml")
     assert config["brain"]["ollama"]["model"]  # from config.toml
-    assert config["stages"]["gate"] == "always"
+    assert config["gate"]["remote"]["buttons"]
 
 
 def test_one_language_can_have_its_own_voice():
