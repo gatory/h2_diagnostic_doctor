@@ -29,6 +29,11 @@ dev = [
     "foxglove-sdk>=0.31.0",
     "pytest>=9.2.0",
 ]
+# features/socialize: the Kokoro voice
+voice = [
+    "kokoro-onnx>=0.6.1",
+    "numpy>=2.0.2",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

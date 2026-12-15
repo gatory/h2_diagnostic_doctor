@@ -4,7 +4,8 @@ A stage is any object with the stage's methods (no base class):
 - gate:   start(emit)                 emit(Allowed() / NotAllowed() / Toggle()) to turn the mode on or off
 - ears:   start(heard)                heard(text) for every usable utterance
 - brain:  reply(text) -> str, forget()
-- voice:  speak(text, cancelled)      blocks until said or `cancelled` is set
+- voice:  speak(text, cancelled)      blocks until said or `cancelled` is set; returns the seconds until
+                                      the first sound, or None if it can't tell
 - lights: show(name)                  name = a state, or "thinking" / "speaking"
 A factory takes (options, robot) and returns the stage; `options` is the stage's own table in config.toml
 (e.g. [brain.ollama]), `robot()` opens the shared H2Audio on first use. Voices also get their language.
@@ -19,6 +20,7 @@ import urllib.request
 from pathlib import Path
 
 from h2_bridge.robot.remote import BUTTONS
+from kokoro_voice import KokoroVoice
 from language import count_letters
 from machine import Allowed, Toggle
 from remote_toggle import ComboPress
@@ -75,7 +77,7 @@ class UnitreeAsrEars:
 
     def start(self, heard) -> None:
         def on_text(at: float, text: str, language: str) -> None:
-            if self.robot.speaking.is_set() or at - self.robot.stopped_at < self.echo_guard_s:
+            if self.robot.is_own_voice(at, self.echo_guard_s):
                 print(f"  (ignored while/just after speaking: {text!r})")
             elif sum(count_letters(text)) < self.min_letters:
                 print(f"  (ignored as noise [{language}]: {text!r})")
@@ -274,6 +276,7 @@ BRAINS = {
 VOICES = {
     "print": lambda options, robot, language: PrintVoice(),
     "tts_maker": TtsMakerVoice,
+    "kokoro": KokoroVoice,
 }
 LIGHTS = {
     "print": lambda options, robot: PrintLights(),

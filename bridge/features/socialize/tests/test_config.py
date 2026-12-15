@@ -16,7 +16,7 @@ def no_robot():
 def test_robot_config_names_robot_stages():
     names = config_file.load()["stages"]
     assert names["ears"] == "unitree_asr" and names["brain"] == "ollama" and names["lights"] == "led"
-    assert names["voices"] == {"en": "tts_maker", "zh": "tts_maker"}
+    assert names["voices"] == {"en": "kokoro", "zh": "tts_maker"}
 
 
 def test_offline_overlay_builds_without_the_robot():

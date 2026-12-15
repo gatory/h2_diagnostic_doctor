@@ -1,0 +1,10 @@
+# No robot, no language model, but the real Kokoro voice on this computer's speakers.
+[stages]
+gate = "always"
+ears = "typed"
+brain = "echo"
+lights = "print"
+voices = { en = "kokoro", zh = "print" }
+
+[voice.kokoro]
+speaker = "computer"

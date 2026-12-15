@@ -113,9 +113,12 @@ class Speaker:
             self.timings.log("reply_delay", names["brain"], time.monotonic() - heard_at)
         self.stages.lights.show("speaking")
         started = time.monotonic()
-        voice.speak(text, cancelled)
+        first_sound_s = voice.speak(text, cancelled)
         self.timings.log("voice", names[f"voice_{language}"], time.monotonic() - started,
-                         language=language, chars=len(text), cut_off=cancelled.is_set())
+                         language=language, chars=len(text), cut_off=cancelled.is_set(),
+                         first_sound_s=None if first_sound_s is None else round(first_sound_s, 3))
+        if first_sound_s is not None:
+            print(f"  (first sound after {first_sound_s:.2f} s)")
         if not cancelled.is_set():
             self.events.put(SpokeDone())
 

@@ -268,3 +268,32 @@ def test_toggle_turns_it_off_from_every_other_state(state):
 def test_toggle_cuts_off_a_reply():
     _, actions = run([(1, Toggle())], mode_in("talking", replying=True))
     assert actions == [StopSpeaking(), Light("off")]
+
+
+# farewell language
+
+CHINESE_FAREWELL = Say(SETTINGS.farewell_text_zh)
+ENGLISH_FAREWELL = Say(SETTINGS.farewell_text)
+
+
+@pytest.mark.parametrize("ending", [(30, Tick()), (3, PersonLost())])
+def test_farewell_is_chinese_after_chinese(ending):
+    _, actions = run([(0, Allowed()), (1, Heard("诊所几点开门？")), (2, SpokeDone()), ending])
+    assert CHINESE_FAREWELL in actions and ENGLISH_FAREWELL not in actions
+
+
+def test_farewell_follows_the_last_language_spoken():
+    _, actions = run([(0, Allowed()), (1, Heard("你好")), (2, SpokeDone()), (3, Heard("when do you open")),
+                      (4, SpokeDone()), (30, Tick())])
+    assert ENGLISH_FAREWELL in actions and CHINESE_FAREWELL not in actions
+
+
+@pytest.mark.parametrize("end_of_first_visit", [
+    [(3, PersonLost()), (4, SpokeDone())],
+    [(3, Toggle()), (4, Toggle())],
+])
+def test_the_next_person_starts_in_english(end_of_first_visit):
+    mode, _ = run([(0, Allowed()), (1, Heard("诊所几点开门？")), (2, SpokeDone()), *end_of_first_visit])
+    assert mode.state == "idle"
+    _, actions = run([(5, PersonSeen()), (8, Tick()), (9, SpokeDone()), (10, PersonLost())], mode)
+    assert ENGLISH_FAREWELL in actions and CHINESE_FAREWELL not in actions

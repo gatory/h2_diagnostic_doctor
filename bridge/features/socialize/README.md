@@ -26,13 +26,28 @@ We only listen to the remote: Unitree's controller still sees the same press. **
 - `config.toml`: picks each stage by name, plus each stage's options (`[brain.ollama]`, `[voice.tts_maker]`, ...). `offline.toml` is laid over it with `--config`. Voices are per language (`voices = { en = ..., zh = ... }`).
 - `remote_toggle.py`: turns the remote's held buttons into one toggle per press.
 - `config.py`: loads the files, builds the stages.
+- `kokoro_voice.py`: the Kokoro voice, one sentence at a time, sent just ahead of playback.
 - `robot.py`: the H2's voice service (speaker, light strip, `rt/audio_msg`) and the remote's buttons, opened once, only if a stage needs it.
 - `run.py`: the driver. Main loop = events in (typed text, ears, gate, ticks, speech done) -> `step` -> actions out. Say / Answer run in a `Speaker` thread (brain, then voice) so a cut-off can stop them.
 - `prompt.txt`: the brain's system prompt (from `voice/chat.py`, with its ALWAYS diagnose fixed to NEVER).
 
+## Kokoro (the English voice)
+
+Set up once per computer, from `bridge/` (~350 MB, into the gitignored `models/`):
+
+```
+uv sync --group voice
+sh features/socialize/get_kokoro.sh
+uv run python features/socialize/run.py --config features/socialize/offline_voice.toml   # hear it on this computer
+```
+
+A plain `uv sync` removes the package again. The voice is `voice = "bm_lewis"` in `[voice.kokoro]`: first letter `a` American / `b` British, second `f` / `m`; a wrong name lists them all. No emotion control. To go back to the robot's own voice: `voices = { en = "tts_maker", ... }`.
+
+Licences: the Kokoro model is Apache 2.0, but its text-to-phoneme step (phonemizer, eSpeak NG) is GPL 3: check that before shipping this in a product.
+
 ## Swapping a stage
 
-Change its name in `config.toml`. A new one: a class in `stages.py`, one line in its registry, its options under `[<stage>.<name>]`. Every run writes `bridge/outputs/socialize/<date>/timings_<time>.jsonl` (brain, reply delay = heard -> voice starts, voice), tagged with the stage names, so swaps compare on the same numbers.
+Change its name in `config.toml`. A new one: a class in `stages.py`, one line in its registry, its options under `[<stage>.<name>]`. Every run writes `bridge/outputs/socialize/<date>/timings_<time>.jsonl` (brain, reply delay = heard -> the voice stage starts, voice; `first_sound_s` is what Kokoro adds before any sound), tagged with the stage names, so swaps compare on the same numbers.
 
 ## Known limits
 

@@ -43,6 +43,7 @@ def audio(monkeypatch):
     monkeypatch.setattr(robot, "GOES_QUIET_S", 0.2)
     audio = H2Audio.__new__(H2Audio)  # no DDS
     audio.speaking = threading.Event()
+    audio.streaming = threading.Event()
     audio.stopped_at = 0.0
     audio._tts_api, audio._stop_play_api, audio._tts_index = "tts", "stop", 0
     audio.client = FakeClient(audio)

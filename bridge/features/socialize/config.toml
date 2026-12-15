@@ -7,7 +7,7 @@ gate = "remote"        # always | remote
 ears = "unitree_asr"   # typed | unitree_asr   (typed text always counts as heard, whatever the ears)
 brain = "ollama"       # echo | ollama | vllm
 lights = "led"         # print | led
-voices = { en = "tts_maker", zh = "tts_maker" }   # per language; print | tts_maker
+voices = { en = "kokoro", zh = "tts_maker" }   # per language; print | tts_maker | kokoro (English only)
 
 [mode]
 greeting_words = ["hello", "hi", "hey", "good morning", "good afternoon", "perseus", "你好", "珀尔修斯"]
@@ -16,6 +16,7 @@ notice_s = 2.0
 silence_s = 20.0
 greeting_text = "Hello, I'm Perseus. How can I help you?"
 farewell_text = "It was nice talking to you. Goodbye!"
+farewell_text_zh = "很高兴和您聊天，再见！"   # when the person last spoke Chinese
 
 [gate.remote]
 # Pressed together, they turn the mode on / off in any FSM state. The robot still reacts to them too:
@@ -39,6 +40,11 @@ temperature = 1.0
 keep_messages = 20
 max_tokens = 300       # a longer reply is cut short
 prompt_file = "prompt.txt"
+
+[voice.kokoro]
+voice = "bm_lewis"     # British male: bm_lewis, bm_george, bm_daniel, bm_fable; more in README.md
+speed = 1.0
+speaker = "robot"      # robot | computer
 
 [voice.tts_maker]
 speaker_ids = { en = 6, zh = 0 }   # 0 Chinese, 1 English documented; 6 picked by ear 2026-12-01

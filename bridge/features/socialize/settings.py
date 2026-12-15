@@ -11,3 +11,4 @@ class Settings:
     silence_s: float = 20.0  # a conversation ends after this long with nobody speaking
     greeting_text: str = "Hello, I'm Perseus. How can I help you?"
     farewell_text: str = "It was nice talking to you. Goodbye!"
+    farewell_text_zh: str = "很高兴和您聊天，再见！"  # when the person last spoke Chinese

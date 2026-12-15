@@ -30,6 +30,7 @@ class H2Audio:
         self._tts_index = 0
 
         self.speaking = threading.Event()  # the speaker is playing (play_state 1)
+        self.streaming = threading.Event()  # we are playing our own sound; play_state may not say so
         self.stopped_at = 0.0  # monotonic time the speaker last stopped
         self._text_listeners: list[Callable[[float, str, str], None]] = []
         self._sub = ChannelSubscriber("rt/audio_msg", String_)
@@ -89,6 +90,15 @@ class H2Audio:
             return
         self._wait_for(lambda: not self.speaking.is_set(), estimate + 10, cancelled)
 
+    def is_own_voice(self, heard_at: float, guard_s: float) -> bool:
+        """Speech recognised while, or just after, the robot talks is probably the robot itself."""
+        return self.speaking.is_set() or self.streaming.is_set() or heard_at - self.stopped_at < guard_s
+
+    def play(self, stream_id: str, pcm: bytes) -> int:
+        """Queue PCM (16 kHz, mono, 16-bit); the same stream_id continues the sound."""
+        code, _ = self.client.PlayStream(APP_NAME, stream_id, pcm)
+        return code
+
     def cut_off(self, method: str) -> bool:
         """Stop the speech that was just started; True once the speaker reports it's quiet."""
         never = threading.Event()
@@ -99,15 +109,14 @@ class H2Audio:
             print(f"  (cut-off {method}: error {code})")
         return self._wait_for(lambda: not self.speaking.is_set(), GOES_QUIET_S, never)
 
-    def _play_stop(self) -> int:
+    def stop_playing(self) -> int:
         # Our own call: the SDK's PlayStop drops the answer's code.
         code, _ = self.client._Call(self._stop_play_api, json.dumps({"app_name": APP_NAME}))
         return code
 
     def _play_silence(self) -> int:
         """A new PlayStream interrupts the one playing (docs/voice.md); unknown if it interrupts TtsMaker."""
-        code, _ = self.client.PlayStream(APP_NAME, f"silence_{time.monotonic_ns()}", SILENCE)
-        return code
+        return self.play(f"silence_{time.monotonic_ns()}", SILENCE)
 
     @staticmethod
     def _wait_for(condition: Callable[[], bool], timeout_s: float, cancelled: threading.Event) -> bool:
@@ -122,4 +131,4 @@ class H2Audio:
         self.client.LedControl(*rgb)
 
 
-CUT_OFFS = {"play_stop": H2Audio._play_stop, "silence": H2Audio._play_silence}
+CUT_OFFS = {"play_stop": H2Audio.stop_playing, "silence": H2Audio._play_silence}

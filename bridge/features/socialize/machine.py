@@ -16,6 +16,7 @@ The driver carries out the actions and feeds events back (SpokeDone after Say / 
 
 from dataclasses import dataclass, field, replace
 
+from language import language_of
 from settings import Settings
 from words import mentions
 
@@ -114,6 +115,7 @@ class Mode:
     since: float = 0.0  # when this state was entered
     last_activity: float = 0.0  # talking: when the person last spoke or the robot last finished speaking
     replying: bool = False  # talking: an Answer is being said
+    language: str = "en"  # what the person last spoke; picks the farewell
     stopped: bool = False
 
 
@@ -137,7 +139,13 @@ def step(mode: Mode, event: Event, now: float, settings: Settings) -> Step:
 
 
 def _enter(mode: Mode, state: str, now: float, replying: bool = False, stopped: bool = False) -> Mode:
-    return replace(mode, state=state, since=now, last_activity=now, replying=replying, stopped=stopped)
+    language = "en" if state in ("off", "idle") else mode.language  # the next person starts fresh
+    return replace(mode, state=state, since=now, last_activity=now, replying=replying, language=language,
+                   stopped=stopped)
+
+
+def _farewell(mode: Mode, settings: Settings) -> Say:
+    return Say(settings.farewell_text_zh if mode.language == "zh" else settings.farewell_text)
 
 
 def _is_speaking(mode: Mode) -> bool:
@@ -163,6 +171,7 @@ def _transition(mode: Mode, event: Event, now: float, settings: Settings) -> Ste
 
 def _start_from_words(mode: Mode, text: str, now: float, settings: Settings) -> Step:
     """Someone spoke before a conversation: a greeting gets a greeting, anything else gets an answer."""
+    mode = replace(mode, language=language_of(text))
     if mentions(text, settings.greeting_words):
         return Step(_enter(mode, "greeting", now), (Answer(text),))
     return Step(_enter(mode, "talking", now, replying=True), (Answer(text),))
@@ -197,13 +206,14 @@ def _talking(mode: Mode, event: Event, now: float, settings: Settings) -> Step:
         return Step(replace(mode, replying=False, last_activity=now))
     if isinstance(event, PersonLost):
         cut_off = (StopSpeaking(),) if mode.replying else ()
-        return Step(_enter(mode, "parting", now), cut_off + (Say(settings.farewell_text),))
+        return Step(_enter(mode, "parting", now), cut_off + (_farewell(mode, settings),))
     if isinstance(event, Heard) and not mode.replying:
         if mentions(event.text, settings.goodbye_words):
             return Step(_enter(mode, "parting", now), (Answer(event.text),))
-        return Step(replace(mode, replying=True, last_activity=now), (Answer(event.text),))
+        return Step(replace(mode, replying=True, last_activity=now, language=language_of(event.text)),
+                    (Answer(event.text),))
     if isinstance(event, Tick) and not mode.replying and now - mode.last_activity >= settings.silence_s:
-        return Step(_enter(mode, "parting", now), (Say(settings.farewell_text),))
+        return Step(_enter(mode, "parting", now), (_farewell(mode, settings),))
     return Step(mode)
 
 
