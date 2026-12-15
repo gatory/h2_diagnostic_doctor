@@ -26,6 +26,7 @@ from machine import (Allowed, Answer, Forget, Heard, Light, Mode, NotAllowed, Pe
                      SpokeDone, Stop, StopSpeaking, Tick, Toggle, step)
 
 TICK_S = 0.25
+LAST_CUT_OFF_S = 6.0  # on quitting, time for the speaker thread to silence the robot
 COMMANDS = {"/seen": PersonSeen, "/lost": PersonLost, "/toggle": Toggle, "/allow": Allowed,
             "/deny": NotAllowed, "/quit": Stop}
 OUTPUT_DIR = Path(__file__).resolve().parents[2] / "outputs" / "socialize"
@@ -65,7 +66,8 @@ class Speaker:
         self.timings = timings
         self.jobs: queue.Queue = queue.Queue()
         self.cancelled = threading.Event()
-        threading.Thread(target=self._work, daemon=True, name="speaker").start()
+        self._thread = threading.Thread(target=self._work, daemon=True, name="speaker")
+        self._thread.start()
 
     def start(self, job: Say | Answer, heard_at: float | None) -> None:
         self.cancelled = threading.Event()
@@ -76,9 +78,15 @@ class Speaker:
         while not self.jobs.empty():
             self.jobs.get_nowait()
 
+    def close(self) -> None:
+        """Cut off and let the thread finish, or the program would exit before the stop call is sent."""
+        self.cut_off()
+        self.jobs.put(None)
+        self._thread.join(LAST_CUT_OFF_S)
+
     def _work(self) -> None:
-        while True:
-            job, heard_at, cancelled = self.jobs.get()
+        while (entry := self.jobs.get()) is not None:
+            job, heard_at, cancelled = entry
             try:
                 self._run(job, heard_at, cancelled)
             except Exception as e:  # a failing stage must not kill the mode silently
@@ -161,6 +169,8 @@ def run(stages, settings, timings: Timings) -> None:
                 stages.lights.show(mode.state)  # back from "speaking" to the state's own light
     except KeyboardInterrupt:
         carry_out(step(mode, Stop(), time.monotonic(), settings).actions, stages, speaker, None)
+    finally:
+        speaker.close()
 
 
 def carry_out(actions, stages, speaker: Speaker, heard_at: float | None) -> None:

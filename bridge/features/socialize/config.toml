@@ -34,6 +34,7 @@ prompt_file = "prompt.txt"
 
 [voice.tts_maker]
 speaker_ids = { en = 6, zh = 0 }   # 0 Chinese, 1 English documented; 6 picked by ear 2026-12-01
+cut_off = "play_stop"             # play_stop | silence; compare them with cut_off_test.py
 
 [ears.unitree_asr]
 echo_guard_s = 1.0     # ignore speech recognised this soon after the robot stops talking

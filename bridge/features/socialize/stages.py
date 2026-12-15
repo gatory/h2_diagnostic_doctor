@@ -21,6 +21,7 @@ from h2_bridge.robot.remote import BUTTONS
 from language import count_letters
 from machine import Allowed, Toggle
 from remote_toggle import ComboPress
+from robot import CUT_OFFS
 
 HERE = Path(__file__).resolve().parent
 
@@ -166,10 +167,12 @@ class PrintVoice:
 
 
 class TtsMakerVoice:
-    """Unitree's TTS on the robot. Cutting off: no stop call for TtsMaker is known yet, so a cut-off
-    only stops waiting; the robot finishes the sentence (test PlayStop on the robot)."""
+    """Unitree's TTS on the robot. It has no stop call of its own: `cut_off` names the way to try (robot.CUT_OFFS)."""
 
     def __init__(self, options: dict, robot, language: str):
+        self.cut_off = options.get("cut_off", "play_stop")
+        if self.cut_off not in CUT_OFFS:
+            raise ValueError(f"unknown cut_off {self.cut_off!r} in [voice.tts_maker]; known: {', '.join(CUT_OFFS)}")
         self.robot = robot()
         self.speaker_id = options.get("speaker_ids", {}).get(language, 1)
 
@@ -179,6 +182,9 @@ class TtsMakerVoice:
             print(f"  (TtsMaker error {code})")
             return
         self.robot.wait_spoken(text, cancelled)
+        if cancelled.is_set():
+            quiet = self.robot.cut_off(self.cut_off)
+            print(f"  (cut-off {self.cut_off}: {'quiet' if quiet else 'still talking'})")
 
 
 # lights

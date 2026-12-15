@@ -8,11 +8,16 @@ from collections.abc import Callable
 
 from h2_bridge.robot.remote import decode_remote
 
+APP_NAME = "h2_doctor_socialize"
+SILENCE = bytes(6400)  # 0.2 s of the PCM PlayStream wants: 16 kHz, mono, 16-bit
+SPEECH_START_S = 3.0  # TtsMaker answers before the sound starts; play_state follows within this
+GOES_QUIET_S = 1.0
+
 
 class H2Audio:
     def __init__(self, interface: str):
         from unitree_sdk2py.core.channel import ChannelFactoryInitialize, ChannelSubscriber
-        from unitree_sdk2py.g1.audio.g1_audio_api import ROBOT_API_ID_AUDIO_TTS
+        from unitree_sdk2py.g1.audio.g1_audio_api import ROBOT_API_ID_AUDIO_STOP_PLAY, ROBOT_API_ID_AUDIO_TTS
         from unitree_sdk2py.g1.audio.g1_audio_client import AudioClient
         from unitree_sdk2py.idl.std_msgs.msg.dds_ import String_
 
@@ -21,6 +26,7 @@ class H2Audio:
         self.client.SetTimeout(10.0)
         self.client.Init()
         self._tts_api = ROBOT_API_ID_AUDIO_TTS
+        self._stop_play_api = ROBOT_API_ID_AUDIO_STOP_PLAY
         self._tts_index = 0
 
         self.speaking = threading.Event()  # the speaker is playing (play_state 1)
@@ -77,11 +83,31 @@ class H2Audio:
     def wait_spoken(self, text: str, cancelled: threading.Event) -> None:
         """Block until the speaker stops (play_state), an estimate runs out, or `cancelled` is set."""
         estimate = 1.0 + len(text.split()) / 2.5  # ~150 words a minute
-        if not self._wait_for(self.speaking.is_set, 3.0, cancelled):
+        if not self._wait_for(self.speaking.is_set, SPEECH_START_S, cancelled):
             cancelled.wait(estimate)  # no play_state came; guess
             self.stopped_at = time.monotonic()
             return
         self._wait_for(lambda: not self.speaking.is_set(), estimate + 10, cancelled)
+
+    def cut_off(self, method: str) -> bool:
+        """Stop the speech that was just started; True once the speaker reports it's quiet."""
+        never = threading.Event()
+        # A stop sent before the sound starts could miss it.
+        self._wait_for(self.speaking.is_set, SPEECH_START_S, never)
+        code = CUT_OFFS[method](self)
+        if code != 0:
+            print(f"  (cut-off {method}: error {code})")
+        return self._wait_for(lambda: not self.speaking.is_set(), GOES_QUIET_S, never)
+
+    def _play_stop(self) -> int:
+        # Our own call: the SDK's PlayStop drops the answer's code.
+        code, _ = self.client._Call(self._stop_play_api, json.dumps({"app_name": APP_NAME}))
+        return code
+
+    def _play_silence(self) -> int:
+        """A new PlayStream interrupts the one playing (docs/voice.md); unknown if it interrupts TtsMaker."""
+        code, _ = self.client.PlayStream(APP_NAME, f"silence_{time.monotonic_ns()}", SILENCE)
+        return code
 
     @staticmethod
     def _wait_for(condition: Callable[[], bool], timeout_s: float, cancelled: threading.Event) -> bool:
@@ -94,3 +120,6 @@ class H2Audio:
 
     def led(self, rgb: tuple[int, int, int]) -> None:
         self.client.LedControl(*rgb)
+
+
+CUT_OFFS = {"play_stop": H2Audio._play_stop, "silence": H2Audio._play_silence}

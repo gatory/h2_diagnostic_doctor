@@ -37,6 +37,6 @@ Change its name in `config.toml`. A new one: a class in `stages.py`, one line in
 ## Known limits
 
 - Speech heard while the robot speaks is dropped (the ears can't tell it from the robot's own voice yet).
-- `tts_maker` can't be cut off: no stop call for TtsMaker is known, so a cut-off only stops waiting and the robot finishes the sentence. Try `PlayStop` on the robot.
+- Cutting off `tts_maker` is untested on the robot. It has no stop call of its own, so `cut_off` in `[voice.tts_maker]` picks what to try: `play_stop` (Unitree's `PlayStop`, meant for `PlayStream`) or `silence` (a short silent `PlayStream`, hoping it interrupts). `uv run python features/socialize/cut_off_test.py eth10` tries both. If neither works, the robot finishes its sentence.
 - Noticing is typed (`/seen`, `/lost`) until vision does it.
 - The FSM state is not checked, and losing the remote doesn't turn the mode off: use `/deny`, `/quit` or Ctrl-C.
