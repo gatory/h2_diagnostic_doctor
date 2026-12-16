@@ -147,6 +147,15 @@ export type Cameras = {
   age_s: number // since this message: grows if the poller stops
 }
 
+/** How loud the robot's microphone is (parts/microphone.py): only with `server live --microphone`. Never the sound. */
+export type Microphone = {
+  listening: boolean // the bridge could join the stream
+  packets: number // since the message before; 0: switched off (close interaction mode) or broken
+  level: number | null // the loudest packet, dBFS (0 = loudest possible, speech about -35)
+  error: string | null // why it couldn't listen
+  age_s: number // since this message: grows if the poller stops
+}
+
 export type Snapshot = {
   topics: Record<string, TopicStatus>
   body: Body | null // null before the first message
@@ -157,6 +166,7 @@ export type Snapshot = {
   fsm?: Fsm | null // null before the first answer; missing from bridges older than the FSM poller
   remote?: Remote | null // null before the first rt/lf/lowstate; missing from older bridges
   cameras?: Cameras | null // null without --relay (and before its first answer); missing from older bridges
+  microphone?: Microphone | null // null without --microphone; missing from older bridges
   bad: string[] // topics whose newest message had an unexpected shape
 }
 

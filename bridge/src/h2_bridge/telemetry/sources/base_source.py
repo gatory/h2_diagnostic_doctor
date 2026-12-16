@@ -13,13 +13,13 @@ class TopicError(ValueError):
 
 class Source(ABC):
     """Base class for message sources.
-    
+
     Note
     ----
     Subclasses must call super().__init__(topics), set `live`, and implement poll()
     and now() (plus start()/close() if they hold resources).
 
-    
+
     Attributes
     ----------
     live : bool

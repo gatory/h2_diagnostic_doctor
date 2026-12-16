@@ -13,6 +13,7 @@ object with (no base class, like poll_loop's Consumer):
                  snapshot can tell it from a stopped poller (no new message, its age grows).
                  Anything to remember between rounds (a first question to repeat until it's
                  answered, names learned once) lives in the round.
+    close()      optional: free what the round holds (a socket); called once, after its last round
 
 Each poller has its own thread because one round can wait up to its timeout for an answer:
 in the poll loop that would stall every poll.
@@ -71,3 +72,5 @@ class PeriodicPoller:
             next_at += self._every_s
             next_at = max(next_at, time.monotonic())  # never bank up missed rounds
             self._stop.wait(next_at - time.monotonic())
+        if hasattr(self.round, "close"):
+            self.round.close()

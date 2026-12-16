@@ -1,12 +1,12 @@
 """FsmPoller: asks the robot for its FSM state about once a second, in its own thread.
 
-FsmRound is what one round asks; FsmPoller runs it in a PeriodicPoller (periodic_poller.py).
+FsmRound is what one round asks; FsmPoller runs it in a PeriodicPoller (periodic.py).
 
     poller = FsmPoller(RobotQueries(timeout_s=FSM_TIMEOUT_S), put=source_inbox_put).start()
     ...                                   # put(t, FSM_TOPIC, data) about once a second
     poller.stop()
 
-Each attempt hands out one message on FSM_TOPIC (telemetry/core_topics.py), answered or not:
+Each attempt hands out one message on FSM_TOPIC (telemetry/constants.py), answered or not:
 
     {"fsm_id": 4,    "name": "FixStand", "code": 0}      # answered
     {"fsm_id": None, "name": None,       "code": 3104}   # no answer (robot_queries.ERROR_NAMES)
@@ -16,22 +16,15 @@ so the snapshot can tell "the robot didn't answer" (code != 0) from "the poller 
 first and again every NAMES_RETRY_S until the robot answers it.
 
 Only the live source runs one (it owns DDS; robot_queries.py needs init_dds() first).
-Query-only: `fsm_id` and `available_fsms` are getters on the
-allowlist in CLAUDE.md, asked at ~1 Hz, never per poll.
+Query-only: `fsm_id` and `available_fsms` are getters
+(robot_queries.QUERIES), asked at ~1 Hz, never per poll.
 """
 
 import time
 
 from h2_bridge.robot_queries import fsm_names
-from h2_bridge.telemetry.core_topics import FSM_TOPIC
-from h2_bridge.telemetry.sources.periodic_poller import PeriodicPoller
-
-FSM_POLL_S = 1.0  # one fsm_id query a second
-FSM_TIMEOUT_S = 0.5  # shorter than FSM_POLL_S: an unanswered query never delays the next one
-NAMES_RETRY_S = 10.0  # until the FSM list is answered, ask for it again this often
-# An FSM answer older than this means the poller has stopped (3 missed rounds): show the state as
-# unknown. The dashboard uses the same 3 s (dashboard/src/ui/home/FSMStateBlock.tsx).
-FSM_STALE_S = 3 * FSM_POLL_S
+from h2_bridge.telemetry.constants import FSM_POLL_S, FSM_TOPIC, NAMES_RETRY_S
+from h2_bridge.telemetry.sources.pollers.periodic import PeriodicPoller
 
 
 class FsmRound:

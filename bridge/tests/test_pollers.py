@@ -8,11 +8,13 @@ import time
 
 from test_cameras import FakeRelay, relay_answer
 from test_fsm import NAMES, FakeQueries
-from h2_bridge.telemetry.core_topics import CAMERA_TOPIC, CORE_TOPICS, FSM_TOPIC
-from h2_bridge.telemetry.sources.camera_poller import CameraRound
-from h2_bridge.telemetry.sources.fsm_poller import FsmRound
-from h2_bridge.telemetry.sources.live_source import LiveSource, PollerPlan, live_pollers
-from h2_bridge.telemetry.sources.periodic_poller import PeriodicPoller
+from h2_bridge.telemetry.core_topics import CORE_TOPICS
+from h2_bridge.telemetry.constants import CAMERA_TOPIC, FSM_TOPIC
+from h2_bridge.telemetry.sources.pollers.cameras import CameraRound
+from h2_bridge.telemetry.sources.pollers.fsm import FsmRound
+from h2_bridge.telemetry.sources.live_source import LiveSource
+from h2_bridge.telemetry.sources.pollers.live_poller import PollerSpec, live_pollers
+from h2_bridge.telemetry.sources.pollers.periodic import PeriodicPoller
 
 
 class CountingRound:
@@ -87,6 +89,7 @@ def test_live_pollers_follows_the_options():
     assert [p.name for p in live_pollers()] == ["fsm"]
     assert [p.name for p in live_pollers(fsm=False)] == []
     assert [p.name for p in live_pollers(relay="http://relay:8090")] == ["fsm", "cameras"]
+    assert [p.name for p in live_pollers(microphone="eth10")] == ["fsm", "microphone"]
 
 
 def test_a_poller_that_cant_be_made_is_noted_and_the_others_still_run():
@@ -94,10 +97,9 @@ def test_a_poller_that_cant_be_made_is_noted_and_the_others_still_run():
         raise RuntimeError("no RPC clients")
 
     source = LiveSource("test0", 0, CORE_TOPICS, fsm=False)  # never started: no DDS
-    source._start_poller(PollerPlan("fsm", broken, "can't ask the FSM state"))
-    source._start_poller(PollerPlan("count", lambda put: PeriodicPoller(CountingRound(), put, every_s=0.001),
+    source._start_poller(PollerSpec("fsm", broken, "can't ask the FSM state"))
+    source._start_poller(PollerSpec("count", lambda put: PeriodicPoller(CountingRound(), put, every_s=0.001),
                                     "can't count"))
-    assert source.fsm_error == "can't ask the FSM state: no RPC clients"
     assert source.poller_errors == {"fsm": "can't ask the FSM state: no RPC clients"}
     (poller,) = source._pollers
     deadline = time.monotonic() + 2.0

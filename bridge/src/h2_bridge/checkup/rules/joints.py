@@ -5,7 +5,7 @@ from h2_bridge.checkup.models import Observation, Rule, Status
 from h2_bridge.checkup.rules.bands import band
 from h2_bridge.robot.joints import MODE_PR, PR_LINKAGE_JOINTS
 from h2_bridge.robot.motors import decode_motorstate
-from h2_bridge.telemetry.snapshot import HANDS
+from h2_bridge.telemetry.constants import HANDS
 
 
 def _motors(snap):

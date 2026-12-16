@@ -78,7 +78,7 @@ class Message:
             return NotImplemented
         return (self.t, self.topic, self.data) == (other.t, other.topic, other.data)
 
-    __hash__ = None  # mutable like the dataclass it replaced: not hashable
+    __hash__ = None  # __eq__ compares the data, which is a dict: not hashable
 
     def __repr__(self):
         data = "<not converted yet>" if self._sdk is not None else repr(self._data)

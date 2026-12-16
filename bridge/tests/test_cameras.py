@@ -9,11 +9,12 @@ from fakes import START, FakeSource
 from h2_bridge.checkup import limits
 from h2_bridge.checkup.engine import Checkup
 from h2_bridge.checkup.models import Status
-from h2_bridge.telemetry.core_topics import CAMERA_TOPIC, CORE_TOPICS
+from h2_bridge.telemetry.core_topics import CORE_TOPICS
+from h2_bridge.telemetry.constants import CAMERA_TOPIC
 from h2_bridge.telemetry.models import Message
 from h2_bridge.telemetry.poll_loop import run
 from h2_bridge.telemetry.snapshot import SnapshotBuilder
-from h2_bridge.telemetry.sources.camera_poller import CameraPoller
+from h2_bridge.telemetry.sources.pollers.cameras import CameraPoller
 from h2_bridge.telemetry.sources.live_source import LiveSource
 
 

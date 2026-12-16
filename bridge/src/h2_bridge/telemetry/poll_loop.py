@@ -1,6 +1,6 @@
 """The one poll loop: poll a source and hand every batch to each consumer.
 
-    run(source, [meter, recorder, dashboard], duration=10)
+    run(source, [builder, recorder, dashboard], duration=10)
 
 Every consumer gets the same list of messages, in the order given, plus the
 source's clock at that moment. A consumer is any object with
@@ -11,7 +11,7 @@ source's clock at that moment. A consumer is any object with
 consumer has it before starting the source, so a mistake fails at once, not
 after DDS or the server is already up.
 
-`watch`, `replay` and `checkup` all run this loop; they differ only in the
+`telemetry watch`, `telemetry replay`, `checkup` and `server` all run this loop; they differ only in the
 source and the consumers. Order matters when one consumer reads another
 (e.g. checkup reads the snapshot builder): put the one being read first.
 
@@ -23,8 +23,7 @@ import signal
 import time
 from typing import Protocol, runtime_checkable
 
-# How often the loop polls the source (and consumers redraw).
-POLL_SECS = 0.25
+from h2_bridge.telemetry.constants import POLL_SECS
 
 
 @runtime_checkable

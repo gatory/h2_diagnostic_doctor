@@ -2,11 +2,13 @@
 
     DDS thread      our handler stamps the arrival time and drops a Message.from_sdk(...) in the
                     inbox; it becomes a dict only when someone reads .data (models.Message)
-    poller threads  one PeriodicPoller (periodic_poller.py) per plan in live_pollers(), each
+    poller threads  one PeriodicPoller (pollers/periodic.py) per plan in live_pollers() (pollers/live_poller.py), each
                     dropping its answers in the same inbox as plain data:
-                      fsm      FsmPoller (fsm_poller.py): the FSM state about once a second, on FSM_TOPIC
-                      cameras  with a relay address, CameraPoller (camera_poller.py): how the cameras
+                      fsm      FsmPoller (pollers/fsm.py): the FSM state about once a second, on FSM_TOPIC
+                      cameras  with a relay address, CameraPoller (pollers/cameras.py): how the cameras
                                are, every 5 s, on CAMERA_TOPIC (no video, small JSON)
+                      microphone  if asked for, MicPoller (pollers/microphone.py): how loud it is, twice a
+                               second, on MIC_TOPIC (never the sound)
     main thread     poll() empties the inbox: every Message, oldest first
 
 The handler must stay tiny, or DDS overwrites messages before we take them.
@@ -16,59 +18,11 @@ The inbox is capped; overflow drops the oldest and counts it in `dropped`.
 import threading
 import time
 from collections import deque
-from collections.abc import Callable
-from dataclasses import dataclass
-from functools import partial
 
 from h2_bridge.telemetry.models import Message
+from h2_bridge.telemetry.constants import MAX_PENDING
 from h2_bridge.telemetry.sources.base_source import Source, TopicError
-
-# Inbox cap (~30 s of core topics) so a stalled poll() can't use unbounded memory
-MAX_PENDING = 10_000
-
-
-@dataclass(frozen=True)
-class PollerPlan:
-    """How to make one poller, once DDS has started (the FSM's RPC clients need init_dds() first).
-
-    name : str
-        Short name, the key in LiveSource.poller_errors ("fsm", "cameras").
-    make : callable
-        make(put) -> a started-able poller (PeriodicPoller). May raise: the source then runs without it.
-    failed : str
-        Start of the message when make() raises, e.g. "can't ask the FSM state".
-    """
-
-    name: str
-    make: Callable
-    failed: str
-
-
-def live_pollers(fsm=True, relay=None):
-    """The pollers a live source runs besides DDS: the one place the options become pollers.
-
-    fsm: ask the robot's FSM state (FsmPoller). relay: the camera relay's address, or None (CameraPoller).
-    """
-    plans = []
-    if fsm:
-        plans.append(PollerPlan("fsm", _make_fsm_poller, "can't ask the FSM state"))
-    if relay:
-        plans.append(PollerPlan("cameras", partial(_make_camera_poller, relay), "can't ask the camera relay"))
-    return plans
-
-
-def _make_fsm_poller(put):
-    from h2_bridge.robot_queries import RobotQueries
-    from h2_bridge.telemetry.sources.fsm_poller import FSM_TIMEOUT_S, FsmPoller
-
-    queries = RobotQueries(timeout_s=FSM_TIMEOUT_S, services=("loco",))  # after init_dds(): it uses the SDK's DDS setup
-    return FsmPoller(queries, put)
-
-
-def _make_camera_poller(relay, put):
-    from h2_bridge.telemetry.sources.camera_poller import CameraPoller
-
-    return CameraPoller(relay, put)
+from h2_bridge.telemetry.sources.pollers.live_poller import live_pollers
 
 
 class LiveSource(Source):
@@ -88,6 +42,8 @@ class LiveSource(Source):
     relay : str | None
         The camera relay's address (e.g. "http://127.0.0.1:8090"): also ask it how the cameras are
         (CameraPoller), as messages on CAMERA_TOPIC. None: no camera messages.
+    microphone : bool
+        Also say how loud the microphone is (MicPoller), as messages on MIC_TOPIC. Never the sound.
 
     Attributes
     ----------
@@ -95,19 +51,17 @@ class LiveSource(Source):
         Messages lost per topic because poll() fell behind (inbox over MAX_PENDING). Should stay 0.
     poller_errors : dict[str, str]
         Why a poller couldn't start, by plan name (the rest still runs: that snapshot part stays None).
-    fsm_error : str | None
-        poller_errors["fsm"], if any.
     """
 
     live = True
 
-    def __init__(self, interface, domain_id, topics, fsm=True, relay=None):
+    def __init__(self, interface, domain_id, topics, fsm=True, relay=None, microphone=False):
         super().__init__(topics)
         self.interface = interface
         self.domain_id = domain_id
         self.dropped = dict.fromkeys(self.topics, 0)
         self.poller_errors = {}
-        self._plans = live_pollers(fsm, relay)
+        self._plans = live_pollers(fsm, relay, interface if microphone else None)
         self._inbox = deque()  # Messages, oldest first
         self._lock = threading.Lock()  # the DDS thread, the poller threads and poll() all touch the inbox
         self._subscribers = []
@@ -121,7 +75,7 @@ class LiveSource(Source):
 
         if self._subscribers:
             return self
-        
+
         init_dds(self.interface, self.domain_id)
         try:
             for name, spec in self.topics.items():
@@ -137,10 +91,6 @@ class LiveSource(Source):
         for plan in self._plans:
             self._start_poller(plan)
         return self
-
-    @property
-    def fsm_error(self):
-        return self.poller_errors.get("fsm")
 
     def _start_poller(self, plan):
         """Make and start one poller. If it can't be made, note why and carry on without it."""

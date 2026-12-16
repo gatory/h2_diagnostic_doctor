@@ -4,10 +4,10 @@ Gzipped JSON Lines, one object per line: a header, every message in arrival
 order, then a footer when the recording closes.
 
     {"recording": 1, "started": "2026-11-24T15:01:02-07:00", "host": "thor", "interface": "eth10",
-     "domain_id": 0, "topics": {"rt/lf/lowstate": {"type": "unitree_hg::msg::dds_::LowState_", "expected_hz": 20.0}}}
-    {"t": 1764000062.12, "topic": "rt/lf/lowstate", "data": {...}}
-    {"end": "2026-11-24T15:02:03-07:00", "duration_s": 61.0, "messages": 11300, "dropped": {"rt/lf/lowstate": 0},
-     "avg_hz": {"rt/lf/lowstate": 20.01}}
+     "domain_id": 0, "topics": {"rt/lf/lowstate": {"type": "unitree_hg::msg::dds_::LowState_", "expected_hz": 20.0}, ...}}
+    {"t": 1795557662.12, "topic": "rt/lf/lowstate", "data": {...}}
+    {"end": "2026-11-24T15:02:03-07:00", "duration_s": 61.0, "messages": 17080, "dropped": {"rt/lf/lowstate": 0, ...},
+     "avg_hz": {"rt/lf/lowstate": 20.01, ...}}
 
 avg_hz is each topic's average rate over the recording (None below 2 messages);
 footers written before it existed don't have it.
@@ -26,16 +26,10 @@ from datetime import datetime
 
 from h2_bridge.telemetry.models import Message, TopicSpec
 from h2_bridge.telemetry.rate_meter import RateMeter
+from h2_bridge.telemetry.constants import COMPRESS_LEVEL, EXTENSION
 from h2_bridge.utils.sdk_type_lookup import lookup_type
 
 FORMAT_VERSION = 1
-
-# gzip level: 6 shrinks recordings ~10x for ~1% of a core; 9 costs 4x the CPU for ~7% smaller.
-COMPRESS_LEVEL = 6
-
-# The only file type recordings use, for output_path() and find_outputs().
-EXTENSION = "jsonl.gz"
-EXTENSION_DOT = "." + EXTENSION
 
 _GZIP_MAGIC = b"\x1f\x8b"
 
@@ -47,7 +41,7 @@ class RecordingWriter:
     """Write every message from a LiveSource to a new recording file.
 
         with LiveSource("eth10", 0, CORE_TOPICS) as source, RecordingWriter(source) as rec:
-            rec.write(source.poll())
+            rec.add(source.poll())
 
     close() writes the footer (end time, message count, the source's `dropped`, and
     each topic's average rate, measured from the messages written).
@@ -85,11 +79,8 @@ class RecordingWriter:
         self._write_line(header)
 
     def add(self, messages, now=None):
-        """Poll-loop consumer: write() each batch."""
-        self.write(messages)
-
-    def write(self, messages):
-        """Append `messages` (one poll's worth) and flush, so a crash loses at most this batch."""
+        """Append `messages` (one poll's worth) and flush, so a crash loses at most this batch.
+        `now` is unused: it makes this a poll-loop consumer."""
         for m in messages:
             self._write_line({"t": m.t, "topic": m.topic, "data": m.data})
         self.count += len(messages)
@@ -220,11 +211,11 @@ class RecordingReader:
 
 def _open_text(path):
     """Open a .jsonl.gz recording as text; ValueError if it isn't one (checked by name and first bytes)."""
-    if not str(path).endswith(EXTENSION_DOT):
-        raise ValueError(f"{path}: not a recording (expected a {EXTENSION_DOT} file)")
+    if not str(path).endswith(f".{EXTENSION}"):
+        raise ValueError(f"{path}: not a recording (expected a .{EXTENSION} file)")
     with open(path, "rb") as f:
         if f.read(2) != _GZIP_MAGIC:
-            raise ValueError(f"{path}: named {EXTENSION_DOT} but isn't gzipped")
+            raise ValueError(f"{path}: named .{EXTENSION} but isn't gzipped")
     return gzip.open(path, "rt", encoding="utf-8")
 
 

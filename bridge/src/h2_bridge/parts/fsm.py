@@ -1,4 +1,4 @@
-"""The FSM state: the FSM poller's data (FSM_TOPIC, telemetry/sources/fsm_poller.py) -> Fsm."""
+"""The FSM state: the FSM poller's data (FSM_TOPIC, telemetry/sources/pollers/fsm.py) -> Fsm."""
 
 from dataclasses import dataclass
 
@@ -18,7 +18,7 @@ class Fsm:
 
 
 def read_fsm(data, age_s):
-    """An FSM_TOPIC message's data (sources/fsm_poller.py) -> Fsm."""
+    """An FSM_TOPIC message's data (sources/pollers/fsm.py) -> Fsm."""
     fsm_id, code = data["fsm_id"], data["code"]
     if not isinstance(code, int) or (fsm_id is not None and not isinstance(fsm_id, int)):
         raise TypeError(f"fsm_id/code aren't ints: {fsm_id!r}, {code!r}")

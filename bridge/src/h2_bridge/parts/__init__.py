@@ -12,6 +12,7 @@ decides what that means (telemetry's SnapshotBuilder lists the topic in `bad`).
     power.py    Battery, Board, read_battery, read_board BmsState_, MainBoardState_
     fsm.py      Fsm, read_fsm                            the FSM poller's data (FSM_TOPIC)
     cameras.py  CameraHealth, Cameras, read_cameras      the camera poller's data (CAMERA_TOPIC)
+    microphone.py  Microphone, read_microphone          the mic poller's data (MIC_TOPIC)
 
 Rules: import only h2_bridge.robot and h2_bridge.utils (no DDS, no telemetry, no clock:
 a time or an age comes in as an argument). Each field is decoded here and only here;

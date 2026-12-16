@@ -9,6 +9,7 @@
     snap.fsm.gear                          # "ready" (the FSM poller's newest answer)
     snap.remote.buttons                    # ("L1",) while L1 is held (from LowState_.wireless_remote)
     snap.cameras.cameras[0].fps            # 30.0 (the camera relay's newest numbers, live with --relay)
+    snap.microphone.level                  # -35.2 (dBFS; live with --microphone)
 
 A Snapshot turns raw messages (motor_state[18]["temperature"][0]) into named
 values once, with the parts' readers (h2_bridge.parts), so the dashboard,
@@ -25,25 +26,19 @@ Not to be confused with discovery.models.Snapshot (one discovery run).
 
 from dataclasses import dataclass
 
-# The parts and their readers live in h2_bridge.parts; imported here so `from telemetry.snapshot import Body`
-# and friends keep working (the noqa: re-exported on purpose).
-from h2_bridge.parts.body import Body, Joint, read_body  # noqa: F401
-from h2_bridge.parts.cameras import CameraHealth, Cameras, read_cameras  # noqa: F401
-from h2_bridge.parts.fsm import Fsm, read_fsm  # noqa: F401
-from h2_bridge.parts.hands import Hand, HandMotor, read_hand  # noqa: F401
-from h2_bridge.parts.imu import Imu, read_imu  # noqa: F401
-from h2_bridge.parts.power import Battery, Board, read_battery, read_board  # noqa: F401
+from h2_bridge.parts.body import Body, read_body
+from h2_bridge.parts.cameras import Cameras, read_cameras
+from h2_bridge.parts.fsm import Fsm, read_fsm
+from h2_bridge.parts.hands import read_hand
+from h2_bridge.parts.imu import Imu, read_imu
+from h2_bridge.parts.microphone import Microphone, read_microphone
+from h2_bridge.parts.power import Battery, Board, read_battery, read_board
 from h2_bridge.parts.remote import read_remote
 from h2_bridge.robot.remote import Remote
-from h2_bridge.telemetry.core_topics import CAMERA_TOPIC, FSM_TOPIC
 from h2_bridge.telemetry.rate_meter import RateMeter, latest
-
-# Core topic names, as in telemetry/core_topics.py.
-LOWSTATE = "rt/lf/lowstate"
-TORSO_IMU = "rt/lf/secondary_imu"
-BATTERY = "rt/lf/bmsstate"
-MAIN_BOARD = "rt/lf/mainboardstate"
-HANDS = {"left": "rt/dex5/left/state", "right": "rt/dex5/right/state"}
+from h2_bridge.telemetry.constants import (
+    BATTERY, CAMERA_TOPIC, FSM_TOPIC, HANDS, LOWSTATE, MAIN_BOARD, MIC_TOPIC, TORSO_IMU,
+)
 
 # What reading a message of the wrong shape raises (a missing key, a short list, a None).
 _SHAPE_ERRORS = (KeyError, IndexError, TypeError, ValueError, ZeroDivisionError)
@@ -57,7 +52,7 @@ class TopicStatus:
     """How one topic is arriving: what checkup's topic rules and the Topics panel read."""
 
     name: str
-    expected_hz: float | None  # None: no expectation (not a core topic)
+    expected_hz: float | None  # None: no expected rate known
     hz: float  # over the rate meter's window (2 s); 0.0 if silent
     avg_hz: float | None  # over the whole run; None below 2 messages
     count: int  # messages so far
@@ -77,6 +72,7 @@ class Snapshot:
     fsm: Fsm | None  # None before the first FSM message (always None from a recording made without it)
     remote: Remote | None  # the hand-held controller, from rt/lf/lowstate; None before its first message
     cameras: Cameras | None  # the camera relay's numbers (live with a relay address); None before / without
+    microphone: Microphone | None  # how loud the microphone is (live with --microphone); None before / without
     bad: frozenset  # topics whose newest message has an unexpected shape
 
     @property
@@ -140,6 +136,7 @@ class SnapshotBuilder:
             fsm=part(FSM_TOPIC, read_fsm, self._age(FSM_TOPIC, now)),
             remote=part(LOWSTATE, read_remote),
             cameras=part(CAMERA_TOPIC, read_cameras, now, self._age(CAMERA_TOPIC, now)),
+            microphone=part(MIC_TOPIC, read_microphone, self._age(MIC_TOPIC, now)),
             bad=frozenset(bad),
         )
         self._cached = (now, snap)

@@ -1,4 +1,4 @@
-"""The cameras: the camera poller's data (CAMERA_TOPIC, telemetry/sources/camera_poller.py) -> Cameras."""
+"""The cameras: the camera poller's data (CAMERA_TOPIC, telemetry/sources/pollers/cameras.py) -> Cameras."""
 
 from dataclasses import dataclass
 
@@ -32,7 +32,7 @@ class Cameras:
 
 
 def read_cameras(data, now, age_s):
-    """A CAMERA_TOPIC message's data (sources/camera_poller.py) -> Cameras."""
+    """A CAMERA_TOPIC message's data (sources/pollers/cameras.py) -> Cameras."""
     cameras = []
     for name, c in data["cameras"].items():
         if c is None:  # the relay hasn't checked this one yet

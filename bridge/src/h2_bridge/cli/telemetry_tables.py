@@ -36,8 +36,9 @@ from rich.panel import Panel
 from rich.table import Table
 
 from h2_bridge.checkup.models import Status
+from h2_bridge.cli.telemetry_sensors_tables import microphone_line
 from h2_bridge.robot import joints, sensors
-from h2_bridge.telemetry.snapshot import BATTERY, HANDS, LOWSTATE, MAIN_BOARD
+from h2_bridge.telemetry.constants import BATTERY, HANDS, LOWSTATE, MAIN_BOARD
 
 # Text styles (see the module docstring). Values have no style: plain text.
 HEADER = "bold cyan"  # column titles
@@ -78,6 +79,8 @@ def dashboard(snap, checkup=None):
     # the hands and IMUs don't jump sideways when the first message arrives.
     middle.add_row(_body_panel(snap.body, LOWSTATE in snap.bad, snap.fsm), right, _warnings_panel(checkup))
 
+    if snap.microphone is not None:  # only with --microphone
+        return Group(top, middle, microphone_line(snap.microphone))
     return Group(top, middle)
 
 
@@ -311,7 +314,7 @@ def _fsm_text(fsm):
     """"4 FixStand", "no answer", "no loco service" (3102: e.g. development mode), or the age when
     the poller has stopped answering in time."""
     from h2_bridge.robot_queries import NO_SERVICE
-    from h2_bridge.telemetry.sources.fsm_poller import FSM_STALE_S
+    from h2_bridge.telemetry.constants import FSM_STALE_S
 
     if fsm.age_s > FSM_STALE_S:
         return f"[{DIM}]none for {fsm.age_s:.0f} s[/]"

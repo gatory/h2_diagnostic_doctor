@@ -1,4 +1,4 @@
-"""Consumers of the message stream: what the loop hands each poll's messages to.
+"""RateMeter: how fast each topic arrives. latest(): the newest message per topic in a batch.
 
     meter = RateMeter()
     messages = source.poll()
@@ -12,6 +12,8 @@ never the wall clock, so they work the same on a live source and a replay.
 """
 
 from collections import defaultdict, deque
+
+from h2_bridge.telemetry.constants import RATE_WINDOW_S
 
 
 def latest(messages):
@@ -30,7 +32,7 @@ class RateMeter:
         Messages seen per topic since the start.
     """
 
-    def __init__(self, window_s=2.0):
+    def __init__(self, window_s=RATE_WINDOW_S):
         self.window_s = window_s
         self.total = defaultdict(int)
         self._times = defaultdict(deque)  # topic -> arrival times inside the window

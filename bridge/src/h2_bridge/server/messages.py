@@ -27,6 +27,8 @@ one browser's command, to it alone (control/requests.py has both command and rep
                                  "requested_fps": 30, "width": 640, "height": 496, "frozen": false,
                                  "jpeg_kb": 24.3, "watched": false, "error": null, "age_s": 61.0}, ...]}
                    | null,                    # the camera relay's numbers (server live --relay only)
+        "microphone": {"listening": true, "packets": 3, "level": -35.2, "error": null, "age_s": 0.2}
+                      | null,                 # how loud it is, never the sound (server live --microphone only)
         "bad": ["rt/lf/bmsstate"]},           # topics whose newest message had an unexpected shape
      "checkup": {
         "now": "pass" | "warn" | "fail",      # the worst finding counting right now (pass if none)
