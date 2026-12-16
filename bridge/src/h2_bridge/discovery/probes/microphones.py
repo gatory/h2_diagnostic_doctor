@@ -12,15 +12,13 @@ No packets doesn't mean no microphone: PC1 sends nothing in close interaction mo
 The note says so. Only a broken probe raises (the interface has no IPv4 address, say).
 """
 
-import fcntl
-import socket
-import struct
 import time
 from collections import Counter
 from dataclasses import dataclass
 
 from h2_bridge.discovery.models import Probe
 from h2_bridge.robot.sensors import MIC_CHANNELS, MIC_GROUP, MIC_NAME, MIC_PORT, MIC_SAMPLE_BYTES
+from h2_bridge.utils.multicast import interface_ip, join_multicast, receive
 
 
 # ----- Result -----
@@ -48,28 +46,7 @@ class MicScan:
 
 
 LISTEN_S = 2.0  # ~12 packets when the stream is on (one per ~160 ms)
-RECV_BYTES = 65535  # a smaller buffer cuts packets (docs/voice.md)
-SIOCGIFADDR = 0x8915  # Linux ioctl: an interface's IPv4 address
 NO_PACKETS = "no packets: microphone off? (close interaction mode sends nothing; remote L1+L2 switches)"
-
-
-def _interface_ip(interface):
-    """IPv4 address of `interface` (joining the group needs the local address on the robot's network)."""
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        try:
-            packed = fcntl.ioctl(s.fileno(), SIOCGIFADDR, struct.pack("256s", interface[:15].encode()))
-        except OSError as e:
-            raise OSError(f"{interface} has no IPv4 address ({e})") from None
-    return socket.inet_ntoa(packed[20:24])
-
-
-def _join(group, port, local_ip):
-    """A UDP socket that receives `group`:`port` on the interface with `local_ip`."""
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
-    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # listen.py may be listening too
-    sock.bind(("", port))
-    sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton(group) + socket.inet_aton(local_ip))
-    return sock
 
 
 def count_packets(recv, listen_s, clock=time.monotonic):
@@ -95,20 +72,9 @@ def describe_stream(name, address, sizes, listen_s):
 
 def run(settings, listen_s=LISTEN_S):
     """Join the microphone stream on settings.interface for `listen_s` and describe it."""
-    local_ip = _interface_ip(settings.interface)
-    sock = _join(MIC_GROUP, MIC_PORT, local_ip)
-
-    def recv(timeout):
-        sock.settimeout(timeout)
-        try:
-            return sock.recv(RECV_BYTES)  # counted, then dropped: no audio is kept
-        except socket.timeout:
-            return None
-
-    try:
-        sizes = count_packets(recv, listen_s)
-    finally:
-        sock.close()
+    local_ip = interface_ip(settings.interface)
+    with join_multicast(MIC_GROUP, MIC_PORT, local_ip) as sock:
+        sizes = count_packets(lambda timeout: receive(sock, timeout), listen_s)  # counted, then dropped
     stream = describe_stream(MIC_NAME, f"{MIC_GROUP}:{MIC_PORT}", sizes, listen_s)
     return MicScan(settings.interface, local_ip, (stream,))
 
