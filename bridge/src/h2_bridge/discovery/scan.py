@@ -7,7 +7,7 @@
 
 First each probe's `prepare` (if any) runs on the main thread, one after another: the imports and
 the DDS start that two threads can't do at the same time. Then each probe runs in its own thread, so
-the getters, the microphones' 2 s listen and the relay's answer fit inside the DDS probe's 10 s.
+a scan takes about as long as its slowest probe, not all of them added up.
 A probe that raises (in prepare or run) is noted in `errors`; the others go on (like LiveSource's poller plans).
 """
 

@@ -72,11 +72,11 @@ class Topic:
 class Service:
     """One service: a standard one (rq/ + rr/ topics) or a Unitree RPC one (rt/api/<name>/request + /response).
 
-    servers: participants reading its requests (0: nobody answers, e.g. loco in development mode).
+    servers: participants reading its requests (0: nobody answers, e.g. /api/sport in development mode).
     clients: participants writing requests to it.
     """
 
-    name: str  # "/bms_ctr_node/get_parameters", "/api/loco"
+    name: str  # "/bms_ctr_node/get_parameters", "/api/sport"
     kind: str  # "standard" | "unitree" (interfaces.STANDARD / UNITREE)
     type: str | None  # "rcl_interfaces/srv/GetParameters"; None for Unitree (one generic Request_, api_id inside)
     servers: int
@@ -125,8 +125,8 @@ class Probe:
                              (the scan notes why and the other probes go on). Runs in its own thread.
     load(data) -> result:    the result back from its saved dict (dataclasses.asdict of it).
     prepare(settings):       optional, on the main thread before any probe starts: imports and set-up that
-                             aren't safe side by side (two threads importing CycloneDDS at once fail on a
-                             half-loaded module), e.g. starting DDS. Raising skips this probe, noted.
+                             aren't safe in two threads at once, e.g. importing CycloneDDS or starting DDS.
+                             Raising skips this probe, noted.
     """
 
     name: str  # "dds", "getters", "cameras", "microphones": also its section in a saved scan

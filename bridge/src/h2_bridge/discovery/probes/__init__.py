@@ -5,7 +5,7 @@
     microphones  the microphone stream, counted for a moment (probes/microphones.py)
     getters      each allowlisted query-only getter, asked once (probes/getters.py)
 
-A new kind of input = a module with run/load + its result dataclass in models.py + one line here.
+A new kind of input = a module with its result dataclass at the top and run/load, + one line here.
 """
 
 from h2_bridge.discovery.probes import cameras, dds, getters, microphones

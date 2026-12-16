@@ -9,7 +9,7 @@ The file: the run info, then one section per probe that ran, then why any couldn
      "results": {"dds": {...Snapshot...}, "cameras": {...}, "microphones": {...}},
      "errors": {"microphones": "OSError: eth10 has no IPv4 address"}}
 
-Files saved before probes (2026-12-11) are a bare DDS Snapshot: they load as a Scan with only "dds".
+Older files have no "format" and are a bare DDS Snapshot: they load as a Scan with only "dds".
 Where files go is decided by h2_bridge.utils.output_paths; this module only turns a Scan into JSON and back.
 """
 

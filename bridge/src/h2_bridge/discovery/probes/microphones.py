@@ -35,7 +35,7 @@ class MicStream:
     packet_bytes: int | None  # the most common packet size; None if nothing came
     packets_per_s: float | None
     sample_rate: int | None  # from bytes per second, for the stream's known format (robot/sensors.py)
-    note: str  # e.g. "no packets: microphone off? (close interaction mode, L1+L2)"
+    note: str  # NO_PACKETS if nothing came, else ""
 
 
 @dataclass(frozen=True)

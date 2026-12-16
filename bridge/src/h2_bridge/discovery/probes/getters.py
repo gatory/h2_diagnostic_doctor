@@ -34,7 +34,7 @@ class GetterAnswer:
     error: str  # the error in words; "" when answered
     seconds: float  # how long the call took
     value: object  # the answer as the SDK gave it (JSON-safe); None unless answered
-    summary: str  # the answer in a few words: "4 (FixStand)", "31 FSMs", "60"
+    summary: str  # the answer in a few words: "4 (FixStand)", "12 states + 252 motion clips", "60"
 
 
 @dataclass(frozen=True)
@@ -45,7 +45,7 @@ class GetterScan:
     answers: tuple = ()  # of GetterAnswer, in QUERIES' order
 
 
-TIMEOUT_S = 1.0  # per getter, like `modes`
+TIMEOUT_S = 1.0  # per getter
 SUMMARY_CHARS = 40  # a longer answer is cut in the summary (the whole one is saved)
 
 
@@ -112,8 +112,8 @@ def run(settings, queries=None):
 
 
 def load(data):
-    """A GetterScan from its saved dict. The service is worked out again from the getter's name: scans saved
-    before 2026-12-11 (evening) say "/api/loco" for what is Unitree's "sport" service."""
+    """A GetterScan from its saved dict. The service is worked out again from the getter's name: older
+    scans say "/api/loco" for what is Unitree's "sport" service."""
     answers = (GetterAnswer(**{**a, "service": _service_of(a["name"])} if a["name"] in QUERIES else a)
                for a in data["answers"])
     return GetterScan(data["timeout_s"], tuple(answers))

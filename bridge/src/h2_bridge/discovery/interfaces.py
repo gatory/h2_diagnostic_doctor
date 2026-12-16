@@ -2,8 +2,8 @@
 
     found = list_interfaces(snapshot)
     found.topics      # [Topic("/lf/lowstate", "rt/lf/lowstate", ("unitree_hg/msg/LowState",), writers, readers), ...]
-    found.services    # [Service("/bms_ctr_node/get_parameters", "standard", ...), Service("/api/loco", "unitree", ...)]
-    found.actions     # [Action("/fibonacci", ...)]  (none on the H2 so far)
+    found.services    # [Service("/bms_ctr_node/get_parameters", "standard", ...), Service("/api/sport", "unitree", ...)]
+    found.actions     # [Action("/fibonacci", ...)]  (ROS 2's tutorial action, as in the tests)
     found.other       # DDS topics outside the naming rules, e.g. "hight_map", "ros_discovery_info"
 
     group_by_topic(snapshot)                  {DDS topic: {"types", "writers", "readers"}}  (show -e)
@@ -21,7 +21,7 @@ rules below are the ones the robot's programs use, from ROS 2's conventions for 
     type      pkg/msg/Name  ->  pkg::msg::dds_::Name_   (services: Name_Request_ / Name_Response_)
 
 Services come in two kinds:
-    "standard"  the rq/ + rr/ pair above (on the H2: a few programs' parameter services, e.g. bms_ctr_node)
+    "standard"  the rq/ + rr/ pair above (e.g. a node's parameter services: /bms_ctr_node/get_parameters)
     "unitree"   Unitree's RPC: plain topics rt/api/<service>/request and /response, one generic
                 type (unitree_api Request_/Response_) with the call picked by an api_id inside;
                 listed as /api/<service>
@@ -140,7 +140,7 @@ def _sort_topic(dds_topic):
     """(what it belongs to, its short name): one of
         ("action", "/fibonacci")         any topic or service of an action
         ("service", "/node/get_params")  a standard service's request or reply topic
-        ("unitree", "loco")              a Unitree RPC service's request or response topic
+        ("unitree", "sport")             a Unitree RPC service's request or response topic
         ("topic", "/lf/lowstate")        a plain topic
         ("other", None)                  outside the naming rules
     Checked in this order: an action's services are also rq/ / rr/ topics, and Unitree's are also rt/ topics.

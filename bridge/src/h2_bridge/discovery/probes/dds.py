@@ -22,7 +22,6 @@ from datetime import datetime
 from h2_bridge.discovery.models import Endpoint, Participant, Probe, Snapshot
 
 # Old field names -> current ones, so snapshots saved before a rename still load.
-# (2026-11-24: Snapshot.iface/domain became interface/domain_id.)
 _RENAMED_FIELDS = {"iface": "interface", "domain": "domain_id"}
 
 
