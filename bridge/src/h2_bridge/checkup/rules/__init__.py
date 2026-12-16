@@ -6,8 +6,10 @@ Rules only judge fields whose meaning is confirmed (docs/robot_findings.md). Nev
 
 from h2_bridge.checkup.rules.cameras import CAMERAS
 from h2_bridge.checkup.rules.imus import IMU_AGREEMENT
-from h2_bridge.checkup.rules.joints import HAND_FROZEN, JOINT_FROZEN, JOINT_LIMITS, JOINT_NAN, MOTOR_ERRORS
-from h2_bridge.checkup.rules.power import CELL_SPREAD, CHARGE, HAND_ERRORS
+from h2_bridge.checkup.rules.joints import (
+    HAND_ERRORS, HAND_FROZEN, JOINT_FROZEN, JOINT_LIMITS, JOINT_NAN, MOTOR_ERRORS,
+)
+from h2_bridge.checkup.rules.power import CELL_SPREAD, CHARGE
 from h2_bridge.checkup.rules.topics import DROPPED, TOPIC_FLOW
 
 RULES = [

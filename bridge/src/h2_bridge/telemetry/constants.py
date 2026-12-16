@@ -20,4 +20,5 @@ MIC_TOPIC = "h2doctor/microphone"  # the level, never the sound
 # ----- The rest -----
 
 POLL_SECS = 0.25  # time between polls
+RATE_WINDOW_S = 2.0  # Hz is measured over this long
 EXTENSION = "jsonl.gz"  # recordings

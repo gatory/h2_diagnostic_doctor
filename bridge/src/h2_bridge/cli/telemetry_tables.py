@@ -33,9 +33,12 @@ from rich.panel import Panel
 from rich.table import Table
 
 from h2_bridge.checkup.models import Status
+from h2_bridge.cli.checkup_tables import STATUS_STYLE
 from h2_bridge.cli.telemetry_sensors_tables import level_bar
 from h2_bridge.robot import joints, sensors
-from h2_bridge.telemetry.constants import BATTERY, CAMERA_TOPIC, HANDS, LOWSTATE, MAIN_BOARD, MIC_TOPIC
+from h2_bridge.telemetry.constants import (
+    BATTERY, CAMERA_TOPIC, HANDS, LOWSTATE, MAIN_BOARD, MIC_TOPIC, RATE_WINDOW_S,
+)
 
 # Text styles (see the module docstring). Values have no style: plain text.
 HEADER = "bold cyan"  # column titles
@@ -43,9 +46,6 @@ LABEL = "bold magenta"  # row labels and field names
 DIM = "dim"  # units, "?", legends, placeholders
 LEFT = "orange1"  # the left hand's values (hands and IMU panels)
 RIGHT = "dodger_blue1"  # the right hand's values; clearly blue, not the HEADER cyan
-
-# Checkup verdicts: the color of a topic's rate, and of a finding's status in the Warnings panel.
-VERDICT = {Status.PASS: "green", Status.WARN: "yellow", Status.FAIL: "bold red"}
 
 # The Warnings panel lists at most this many findings (worst first), then "and N more":
 # about as many as fit beside the hands and IMUs.
@@ -132,7 +132,7 @@ def _topics_panel(snap, checkup):
             row.append("[green]0[/]" if n == 0 else f"[bold red]{n}[/]")
         table.add_row(*row)
 
-    subtitle = _legend("Hz: last 2s / expected · Avg: since start")
+    subtitle = _legend(f"Hz: last {RATE_WINDOW_S:g}s / expected · Avg: since start")
     if live and sum(status.dropped or 0 for status in snap.topics.values()):
         subtitle = "[bold red]messages dropped: rates read low[/]"
     return Panel(table, title="Topics", title_align="left", subtitle=subtitle, subtitle_align="left")
@@ -156,10 +156,10 @@ def _warnings_panel(checkup):
     table.add_column(overflow="ellipsis", no_wrap=True, ratio=1)  # message
     for f in findings[:_MAX_WARNINGS]:
         subject = f.subject.removeprefix("rt/").ljust(subject_width)
-        table.add_row(f"[{VERDICT[f.status]}]{f.status.value.upper()}[/] [{LABEL}]{subject}[/]", f.message)
+        table.add_row(f"[{STATUS_STYLE[f.status]}]{f.status.value.upper()}[/] [{LABEL}]{subject}[/]", f.message)
     extra = len(findings) - _MAX_WARNINGS
     parts = [table] + ([f"[{DIM}]... and {extra} more[/]"] if extra > 0 else [])
-    worst = VERDICT[findings[0].status]
+    worst = STATUS_STYLE[findings[0].status]
     return Panel(Group(*parts), title=f"{title} ({len(findings)})", title_align="left", border_style=worst,
                  subtitle=_legend("full report: h2-doctor checkup"), subtitle_align="left")
 
@@ -350,7 +350,7 @@ def _cameras_panel(cameras, bad, checkup):
             rate = "frozen"
         else:
             rate = f"{c.fps:.1f}" + (f" / {c.requested_fps:g}" if c.requested_fps else "")
-        style = VERDICT.get(verdict)
+        style = STATUS_STYLE.get(verdict)
         seen = "live" if c.watched else "-" if c.age_s is None else f"{c.age_s:.0f}s"
         table.add_row(c.label, f"[{style}]{rate}[/]" if style else rate, seen)
     return Panel(table, title=title, title_align="left",
@@ -420,7 +420,7 @@ def _avg_cell(hz):
 def _rate_cell(hz, expected, verdict):
     """'20.1 / 20' in checkup's verdict color (green, yellow, red); plain with no verdict yet."""
     text = f"{hz:.1f}" if expected is None else f"{hz:.1f} / {expected:g}"
-    style = VERDICT.get(verdict)
+    style = STATUS_STYLE.get(verdict)
     if style:
         return f"[{style}]{text}[/]"
     return text if hz else f"[{DIM}]{text}[/]"

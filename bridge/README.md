@@ -149,7 +149,7 @@ Apart from the topic colors and the Warnings panel (both from checkup), it shows
 
 The 6 topics, about 280 messages/s in total, are what the dashboard draws: `rt/lf/lowstate` (body, 20 Hz), `rt/lf/secondary_imu` (torso IMU), `rt/lf/bmsstate` (battery), `rt/lf/mainboardstate` (board temperatures, fans), `rt/dex5/left/state` and `rt/dex5/right/state` (hands, 100 Hz).
 
-**Why only these topics.** Every message costs Python time to decode, even on a background thread. Subscribing to everything, including the ~1 kHz `rt/lowstate` and `rt/lowcmd`, overloads Python and makes the rates read low (the MVP saw `rt/lf/*` at 10 Hz instead of 20). So `watch` uses the 20 Hz `rt/lf/...` copies and leaves the fast topics out. The caption shows how many messages were **dropped** (live only); if that isn't 0, the loop fell behind and its numbers can't be trusted.
+**Why only these topics.** Every message costs Python time to decode, even on a background thread. Subscribing to everything, including the ~1 kHz `rt/lowstate` and `rt/lowcmd`, overloads Python and makes the rates read low (our first prototype saw `rt/lf/*` at 10 Hz instead of 20). So `watch` uses the 20 Hz `rt/lf/...` copies and leaves the fast topics out. The caption shows how many messages were **dropped** (live only); if that isn't 0, the loop fell behind and its numbers can't be trusted.
 
 **The FSM state.** Besides the DDS topics, the live source asks the robot which FSM state it's in (`fsm_id`, query-only, `robot_queries.py`) about once a second, in its own thread (`telemetry/sources/pollers/fsm.py`), and hands each answer out as a message on the pseudo-topic `h2doctor/fsm`, answered or not. So a recording keeps it and a replay plays it back, with no change to the file format. It isn't one of the core topics: the Topics panel and checkup's topic rules don't list it, and no checkup rule judges it. If the robot's RPC clients can't be created, the command says so and carries on without it. In development mode every query fails with 3102 (`robot_queries.NO_SERVICE`: no walking controller to ask), and the watch view and the dashboard say so instead of a generic "no answer"; the SDK also prints `[ClientStub] send request error` once per query then, which isn't ours to silence.
 
@@ -187,8 +187,9 @@ It listens to the core topics (or replays a recording), runs every rule on each 
 | Battery cells balanced | cell spread under 50 mV (warn), 100 mV (fail) | warn / fail |
 | Battery charged | charge above 20% (warn), 10% (fail) | warn / fail |
 | Body IMUs agree | pelvis - torso in roll and pitch matches the waist joints within 0.15 rad (warn), 0.30 (fail). Yaw drifts, so it isn't compared | warn / fail |
+| Cameras working | only with `--relay`: each camera sends pictures (fail), they change (fail), and at least half as many per second as asked for (warn). Also warns if the camera relay can't be reached | fail / fail / warn |
 
-Every limit, and where its number came from, is in `src/h2_bridge/checkup/limits.py`; the healthy-robot measurements behind them are in `docs/robot_findings.md`. Temperatures and fields of unknown meaning (`fan_state`, `bmsstate`, `mode`, the hand IMU temperature) are never judged. **Timing:** problems are flagged **at once**, on the first poll that sees them. A value that can hover at a threshold (joint limits, cell spread, charge, the IMU leftover) has **hysteresis** instead: once on, it stays on until the value is a margin back on the good side (`*_MARGIN` in `limits.py`, `checkup/rules/grading.py`), so it doesn't flicker. Only `imu_agreement` still waits 1 s, because the two IMUs' messages are a few ms apart and one snapshot can disagree during fast motion.
+A check with nothing to judge shows **NO DATA** and why; that doesn't count as a problem, so the overall result can still be PASS. Every limit is in `src/h2_bridge/checkup/limits.py`. Some come from measurements on the healthy robot (`docs/robot_findings.md`), the others are our own choice. Temperatures and fields of unknown meaning (`fan_state`, `bmsstate`, `mode`, the hand IMU temperature) are never judged. **Timing:** problems are flagged **at once**, on the first poll that sees them. A value that can hover at a threshold (joint limits, cell spread, charge, the IMU leftover) has **hysteresis** instead: once on, it stays on until the value is a margin back on the good side (`*_MARGIN` in `limits.py`, `checkup/rules/grading.py`), so it doesn't flicker. Only `imu_agreement` still waits 1 s, because the two IMUs' messages are a few ms apart and one snapshot can disagree during fast motion.
 
 ### `server`: stream to the dashboard
 
@@ -304,8 +305,8 @@ src/h2_bridge/
   checkup/          # health checks (no argparse, no rich, no DDS):
                     #   models.py  = Status, Observation, Rule, Finding
                     #   rules/     = the rules, by area (topics, joints, power, imus, cameras); RULES in rules/__init__.py
-                    #   limits.py  = every threshold, with where its number came from
-                    #   engine.py  = Checkup (a consumer): runs the rules each poll, debounces them into findings
+                    #   limits.py  = the numbers the rules compare with
+                    #   engine.py  = Checkup (a consumer): runs the rules each poll, keeps track of what's wrong
                     #   report.py  = the report as data, saving it to outputs/checkup/, exit codes
   server/           # the WebSocket server (no argparse, no rich, no DDS):
                     #   messages.py  = Snapshot + checkup + controls -> one JSON message (the API contract, PROTOCOL)

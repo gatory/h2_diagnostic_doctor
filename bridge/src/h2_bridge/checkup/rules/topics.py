@@ -2,6 +2,7 @@
 
 from h2_bridge.checkup import limits
 from h2_bridge.checkup.models import Observation, Rule, Status
+from h2_bridge.telemetry.constants import RATE_WINDOW_S
 
 
 def check_topic_flow(snap, memory):
@@ -20,7 +21,7 @@ def check_topic_flow(snap, memory):
         if status.age_s > stale_after:
             observations.append(Observation(name, Status.FAIL, f"stale: no message for {status.age_s:.1f} s",
                                             status.age_s, stale_after))
-        elif (status.expected_hz and elapsed >= 2.0  # the rate window (2 s) is full
+        elif (status.expected_hz and elapsed >= RATE_WINDOW_S  # enough time to measure a rate
               and status.hz < limits.RATE_OK * status.expected_hz):
             observations.append(Observation(name, Status.WARN,
                                             f"slow: {status.hz:.1f} Hz of {status.expected_hz:g} expected",

@@ -10,13 +10,15 @@ from rich.console import Group
 from rich.table import Table
 from rich.text import Text
 
-# One style per status, shared with the dashboard's warnings panel.
-STATUS_STYLE = {"pass": "green", "warn": "yellow", "fail": "bold red", "no data": "dim"}
+from h2_bridge.checkup.models import Status
+
+# One style per status. The telemetry screen uses these too.
+STATUS_STYLE = {Status.PASS: "green", Status.WARN: "yellow", Status.FAIL: "bold red", Status.NO_DATA: "dim"}
 
 
 def status_text(status):
     """'PASS' / 'WARN' / 'FAIL' / 'NO DATA' in its color."""
-    return Text(status.upper(), style=STATUS_STYLE.get(status, ""))
+    return Text(status.upper(), style=STATUS_STYLE[Status(status)])
 
 
 def report_table(report):

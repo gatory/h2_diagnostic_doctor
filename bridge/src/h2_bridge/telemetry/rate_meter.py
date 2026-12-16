@@ -13,7 +13,7 @@ gives the same rates as the live run.
 
 from collections import defaultdict, deque
 
-WINDOW_S = 2.0  # Hz is measured over this long
+from h2_bridge.telemetry.constants import RATE_WINDOW_S
 
 
 def latest(messages):
@@ -32,7 +32,7 @@ class RateMeter:
         Messages seen per topic since the start.
     """
 
-    def __init__(self, window_s=WINDOW_S):
+    def __init__(self, window_s=RATE_WINDOW_S):
         self.window_s = window_s
         self.total = defaultdict(int)
         self._times = defaultdict(deque)  # topic -> arrival times inside the window

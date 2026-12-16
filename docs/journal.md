@@ -121,7 +121,7 @@ checkup's verdicts would have needed our own extension, so on 2026-12-04 we kept
 - **Fix:** every rule but one now reports at once. Flicker is prevented another way: a warning stays on until the value is clearly
   back on the good side. The loop sleeps only for the time that's left.
 - **Lesson:** a margin stops flicker without making anyone wait. Include the work itself when you time a loop.
-- **More:** the top of `bridge/src/h2_bridge/checkup/limits.py`
+- **More:** `bridge/src/h2_bridge/checkup/rules/grading.py`
 
 ### The hip limits in the spec were wrong for our robot
 

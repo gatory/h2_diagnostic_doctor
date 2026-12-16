@@ -1,4 +1,4 @@
-"""The joint and motor rules: NaN readings, joint limits, readings that don't change, motor error bits."""
+"""The joint and motor rules: NaN readings, joint limits, readings that don't change, motor and hand errors."""
 
 from h2_bridge.checkup import limits
 from h2_bridge.checkup.models import Observation, Rule, Status
@@ -138,6 +138,14 @@ def check_motor_errors(snap, memory):
     return observations or None
 
 
+def check_hand_errors(snap, memory):
+    """Per hand: warn if its error field isn't all 0. What the codes mean is unknown, so warn, not fail."""
+    observations = [Observation(f"{side} hand", Status.WARN, f"error {list(hand.error)}")
+                    if any(hand.error) else Observation(f"{side} hand", Status.PASS)
+                    for side, hand in snap.hands.items() if hand]
+    return observations or None
+
+
 JOINT_NAN = Rule(
     "joint_nan", "No NaN joint readings",
     "Every body and hand motor reports real numbers for q, dq and tau.",
@@ -165,4 +173,9 @@ MOTOR_ERRORS = Rule(
     "motor_errors", "No motor error bits",
     "motorstate is 0 on every body and hand motor.",
     check_motor_errors, hold_s=0.0, clear_s=1.0,  # error bits are a fact: flag at once
+)
+HAND_ERRORS = Rule(
+    "hand_errors", "No hand errors",
+    "Each Dex5 hand's error field is all 0.",
+    check_hand_errors, hold_s=0.0, clear_s=1.0,  # an error code is a fact: flag at once
 )

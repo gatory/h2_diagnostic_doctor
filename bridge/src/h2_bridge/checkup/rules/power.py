@@ -1,4 +1,4 @@
-"""The power rules: the battery's cells and charge. Also the hands' error field."""
+"""The power rules: the battery's cells and charge."""
 
 from h2_bridge.checkup import limits
 from h2_bridge.checkup.models import Observation, Rule, Status
@@ -31,14 +31,6 @@ def check_charge(snap, memory):
     return [Observation("battery", status, f"charge {soc}%", soc, limit)]
 
 
-def check_hand_errors(snap, memory):
-    """Per hand: warn if its error field isn't all 0. What the codes mean is unknown, so warn, not fail."""
-    observations = [Observation(f"{side} hand", Status.WARN, f"error {list(hand.error)}")
-                    if any(hand.error) else Observation(f"{side} hand", Status.PASS)
-                    for side, hand in snap.hands.items() if hand]
-    return observations or None
-
-
 CELL_SPREAD = Rule(
     "cell_spread", "Battery cells balanced",
     f"The battery's cells are within {limits.CELL_SPREAD_WARN_MV} mV of each other (fail at "
@@ -49,9 +41,4 @@ CHARGE = Rule(
     "charge", "Battery charged",
     f"State of charge above {limits.SOC_WARN}% (fail at or below {limits.SOC_FAIL}%).",
     check_charge, hold_s=0.0, clear_s=0.0,  # instant; grade()'s margin stops flicker
-)
-HAND_ERRORS = Rule(
-    "hand_errors", "No hand errors",
-    "Each Dex5 hand's error field is all 0.",
-    check_hand_errors, hold_s=0.0, clear_s=1.0,  # an error code is a fact: flag at once
 )
