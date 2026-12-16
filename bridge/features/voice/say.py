@@ -1,6 +1,6 @@
 """Make the H2 speak through Unitree's voice service (vui_service on PC1).
 
-    uv run python features/voice/say.py eth10                              # volume check + "Hello, I am H2"
+    uv run python features/voice/say.py eth10                              # volume check + the default sentence
     uv run python features/voice/say.py eth10 --text "Good morning"        # your own sentence (English voice)
     uv run python features/voice/say.py eth10 --wav hello.wav              # play a WAV file instead
     uv run python features/voice/say.py eth10 --volume 60 --led 0,0,255    # also set volume / light strip
@@ -20,28 +20,15 @@ import sys
 import time
 import wave
 
+from h2_bridge.robot_queries import ERROR_NAMES
+
 SAMPLE_RATE = 16000  # what PlayStream expects (Unitree's docs)
 CHUNK_BYTES = SAMPLE_RATE * 2  # 1 s of 16-bit mono per PlayStream call
 APP_NAME = "h2_doctor_say"
 ENGLISH, CHINESE = 1, 0
 
-# The SDK's RPC error codes (unitree_sdk2py/rpc/internal.py), to make failures readable.
-RPC_ERRORS = {
-    3001: "unknown error",
-    3102: "client could not send",
-    3103: "API not registered in the client",
-    3104: "timeout: no answer from the voice service (wrong interface? vui_service not running?)",
-    3105: "API version mismatch",
-    3106: "bad answer data",
-    3201: "server could not send",
-    3202: "server internal error",
-    3203: "server doesn't implement this API (vui_service too old?)",
-    3204: "server rejected the parameters",
-}
-
-
 def explain(code):
-    return "ok" if code == 0 else f"error {code}: {RPC_ERRORS.get(code, 'see the SDK/vui docs')}"
+    return "ok" if code == 0 else f"error {code}: {ERROR_NAMES.get(code, 'see the SDK/vui docs')}"
 
 
 def read_pcm(path):
@@ -95,7 +82,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("interface", help="network interface to the robot, e.g. eth10")
     what = parser.add_mutually_exclusive_group()
-    what.add_argument("--text", default="Hello, I am Perceus.", help="sentence to speak (default: %(default)s)")
+    what.add_argument("--text", default="Hello, I am Perseus.", help="sentence to speak (default: %(default)s)")
     what.add_argument("--wav", help="play this WAV file instead (16 kHz, mono, 16-bit)")
     parser.add_argument("--chinese", action="store_true", help="use the Chinese voice (speaker_id 0)")
     parser.add_argument("--speaker", type=int, metavar="ID",
@@ -118,7 +105,7 @@ def main():
     code, data = client.GetVolume()
     print(f"GetVolume: {explain(code)}  {data if data is not None else ''}")
     if code != 0:
-        sys.exit("The voice service didn't answer; stopping here.")
+        sys.exit("The voice service didn't answer (wrong interface?); stopping here.")
 
     if args.volume is not None:
         print(f"SetVolume({args.volume}): {explain(client.SetVolume(args.volume))}")

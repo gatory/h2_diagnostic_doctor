@@ -15,29 +15,15 @@ Recordings contain people's voices: don't commit them.
 
 import argparse
 import array
-import fcntl
 import json
 import math
-import socket
-import struct
 import sys
 import threading
 import time
 import wave
 
-MIC_GROUP, MIC_PORT = "239.168.123.161", 5555
-SAMPLE_RATE = 16000
-SIOCGIFADDR = 0x8915  # Linux ioctl: an interface's IPv4 address
-
-
-def interface_ip(interface):
-    """IPv4 address of `interface` (the multicast join needs the local address on the robot's network)."""
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        try:
-            packed = fcntl.ioctl(s.fileno(), SIOCGIFADDR, struct.pack("256s", interface[:15].encode()))
-        except OSError as e:
-            sys.exit(f"{interface}: no IPv4 address ({e}). Check `ip -br addr`.")
-    return socket.inet_ntoa(packed[20:24])
+from h2_bridge.robot.sensors import MIC_GROUP, MIC_PORT, MIC_SAMPLE_RATE
+from h2_bridge.utils.multicast import interface_ip, join_multicast, receive
 
 
 def on_audio_msg(msg):
@@ -61,23 +47,16 @@ def on_audio_msg(msg):
 
 def mic_thread(local_ip, record_s, wav_path, show_level, done):
     """Join the microphone multicast group; print the level and/or save `record_s` seconds to `wav_path`."""
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
-    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    sock.bind(("", MIC_PORT))
-    mreq = socket.inet_aton(MIC_GROUP) + socket.inet_aton(local_ip)
-    sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, mreq)
-    sock.settimeout(2.0)
+    sock = join_multicast(MIC_GROUP, MIC_PORT, local_ip)
 
-    want = int(record_s * SAMPLE_RATE * 2) if record_s else 0
+    want = int(record_s * MIC_SAMPLE_RATE * 2) if record_s else 0
     recorded = bytearray()
     window = array.array("h")
     window_start = time.monotonic()
     print(f"microphone: joined {MIC_GROUP}:{MIC_PORT} on {local_ip}", flush=True)
     while not done.is_set():
-        try:
-            # Max UDP size: a smaller buffer silently cuts packets (the H2 sends 5120 B, 160 ms each).
-            packet = sock.recv(65535)
-        except socket.timeout:
+        packet = receive(sock, timeout=2.0)
+        if packet is None:
             print("microphone: nothing for 2 s (mic off (L1+L2), or not in a listening window)", flush=True)
             continue
         if want and len(recorded) < want:
@@ -102,9 +81,9 @@ def save_wav(path, pcm):
     with wave.open(path, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
-        w.setframerate(SAMPLE_RATE)
+        w.setframerate(MIC_SAMPLE_RATE)
         w.writeframes(pcm)
-    print(f"microphone: saved {len(pcm) / (SAMPLE_RATE * 2):.1f} s to {path}", flush=True)
+    print(f"microphone: saved {len(pcm) / (MIC_SAMPLE_RATE * 2):.1f} s to {path}", flush=True)
 
 
 def main():
@@ -125,9 +104,13 @@ def main():
 
     done = threading.Event()
     if args.mic or args.record:
+        try:
+            local_ip = interface_ip(args.interface)
+        except OSError as e:
+            sys.exit(f"{e}. Check `ip -br addr`.")
         wav_path = args.wav or time.strftime("mic_%H%M%S.wav")
         threading.Thread(target=mic_thread, daemon=True,
-                         args=(interface_ip(args.interface), args.record, wav_path, args.mic, done)).start()
+                         args=(local_ip, args.record, wav_path, args.mic, done)).start()
     try:
         while True:
             time.sleep(0.5)

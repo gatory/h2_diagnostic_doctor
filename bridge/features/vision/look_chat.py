@@ -31,7 +31,7 @@ SENSOR_W, SENSOR_H = 2560, 1984  # the head camera's only mode
 KEEP_MESSAGES = 12  # recent turns sent along (text only); older ones are dropped
 
 SYSTEM = (
-    "You are the eyes of a humanoid robot called Perceus. With each question you get the "
+    "You are the eyes of a humanoid robot called Perseus. With each question you get the "
     "current picture from the robot's head camera, a wide fisheye lens, so straight lines near "
     "the edges look curved. Answer about what is in the picture, briefly and plainly. "
     "If you can't tell from the picture, say so instead of guessing."

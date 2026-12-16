@@ -28,11 +28,11 @@ import urllib.error
 
 from look_chat import OLLAMA_URL, FixedImage, FrameGrabber, VisionChat
 
-# TtsMaker speaker_id per language. Documented: 0 Chinese, 1 English; 6 picked by ear (2026-12-01).
+# TtsMaker speaker_id per language. Documented: 0 Chinese, 1 English; 6 is another English voice (docs/voice.md).
 ENGLISH_VOICE = 6
 CHINESE_VOICE = 0
 
-SYSTEM = """You are Perceus, a Unitree H2 humanoid robot, talking with people in a lab.
+SYSTEM = """You are Perseus, a Unitree H2 humanoid robot, talking with people in a lab.
 With every message you get the current picture from your head camera (a wide fisheye lens, so lines
 near the edges look curved). When asked what you see, answer from that picture; if you can't tell
 from it, say so instead of guessing. For other questions just talk; don't describe the picture unasked.
@@ -106,7 +106,7 @@ class Robot:
                 self.speaking.clear()
                 self.stopped_at = time.monotonic()
         elif d.get("text"):
-            # One whole utterance per message, even though is_final comes as false (measured 2026-12-01).
+            # One whole utterance per message, even though is_final comes as false (docs/voice.md).
             lang = str(d.get("language") or "").strip("<|>")
             self.heard.put((time.monotonic(), d["text"].strip(), lang))
 

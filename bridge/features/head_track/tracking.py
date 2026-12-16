@@ -1,4 +1,4 @@
-"""Head tracking: the control logic, shared by shadow mode (head_shadow.py) and, later, the real gantry test.
+"""Head tracking: the control logic, shared by shadow mode (head_shadow.py) and the gantry test (head_follow.py).
 
 Plain functions and constants, no DDS, no camera: given the person's position in the image and the head's
 current angles, decide the head's target angles. Everything in rad and s.
@@ -15,7 +15,7 @@ from h2_bridge.robot.joints import BODY_JOINTS
 
 HEAD_PITCH, HEAD_YAW = 29, 30  # LowState_/LowCmd_ slots (robot/joints.py)
 
-# --- Direction: CONFIRMED 2026-11-30 by moving the head by hand (see MEASURED_STOPS) -------------
+# --- Direction: confirmed by moving the head by hand (README.md, "Limits") -----------------------
 # Positive yaw turns the head LEFT (left stop +1.74, right stop -1.73).
 # A person right of centre (ex > 0) needs a turn to the right, so yaw goes DOWN: sign -1.
 YAW_SIGN = -1
@@ -23,7 +23,7 @@ YAW_SIGN = -1
 # A person below centre (ey > 0) needs the head to tilt down, so pitch goes UP: sign +1.
 PITCH_SIGN = +1
 
-# --- Hard stops measured on our robot, 2026-11-30 --------------------------------------------------
+# --- Hard stops measured on the robot (README.md, "Limits") ----------------------------------------
 # Head pushed by hand to each end, angle read from rt/lowstate. Nothing may ever be commanded beyond
 # these (nor beyond the spec limits in robot/joints.py, whichever is tighter): see hard_limits().
 MEASURED_STOPS = {HEAD_YAW: (-1.73, 1.74), HEAD_PITCH: (-0.58, 0.84)}
@@ -44,7 +44,7 @@ RETURN_AFTER_S = 3.0  # nobody seen for this long: go back to HOME
 
 
 def hard_limits(slot):
-    """(low, high): the tighter of the spec limits (robot/joints.py) and our MEASURED_STOPS. Never cross these."""
+    """(low, high): the tighter of the spec limits (robot/joints.py) and MEASURED_STOPS. Never cross these."""
     _, lower, upper = BODY_JOINTS[slot]
     measured_low, measured_high = MEASURED_STOPS[slot]
     return max(lower, measured_low), min(upper, measured_high)

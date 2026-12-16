@@ -32,7 +32,7 @@ import time
 MODEL = "claude-opus-5-5"
 EFFORT = "low"  # chat: quick answers; raise it if the replies are too shallow
 MAX_TOKENS = 4000  # includes thinking; the prompt keeps spoken replies short anyway
-# TtsMaker speaker_id per language. Documented: 0 Chinese, 1 English; 6 picked by ear (2026-12-01).
+# TtsMaker speaker_id per language. Documented: 0 Chinese, 1 English; 6 is another English voice (docs/voice.md).
 ENGLISH_VOICE = 6
 CHINESE_VOICE = 0
 # Sampling temperature for the local (Ollama) model: higher = more varied and creative, lower = more
@@ -185,7 +185,7 @@ class Robot:
                 self.stopped_at = time.monotonic()
         elif d.get("text"):
             # Non-streaming ASR (the default): every message is one whole utterance, even though
-            # is_final comes as false (measured 2026-12-01). Language comes as "<|en|>".
+            # is_final comes as false (docs/voice.md). Language comes as "<|en|>".
             lang = str(d.get("language") or "").strip("<|>")
             self.heard.put((time.monotonic(), d["text"].strip(), lang))
 

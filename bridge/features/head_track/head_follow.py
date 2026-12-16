@@ -16,7 +16,7 @@ WHAT IT DOES TO THE ROBOT (read this before running): the same as head_lowcmd.py
 - Every motor except the head is held in DAMPING only (stiffness 0). Slots 31-34 stay disabled.
 - The head eases its stiffness in where it already is (2 s), holds still (3 s), then follows the targets
   from tracking.py: at most --max-speed (0.2 rad/s by default, never above 0.4), never beyond yaw ±0.52 / pitch ±0.17 rad (the test range), which
-  sits inside the hard stops (the tighter of the spec and our measured stops) minus 0.15 rad.
+  sits inside the hard stops (the tighter of the spec and the measured stops) minus 0.15 rad.
 - It stops by itself (head soft, damping) if rt/lowstate goes quiet for 0.1 s, a head motor reports an
   error bit, the head ends up outside head_lowcmd.py's range or beyond the measured stops, or a command
   would leave the allowed range (it can't, by construction; this is the last check before sending).
@@ -25,7 +25,7 @@ WHAT IT DOES TO THE ROBOT (read this before running): the same as head_lowcmd.py
 - At the end it asks before giving control back to Unitree's mode.
 
 Needs detect_person.py running (in the container) and sending to UDP 127.0.0.1:5600. Test script, not part
-of the read-only h2_bridge diagnostics, never imported by it.
+of h2_bridge, never imported by it.
 """
 
 import argparse

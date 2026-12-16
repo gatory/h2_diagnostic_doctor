@@ -6,7 +6,7 @@ Reads only. Commands nothing; it doesn't even know about the robot.
     # with the dashboard's camera window and the camera check, so all can use it at the same time
     # container (python, ultralytics and opencv-python-headless installed, see README.md):
     python detect_person.py                       # the relay's left eye in, UDP 127.0.0.1:5600 out
-    python detect_person.py --url tcp://127.0.0.1:5000   # the old way: a gst-launch stream of its own
+    python detect_person.py --url tcp://127.0.0.1:5000   # another stream, without the relay
     python detect_person.py --save-every 30       # also write latest.jpg (boxes drawn) every 30 frames
 
 One small JSON message per processed frame goes over UDP to head_shadow.py on the host:
