@@ -309,13 +309,14 @@ change our mind.
 *2026-12-16*
 
 - **It looks like:** both files are about the same topics, so they could be one.
-- **What each one holds:** `constants.py` has plain names and numbers: topic names, intervals, timeouts, ports.
+- **What each one holds:** `constants.py` has plain names and numbers that several files use, mostly topic names.
   `core_topics.py` says which Unitree message class each topic uses, and how often it should arrive.
 - **Why they're separate:** the message classes come from Unitree's SDK, so `core_topics.py` loads the SDK and
-  CycloneDDS. `constants.py` loads nothing. About 15 files read it, and most only need a name or a number. In one
+  CycloneDDS. `constants.py` loads nothing. Many files read it, and most only need a name. In one
   file, checkup's joint rules, for example, would load all the robot's libraries to look up a topic name, and would
   stop working on a computer where CycloneDDS isn't set up.
 - **What it costs:** almost nothing. Each topic name is written once, in `constants.py`, and `core_topics.py` uses
   it from there. Loading takes under 1 ms against about 145 ms.
-- **So:** a new name or number goes in `constants.py`. Anything that needs an SDK class goes in `core_topics.py`.
+- **So:** a name or number that more than one file uses goes in `constants.py`. One that a single file uses stays in
+  that file. Anything that needs an SDK class goes in `core_topics.py`.
 - **We'd merge them if:** the message classes no longer needed the SDK.

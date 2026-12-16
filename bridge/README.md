@@ -284,12 +284,12 @@ src/h2_bridge/
                     #   catalog.py    = robot/inputs.py checked against one scan: seen?, state, how to reach it
   telemetry/        # telemetry logic (no argparse):
                     #   models.py   = TopicSpec (a topic we read) and Message (one received message)
-                    #   constants.py = every fixed value: topic names, how often things run, limits, ports
+                    #   constants.py = fixed values more than one file uses: topic names, the poll interval
                     #   core_topics.py = CORE_TOPICS (SDK class, expected Hz)
-                    #   microphone.py = the microphone's level; listen_page.py = the page to listen on (`telemetry microphone`)
+                    #   microphone/ = sound_level.py (how loud it is), listen_page.py + .html (the page to listen on)
                     #   sources/base_source.py = Source (the shared interface) and TopicError
                     #   sources/live_source.py = LiveSource: the robot over DDS (the only telemetry module that touches DDS)
-                    #   sources/pollers/live_poller.py = live_pollers(): which pollers a live source runs
+                    #   sources/pollers/live_pollers.py = live_pollers(): which pollers a live source runs
                     #   sources/pollers/periodic.py = PeriodicPoller: the one poller thread, runs a round every every_s
                     #   sources/pollers/fsm.py = FsmRound: the FSM state ~1 Hz (messages on h2doctor/fsm)
                     #   sources/pollers/cameras.py = CameraRound: the camera relay's health every 5 s (h2doctor/cameras)
@@ -299,7 +299,7 @@ src/h2_bridge/
                     #   rate_meter.py = RateMeter (recent and average rates), latest()
                     #   poll_loop.py = run(source, consumers): the one poll loop (Ctrl-C flag, duration on the source's clock)
                     #   snapshot.py = SnapshotBuilder (a consumer) -> Snapshot: the parts below + topic rates
-  parts/            # raw message data -> named values, one module per part (no DDS, no clock):
+  parts_reader/     # raw message data -> named values, one module per part (no DDS, no clock):
                     #   imu, body, remote, hands, power, fsm, cameras, microphone; each a dataclass + read_*()
   checkup/          # health checks (no argparse, no rich, no DDS):
                     #   models.py  = Status, Observation, Rule, Finding

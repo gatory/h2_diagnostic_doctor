@@ -147,7 +147,7 @@ export type Cameras = {
   age_s: number // since this message: grows if the poller stops
 }
 
-/** How loud the robot's microphone is (parts/microphone.py): only with `server live --microphone`. Never the sound. */
+/** How loud the robot's microphone is (parts_reader/microphone.py): only with `server live --microphone`. Never the sound. */
 export type Microphone = {
   listening: boolean // the bridge could join the stream
   packets: number // since the message before; 0: switched off (close interaction mode) or broken

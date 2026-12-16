@@ -28,7 +28,7 @@ export type Gear = (typeof GEARS)[number]['id']
 const isGear = (value: string | null): value is Gear => GEARS.some((g) => g.id === value)
 
 // An answer older than this means the bridge's poller has stopped: FSM_STALE_S in
-// bridge/src/h2_bridge/telemetry/constants.py (3 missed rounds of ~1 s).
+// bridge/src/h2_bridge/cli/telemetry_tables.py (3 missed rounds of ~1 s).
 export const FSM_STALE_S = 3
 
 // The query never went out: nothing listens on rt/api/sport/request, i.e. Unitree's walking

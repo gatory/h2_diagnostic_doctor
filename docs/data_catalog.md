@@ -48,29 +48,29 @@ No packets in close interaction mode (remote L1+L2 switches).
 
 | Input | Read it with | More |
 |---|---|---|
-| Hand pressure pads | topics `/dex5/left/state`, `/dex5/right/state`; `parts/hands.py` | [robot_findings.md](robot_findings.md) |
+| Hand pressure pads | topics `/dex5/left/state`, `/dex5/right/state`; `parts_reader/hands.py` | [robot_findings.md](robot_findings.md) |
 
 ## Balance
 
 | Input | Read it with | More |
 |---|---|---|
-| Pelvis IMU | `/lf/lowstate` → `imu_state`; `parts/imu.py` | [robot_findings.md](robot_findings.md) |
-| Torso IMU | topic `/lf/secondary_imu`; `parts/imu.py` | [robot_findings.md](robot_findings.md) |
+| Pelvis IMU | `/lf/lowstate` → `imu_state`; `parts_reader/imu.py` | [robot_findings.md](robot_findings.md) |
+| Torso IMU | topic `/lf/secondary_imu`; `parts_reader/imu.py` | [robot_findings.md](robot_findings.md) |
 | `/dog_imu_raw` | not in the Python SDK; unconfirmed | |
 
 ## Proprioception
 
 | Input | Read it with | More |
 |---|---|---|
-| Joints (angle, speed, torque) | `/lf/lowstate` → `motor_state`; `parts/body.py`, `robot/joints.py` | [robot_findings.md](robot_findings.md) |
+| Joints (angle, speed, torque) | `/lf/lowstate` → `motor_state`; `parts_reader/body.py`, `robot/joints.py` | [robot_findings.md](robot_findings.md) |
 | Full-rate body state | topic `/lowstate` (heavy: not in telemetry) | |
 
 ## Interoception
 
 | Input | Read it with | More |
 |---|---|---|
-| Battery | topic `/lf/bmsstate`; `parts/power.py` | [robot_findings.md](robot_findings.md) |
-| Main board | topic `/lf/mainboardstate`; `parts/power.py` | [robot_findings.md](robot_findings.md) |
+| Battery | topic `/lf/bmsstate`; `parts_reader/power.py` | [robot_findings.md](robot_findings.md) |
+| Main board | topic `/lf/mainboardstate`; `parts_reader/power.py` | [robot_findings.md](robot_findings.md) |
 | Current mode, every mode | getters `fsm_id`, `available_fsms` (`robot_queries.py`); `discovery --modes` | [robot_findings.md](robot_findings.md) |
 | Which controller is in charge | getter `motion_mode` | |
 
