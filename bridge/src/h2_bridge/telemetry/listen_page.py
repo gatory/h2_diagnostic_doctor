@@ -3,7 +3,7 @@
     with ListenPage("127.0.0.1", LISTEN_PORT) as page:
         page.send(packet)         # to every browser that pressed Listen
 
-    GET /         the page: one Listen button
+    GET /         the page: one Listen button (listen_page.html)
     GET /audio    the raw samples as they arrive (robot/sensors.py MIC_*), until either side stops
 
 On 127.0.0.1 only this computer can open it: there is no login, and it carries people's voices.
@@ -13,67 +13,14 @@ Nothing is saved.
 import queue
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 from h2_bridge.robot.sensors import MIC_SAMPLE_RATE
 
 LISTENER_QUEUE = 20  # ~3 s of packets: a browser further behind misses sound instead of lagging
 SEND_TIMEOUT_S = 10.0  # a browser that takes nothing this long is dropped
 
-PAGE = """<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>H2 microphone</title>
-<style>
-  body { font: 16px system-ui, sans-serif; max-width: 30rem; margin: 20vh auto; padding: 0 1rem; color-scheme: light dark }
-  button { font: inherit; padding: .6rem 1.4rem }
-</style></head><body>
-<h1>H2 microphone</h1>
-<p><button id="listen">Listen</button></p>
-<p id="state" role="status">Nothing is recorded.</p>
-<script>
-const button = document.getElementById("listen"), state = document.getElementById("state")
-const BEHIND_S = 0.3    // play this far behind the robot, so a late packet leaves no gap
-const TOO_FAR_S = 1.5   // further behind than this: skip ahead
-let stop = null
-
-button.onclick = async () => {
-  if (stop) return stop.abort()
-  stop = new AbortController()
-  button.textContent = "Stop"
-  state.textContent = "Waiting for sound..."
-  const audio = new AudioContext()
-  let playAt = 0, rest = new Uint8Array(0), why = "The command has stopped."
-  try {
-    const reader = (await fetch("/audio", { signal: stop.signal })).body.getReader()
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      const bytes = new Uint8Array(rest.length + value.length)
-      bytes.set(rest); bytes.set(value, rest.length)
-      const whole = bytes.length - bytes.length % 2   // a sample can be split over two reads
-      rest = bytes.slice(whole)
-      if (!whole) continue
-      const samples = new Int16Array(bytes.buffer, 0, whole / 2)
-      const sound = audio.createBuffer(1, samples.length, SAMPLE_RATE)
-      sound.getChannelData(0).set(Float32Array.from(samples, s => s / 32768))
-      const now = audio.currentTime
-      if (playAt < now) playAt = now + BEHIND_S
-      if (playAt > now + TOO_FAR_S) continue
-      const source = audio.createBufferSource()
-      source.buffer = sound
-      source.connect(audio.destination)
-      source.start(playAt)
-      playAt += sound.duration
-      state.textContent = "Playing. Nothing is recorded."
-    }
-  } catch (e) {
-    why = e.name === "AbortError" ? "Stopped." : "Lost the connection."
-  }
-  audio.close()
-  stop = null
-  button.textContent = "Listen"
-  state.textContent = why
-}
-</script></body></html>
-""".replace("SAMPLE_RATE", str(MIC_SAMPLE_RATE))
+PAGE = Path(__file__).with_suffix(".html").read_text(encoding="utf-8").replace("SAMPLE_RATE", str(MIC_SAMPLE_RATE))
 
 
 class ListenPage:
