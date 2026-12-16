@@ -7,7 +7,8 @@ import numpy as np
 import pytest
 
 import kokoro_voice
-from kokoro_voice import PLAY_RATE, KokoroVoice, split_sentences, to_pcm
+from kokoro_voice import PLAY_RATE, KokoroVoice, to_pcm
+from language import split_sentences
 from robot import H2Audio
 from stages import UnitreeAsrEars
 
@@ -59,17 +60,18 @@ def voice(monkeypatch, robot):
 
 
 def test_sentences_play_in_order_as_one_stream(voice, robot):
-    first_sound_s = voice.speak("Hello there. How are you?", threading.Event())
+    before = []
+    voice.speak(["Hello there. How are you?"], threading.Event(), lambda: before.append(len(robot.played)))
     assert voice.model.said == [("Hello there.", "en-gb"), ("How are you?", "en-gb")]
     assert len({stream_id for stream_id, _ in robot.played}) == 1
-    assert first_sound_s < 0.2
+    assert before == [0]  # once, with nothing played yet
     assert robot.stops == 1 and not robot.streaming.is_set()
     assert robot.stopped_at > 0
 
 
 def test_speak_blocks_until_the_sound_is_over(voice, robot):
     started = time.monotonic()
-    voice.speak("One sentence.", threading.Event())
+    voice.speak(["One sentence."], threading.Event(), lambda: None)
     assert time.monotonic() - started >= sum(seconds for _, seconds in robot.played)
 
 
@@ -78,7 +80,7 @@ def test_cut_off_stops_the_robot_without_sending_the_rest(voice, robot):
     cancelled = threading.Event()
     threading.Timer(0.3, cancelled.set).start()
     started = time.monotonic()
-    voice.speak("A very long sentence.", cancelled)
+    voice.speak(["A very long sentence."], cancelled, lambda: None)
     assert time.monotonic() - started < 1
     assert sum(seconds for _, seconds in robot.played) <= 2
     assert robot.stops == 1 and not robot.streaming.is_set()
@@ -86,13 +88,34 @@ def test_cut_off_stops_the_robot_without_sending_the_rest(voice, robot):
 
 def test_a_synthesis_error_reaches_the_driver(voice, robot):
     with pytest.raises(ValueError, match="no phonemes"):
-        voice.speak("This is broken.", threading.Event())
+        voice.speak(["This is broken."], threading.Event(), lambda: None)
     assert robot.played == []
 
 
 def test_nothing_to_say(voice, robot):
-    assert voice.speak("...", threading.Event()) is None
-    assert robot.stops == 0
+    voice.speak(["..."], threading.Event(), pytest.fail)
+    assert robot.played == [] and robot.stops == 0
+
+
+def test_the_first_sentence_plays_before_the_second_is_written(voice, robot):
+    def written():
+        yield "First."
+        deadline = time.monotonic() + 2
+        while not robot.played and time.monotonic() < deadline:
+            time.sleep(0.01)
+        played_meanwhile.append(len(robot.played))
+        yield "Second."
+
+    played_meanwhile = []
+    voice.speak(written(), threading.Event(), lambda: None)
+    assert played_meanwhile[0] >= 1
+    assert [text for text, _ in voice.model.said] == ["First.", "Second."]
+
+
+def test_cut_off_right_before_the_sound_plays_nothing(voice, robot):
+    cancelled = threading.Event()
+    voice.speak(["Hello."], cancelled, cancelled.set)
+    assert robot.played == [] and robot.stops == 0
 
 
 def test_unknown_voice_lists_the_known_ones(monkeypatch, robot):
@@ -110,6 +133,8 @@ def test_missing_model_says_how_to_get_it(tmp_path):
 def test_split_sentences():
     assert split_sentences("Hi!  I'm Perseus. Ready? ... ") == ["Hi!", "I'm Perseus.", "Ready?"]
     assert split_sentences("no full stop") == ["no full stop"]
+    assert split_sentences("Dr. Lee charges 3.5 times. Why?") == ["Dr. Lee charges 3.5 times.", "Why?"]
+    assert split_sentences("你好！我们九点开门。") == ["你好！", "我们九点开门。"]
 
 
 def tone(hz, level=0.5):
@@ -135,8 +160,8 @@ def test_the_robot_ignores_its_own_streamed_voice():
     audio = H2Audio.__new__(H2Audio)
     audio.speaking, audio.streaming, audio.stopped_at = threading.Event(), threading.Event(), 0.0
     audio._text_listeners = []
-    heard = []
-    UnitreeAsrEars({"echo_guard_s": 1.0}, lambda: audio).start(heard.append)
+    heard, ignored = [], []
+    UnitreeAsrEars({"echo_guard_s": 1.0}, lambda: audio).start(heard.append, ignored.append)
     say = audio._text_listeners[0]
     audio.streaming.set()
     say(100.0, "my own words", "en")
@@ -145,3 +170,4 @@ def test_the_robot_ignores_its_own_streamed_voice():
     say(101.5, "the echo", "en")
     say(103.0, "a person", "en")
     assert heard == ["a person"]
+    assert len(ignored) == 2

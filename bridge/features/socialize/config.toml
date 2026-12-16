@@ -15,18 +15,19 @@ greeting_words = ["hello", "hi", "hey", "good morning", "good afternoon", "perse
 goodbye_words = ["goodbye", "bye", "see you", "that's all", "再见", "拜拜"]
 notice_s = 2.0
 silence_s = 20.0
+patience_s = 1.5       # never answer sooner than this: someone may only be pausing mid-sentence
 greeting_text = "Hello, I'm Perseus. How can I help you?"
 farewell_text = "It was nice talking to you. Goodbye!"
 farewell_text_zh = "很高兴和您聊天，再见！"   # when the person last spoke Chinese
 
 [gate.remote]
 # Pressed together, they turn the mode on / off in any FSM state. The robot still reacts to them too:
-# R2 + A is "run" on the G1, so check it on the H2 (gantry) before using it.
+# our H2 ignores R2 + A in every mode (2026-12-15). Check any other combo on the gantry first.
 buttons = ["R2", "A"]
 
 [eyes.camera]
 url = "http://127.0.0.1:8090/head/0"   # the camera relay's left eye
-near_height = 0.5      # greet someone this tall in the picture (1 = its full height); measure with person_camera.py
+near_height = 0.55     # greet someone this tall in the picture (1 = its full height); measure with person_camera.py
 gone_s = 4.0           # out of view this long = left
 every_s = 0.25         # look this often
 
@@ -36,6 +37,7 @@ interface = "eth10"    # only used when a stage needs the robot
 [brain.ollama]
 model = "qwen3:32b"
 url = "http://127.0.0.1:11434/api/chat"
+keep_alive = "4h"      # keep the model loaded this long after its last use
 temperature = 1.0
 keep_messages = 20
 prompt_file = "prompt.txt"

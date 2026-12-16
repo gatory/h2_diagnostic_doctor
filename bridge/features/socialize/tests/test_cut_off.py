@@ -54,21 +54,27 @@ def audio(monkeypatch):
 def test_cut_off_mid_sentence(audio, method):
     cancelled = threading.Event()
     threading.Timer(0.3, cancelled.set).start()
-    TtsMakerVoice({"cut_off": method}, lambda: audio, "en").speak("a long sentence " * 10, cancelled)
+    TtsMakerVoice({"cut_off": method}, lambda: audio, "en").speak(["a long sentence " * 10], cancelled, lambda: None)
     assert audio.client.calls == ["tts", (method, True)]
     assert not audio.speaking.is_set()
 
 
 def test_cut_off_before_the_sound_starts_waits_for_it(audio):
     cancelled = threading.Event()
-    cancelled.set()
-    TtsMakerVoice({}, lambda: audio, "en").speak("hello", cancelled)
+    threading.Timer(0.03, cancelled.set).start()  # TtsMaker has the text, the sound starts at 0.1 s
+    TtsMakerVoice({}, lambda: audio, "en").speak(["hello"], cancelled, lambda: None)
     assert audio.client.calls == ["tts", ("play_stop", True)]
+
+
+def test_cut_off_before_anything_was_sent_stays_silent(audio):
+    cancelled = threading.Event()
+    TtsMakerVoice({}, lambda: audio, "en").speak(["hello"], cancelled, cancelled.set)
+    assert audio.client.calls == []
 
 
 def test_a_finished_sentence_gets_no_stop_call(audio):
     threading.Timer(0.3, audio.speaking.clear).start()
-    TtsMakerVoice({}, lambda: audio, "en").speak("hello", threading.Event())
+    TtsMakerVoice({}, lambda: audio, "en").speak(["hello"], threading.Event(), lambda: None)
     assert audio.client.calls == ["tts"]
 
 
@@ -87,7 +93,7 @@ def test_quitting_mid_sentence_silences_the_robot_first(audio):
     stages = SimpleNamespace(names={"brain": "echo", "voice_en": "tts_maker"},
                              voices={"en": TtsMakerVoice({}, lambda: audio, "en")},
                              lights=SimpleNamespace(show=lambda name: None))
-    speaker = Speaker(stages, queue.Queue(), SimpleNamespace(log=lambda *a, **k: None))
+    speaker = Speaker(stages, queue.Queue(), SimpleNamespace(log=lambda *a, **k: None), patience_s=0)
     speaker.start(Say("a long sentence " * 10), None)
     time.sleep(0.3)
     speaker.close()

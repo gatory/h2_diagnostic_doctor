@@ -93,7 +93,7 @@ def test_ollama_brain_against_a_fake_server():
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             asked.append(body)
-            reply = json.dumps({"message": {"content": "<think>hmm</think>The wait is ten minutes."}}).encode()
+            reply = json.dumps({"message": {"content": "<think>hmm</think>The wait is ten minutes."}}).encode() + b"\n"
             self.send_response(200)
             self.send_header("Content-Length", str(len(reply)))
             self.end_headers()
@@ -106,12 +106,12 @@ def test_ollama_brain_against_a_fake_server():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         brain = stages.OllamaBrain({"model": "m", "url": f"http://127.0.0.1:{server.server_port}/api/chat"})
-        assert brain.reply("how long is the wait") == "The wait is ten minutes."
+        assert " ".join(brain.reply("how long is the wait", threading.Event())) == "The wait is ten minutes."
         assert asked[0]["messages"][0]["role"] == "system"
         assert asked[0]["messages"][-1] == {"role": "user", "content": "how long is the wait"}
         assert asked[0]["think"] is False
         brain.forget()
-        brain.reply("hello")
+        list(brain.reply("hello", threading.Event()))
         assert len(asked[1]["messages"]) == 2  # system + the new question only
     finally:
         server.shutdown()

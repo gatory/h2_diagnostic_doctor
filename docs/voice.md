@@ -25,7 +25,7 @@ Unitree's H2 docs ("VuiClient Service Interface") use the **G1 `AudioClient`** f
 | `SetVolume(v)` | sets the volume | a 10 W speaker: raise it in steps |
 | `TtsMaker(text, speaker_id)` | speaks the text | returns once accepted; the speech plays afterwards |
 | `PlayStream(app, stream_id, pcm)` | plays raw PCM | same `stream_id` continues a stream, a new one interrupts |
-| `PlayStop(app)` | stops `PlayStream` | always returns 0 |
+| `PlayStop(app)` | stops `PlayStream` | the SDK always returns 0 (it drops the real code; `features/socialize/robot.py` reads it). Whether it stops `TtsMaker` too is untested: `features/socialize/cut_off_test.py` |
 | `LedControl(r, g, b)` | light strip colour | |
 
 **Voices (`speaker_id`):** documented are `0` Chinese and `1` English, and one sentence can't mix the two. Other ids exist but aren't documented; we picked **`6` for English** by ear. Chinese uses `0`.
@@ -111,6 +111,19 @@ you speak -> Unitree's ASR (PC1) -> rt/audio_msg (text)
 - **Thinking models** (Qwen3): `chat.py` asks Ollama to switch thinking off (`"think": false`), because reasoning before every reply is slow for speech; models without thinking get the request without that field.
 - **Never moves the robot:** the model gets no tools.
 
+## Socialize mode: the conversation, grown up (2026-12-15)
+
+`bridge/features/socialize/` is the successor of `chat.py`: the same ears and model, plus states (greeting, goodbye, silence), on / off from the remote (R2 + A), camera noticing and our own English voice. Use it for conversations; `chat.py` stays as the small example. Everything about it is in [its README](../bridge/features/socialize/README.md).
+
+What we learned there about sound on the H2:
+
+- **Our own voice works through `PlayStream`:** Kokoro `bm_lewis`, made on the Thor's CPU, 0.3-1.3 s to the first sound. Send about 1 s at a time, only 0.5 s ahead of playback: then a cut-off has little left to play.
+- **Unitree's recogniser splits speech at pauses** and sends each part as its own message ("... I have an appointment." / "At 4 o'clock."). A program that answers the first part must be ready to add the second.
+- **It also hears bystanders and noise**, sometimes as short Japanese words (`'あ。'`).
+- **Ollama takes about 17 s to load `qwen3:32b`**, so load it before the first question.
+
+Voices considered: Kokoro's female voices sounded monotone (2026-12-15). Wanted: a deep, expressive female voice; next to try is Qwen3-TTS VoiceDesign (Apache 2.0, English and Chinese, the voice is described in words), on the Thor's GPU.
+
 ## From the dashboard (Features tab, 2026-12-09)
 
 The bridge can set the speaker volume and the light strip colour from the dashboard's **Features** tab. Speaking and the chat stay in the scripts above. Any browser connected to `server live` (the boot service included) may send them; there's no command key for now (a research robot, and these commands never move it; the key is kept on branch `feat/command_key`, to merge back when wanted). A replay takes no commands.
@@ -153,4 +166,5 @@ ollama rm <model>                                # delete a model
 - The wake word, and how key mode behaves (does the microphone stream only after a button press?).
 - Whether the volume survives a reboot of the robot.
 - Better English recognition: Whisper on the Thor, reading the microphone stream (`listen.py` already receives it), in place of Unitree's ASR.
-- Our own TTS voice (Piper, Kokoro) through `PlayStream`, if the built-in voices aren't enough.
+- A more expressive voice than Kokoro (see "Socialize mode" above).
+- Does `PlayStop` or a short silent `PlayStream` cut off `TtsMaker`? (`features/socialize/cut_off_test.py`)

@@ -10,26 +10,40 @@ uv run pytest features/socialize/tests                                          
 
 On the robot it needs the mic on (wake-up mode, L1+L2 on the remote, see `docs/voice.md`) and Ollama running with the model named in `config.toml`. With `brain = "vllm"` it needs a vLLM server instead (port 8000; not installed on the Thor yet).
 
+## State (2026-12-15)
+
+**Works on the robot:** a spoken conversation in English (Kokoro `bm_lewis`) and Chinese (the robot's own voice), on / off with R2 + A, going quiet when turned off mid-sentence (checked with the English voice), forgetting the conversation, the farewell after silence, and greeting / goodbye by camera (2 arrivals out of 2).
+
+**Built, not yet tried on the robot:** speaking from the first sentence while the rest is written, loading the model at start, joining a question spoken in parts, showing nothing while off, `near_height` 0.55.
+
+**To beat:** about 4.4 s on average from hearing someone to the first sound (2.6-7.4 s), and about 17 s for the first reply, both measured before those changes. Now compare `reply_delay` with the 4.4 s.
+
+**Not written / not installed:** the FSM gate (the mode runs in any FSM state for now), a vLLM server (the `vllm` brain is only tested against a fake one).
+
+**Before real patients:** the timings file saves what people say and the answers as text.
+
 ## Turning it on and off
 
 With `gate = "remote"` the mode starts off. The button combo in `[gate.remote]` turns it on and off at any time, whatever FSM state the robot is in. Offline, `/toggle` does the same. `gate = "always"` turns it on at start.
 
-We only listen to the remote: Unitree's controller still sees the same press. **R2 + A is "run" on the G1 and unchecked on the H2**, so before using a combo, try it on the gantry in Damp, Ready and Walk with `h2-doctor watch` open, and pick another if the robot reacts.
+We only listen to the remote: Unitree's controller still sees the same press. On our H2, R2 + A does nothing else in any mode (checked 2026-12-15), although it's "run" on the G1. Before using another combo, or after a firmware update, try it on the gantry in Damp, Ready and Walk with `h2-doctor watch` open.
+
+While the mode is off, what people say nearby is neither shown nor answered.
 
 **Future: our own FSM state.** Today socialize is a feature running beside Unitree's FSM: the robot still reports Damp, Ready, Walk, and doesn't know about it. We hope to make it a real FSM state of the robot later. Open: whether Unitree's controller lets us add one at all; the SDK calls we use only switch between states it already has.
 
 ## How it fits together
 
-- `machine.py`: the state machine, pure: `step(mode, event, now, settings) -> Step(mode, actions)`. States `off -> idle -> noticing -> greeting -> talking -> parting -> idle`. Not allowed / stop cut off speech from any state.
+- `machine.py`: the state machine, pure: `step(mode, event, now, settings) -> Step(mode, actions)`. States `off -> idle -> noticing -> greeting -> talking -> parting -> idle`. Not allowed / toggle / stop cut off speech and forget the conversation, from any state.
 - `settings.py` / `[mode]` in `config.toml`: greeting and goodbye words, `notice_s`, `silence_s`, the fixed greeting and farewell lines.
 - `stages.py`: every stage implementation + the registries (`GATES`, `EYES`, `EARS`, `BRAINS`, `VOICES`, `LIGHTS`). A stage is any object with that stage's methods, no base class.
-- `config.toml`: picks each stage by name, plus each stage's options (`[brain.ollama]`, `[voice.tts_maker]`, ...). `offline.toml` is laid over it with `--config`. Voices are per language (`voices = { en = ..., zh = ... }`).
+- `config.toml`: picks each stage by name, plus each stage's options (`[brain.ollama]`, `[voice.tts_maker]`, ...). `--config` lays another file over it: `camera.toml` (robot, with the camera), `offline.toml` (typing only), `offline_voice.toml` (+ the real voice on this computer), `offline_camera.toml` (+ its webcam). Voices are per language (`voices = { en = ..., zh = ... }`).
 - `remote_toggle.py`: turns the remote's held buttons into one toggle per press.
 - `config.py`: loads the files, builds the stages.
 - `kokoro_voice.py`: the Kokoro voice, one sentence at a time, sent just ahead of playback.
 - `person_camera.py`: the camera eyes (relay stream, detector); `presence.py`: the pure rules for arrived / left.
 - `robot.py`: the H2's voice service (speaker, light strip, `rt/audio_msg`) and the remote's buttons, opened once, only if a stage needs it.
-- `run.py`: the driver. Main loop = events in (typed text, ears, gate, ticks, speech done) -> `step` -> actions out. Say / Answer run in a `Speaker` thread (brain, then voice) so a cut-off can stop them.
+- `run.py`: the driver. Main loop = events in (typed text, ears, eyes, gate, ticks, answer started, speech done) -> `step` -> actions out. Say / Answer run in a `Speaker` thread (brain, then voice) so a cut-off can stop them.
 - `prompt.txt`: the brain's system prompt (from `voice/chat.py`, with its ALWAYS diagnose fixed to NEVER).
 
 ## Setup
@@ -62,7 +76,7 @@ uv run python camera_relay/webcam_relay.py                                      
 uv run python features/socialize/run.py --config features/socialize/offline_camera.toml   # ... in another terminal
 ```
 
-`near_height` decides "close": the person's height as a share of the picture. **0.5 is a guess**: stand where the robot should greet you, read the number, and set it a little lower.
+`near_height` decides "close": the person's height as a share of the picture. Measured on the robot 2026-12-15 with one adult: 0.48 at one spot, 0.61 at a closer one; **0.55** lies between. To choose it yourself: stand where the robot should greet you, read the number, and set it a little lower.
 
 - Someone who stays after the goodbye isn't greeted again; they can speak, or leave and come back.
 - Someone already there when the mode is turned on is greeted. Someone who arrives during a goodbye is greeted after it.
@@ -70,13 +84,20 @@ uv run python features/socialize/run.py --config features/socialize/offline_came
 - It follows "somebody", not a person: if one leaves as another steps up, it's the same visit.
 - The camera runs the whole time the program does, also while the mode is off.
 
+## Answering fast, but not too fast
+
+- The brain hands over each sentence as soon as it's written. Kokoro speaks the first one while the rest is still being written; `tts_maker` (Chinese) waits for the whole answer, because separate calls would leave gaps.
+- Ollama loads the model when the program starts ("the model is ready after ...") and keeps it for `keep_alive` (4 h).
+- People pause mid-sentence, and the recogniser sends each part on its own. What is heard while the answer is still being thought about is added to the question, and the answer starts over.
+- `patience_s` (`[mode]`) is the shortest time between hearing someone and answering. Too short: a second part comes too late and is lost. Too long: it feels slow.
+
 ## Swapping a stage
 
-Change its name in `config.toml`. A new one: a class in `stages.py`, one line in its registry, its options under `[<stage>.<name>]`. Every run writes `bridge/outputs/socialize/<date>/timings_<time>.jsonl` (brain, reply delay = heard -> the voice stage starts, voice; `first_sound_s` is what Kokoro adds before any sound), tagged with the stage names, so swaps compare on the same numbers.
+Change its name in `config.toml`. A new one: a class in `stages.py`, one line in its registry, its options under `[<stage>.<name>]`. Every run writes `bridge/outputs/socialize/<date>/timings_<time>.jsonl` (`reply_delay` = last heard -> the first sound, what the person waits; `brain` = until the whole answer was taken over by the voice, with `first_sentence_s`; `voice` includes waiting for the rest of the answer), tagged with the stage names, so swaps compare on the same numbers.
 
 ## Known limits
 
 - Speech heard while the robot speaks is dropped (the ears can't tell it from the robot's own voice yet).
 - Cutting off `tts_maker` is untested on the robot. It has no stop call of its own, so `cut_off` in `[voice.tts_maker]` picks what to try: `play_stop` (Unitree's `PlayStop`, meant for `PlayStream`) or `silence` (a short silent `PlayStream`, hoping it interrupts). `uv run python features/socialize/cut_off_test.py eth10` tries both. If neither works, the robot finishes its sentence.
-- The camera eyes are untested on the robot's fisheye camera.
+- The camera eyes: only tried with one adult, at two distances. Shorter people, wheelchairs and passers-by are still to check.
 - The FSM state is not checked, and losing the remote doesn't turn the mode off: use `/deny`, `/quit` or Ctrl-C.

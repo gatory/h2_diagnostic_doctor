@@ -94,6 +94,7 @@ From Unitree's H2 SDK Development Guide, "Remote Control Data" (last updated 202
 | 4-23 | five float32 in this order: `lx`, `rx`, `ry`, `L2`, `ly`, each -1.0 to 1.0 | `rx` -0.91 to 0.90 and `ly` up to 0.88 when moved; `lx`, `ry` never moved; **`L2` stays 0.0 even with L2 held** (only its button bit is set) |
 | 24-39 | `idle[16]` | **not always 0: bytes 38 and 39 vary.** With only buttons held, byte 39 equals the two button bytes XORed (L2 0x20 -> 32, L2+B -> 0x22); otherwise it varies, and no simple XOR/sum checksum fits. *Open:* what bytes 38-39 are. |
 
+- **R2 + A does nothing on our H2** in any mode (user, on the robot, 2026-12-15); on the G1 it's "run". Socialize mode uses it as its on / off combo (`features/socialize/`). Check again after a firmware update.
 - The docs' conversion example reads `unitree_go::msg::dds_::LowState_` (it looks copied from the Go2 docs); on the H2 the message is `unitree_hg::msg::dds_::LowState_`, with the same `wireless_remote` field.
 - *Open:* the doc's diagram maps each button to the physical controller; our names are only the docs' field names. Pressing each button once while recording would confirm the bit order on the real controller.
 

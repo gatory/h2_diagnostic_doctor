@@ -10,6 +10,8 @@ States:  off -> idle -> noticing -> greeting -> talking -> parting -> idle
 
 NotAllowed and Stop cut off whatever is being said and forget the conversation, from any state.
 Someone who arrives while off or parting is kept in mind (`waiting`) and noticed on reaching idle.
+Speech that arrives while the answer is still being thought about is added to the question (people pause
+mid-sentence, and the recogniser sends each part on its own).
 Toggle is Allowed when off and NotAllowed in every other state.
 Every change of state also emits Light(new state) so the driver can show it.
 The driver carries out the actions and feeds events back (SpokeDone after Say / Answer).
@@ -54,6 +56,13 @@ class Heard:
 
 
 @dataclass(frozen=True)
+class AnswerStarted:
+    """The reply to `heard` is about to be heard: too late to add to the question."""
+
+    heard: str
+
+
+@dataclass(frozen=True)
 class SpokeDone:
     pass
 
@@ -68,7 +77,7 @@ class Stop:
     pass
 
 
-Event = Allowed | NotAllowed | Toggle | PersonSeen | PersonLost | Heard | SpokeDone | Tick | Stop
+Event = Allowed | NotAllowed | Toggle | PersonSeen | PersonLost | Heard | AnswerStarted | SpokeDone | Tick | Stop
 
 
 # Actions: what the driver should do.
@@ -118,6 +127,7 @@ class Mode:
     replying: bool = False  # talking: an Answer is being said
     language: str = "en"  # what the person last spoke; picks the farewell
     waiting: bool = False  # someone arrived at a moment when they couldn't be greeted
+    question: str = ""  # what is being thought about, until its answer starts
     stopped: bool = False
 
 
@@ -140,13 +150,14 @@ def step(mode: Mode, event: Event, now: float, settings: Settings) -> Step:
     return Step(result.mode, result.actions + light)
 
 
-def _enter(mode: Mode, state: str, now: float, replying: bool = False, stopped: bool = False) -> Mode:
+def _enter(mode: Mode, state: str, now: float, replying: bool = False, stopped: bool = False,
+           question: str = "") -> Mode:
     if state == "idle" and mode.waiting:
         state = "noticing"
     waiting = state == "off" and (mode.waiting or mode.state == "noticing")
     language = "en" if state in ("off", "idle", "noticing") else mode.language  # the next person starts fresh
     return replace(mode, state=state, since=now, last_activity=now, replying=replying, language=language,
-                   waiting=waiting, stopped=stopped)
+                   waiting=waiting, question=question, stopped=stopped)
 
 
 def _farewell(mode: Mode, settings: Settings) -> Say:
@@ -183,8 +194,8 @@ def _start_from_words(mode: Mode, text: str, now: float, settings: Settings) -> 
     """Someone spoke before a conversation: a greeting gets a greeting, anything else gets an answer."""
     mode = replace(mode, language=language_of(text))
     if mentions(text, settings.greeting_words):
-        return Step(_enter(mode, "greeting", now), (Answer(text),))
-    return Step(_enter(mode, "talking", now, replying=True), (Answer(text),))
+        return Step(_enter(mode, "greeting", now, question=text), (Answer(text),))
+    return Step(_enter(mode, "talking", now, replying=True, question=text), (Answer(text),))
 
 
 def _idle(mode: Mode, event: Event, now: float, settings: Settings) -> Step:
@@ -205,22 +216,45 @@ def _noticing(mode: Mode, event: Event, now: float, settings: Settings) -> Step:
     return Step(mode)
 
 
+def _add_to_question(mode: Mode, text: str, now: float, settings: Settings) -> Step:
+    question = f"{mode.question} {text}"
+    mode = replace(mode, language=language_of(question))
+    actions = (StopSpeaking(), Answer(question))
+    if mode.state == "talking" and mentions(text, settings.goodbye_words):
+        return Step(_enter(mode, "parting", now), actions)
+    return Step(replace(mode, question=question, last_activity=now), actions)
+
+
+def _answer_started(mode: Mode, event: AnswerStarted) -> Step:
+    # A late event from a question that has been added to since must not close the new one.
+    return Step(replace(mode, question="") if event.heard == mode.question else mode)
+
+
 def _greeting(mode: Mode, event: Event, now: float, settings: Settings) -> Step:
     if isinstance(event, SpokeDone):
         return Step(_enter(mode, "talking", now))
+    if isinstance(event, AnswerStarted):
+        return _answer_started(mode, event)
+    if isinstance(event, Heard) and mode.question:
+        return _add_to_question(mode, event.text, now, settings)
     return Step(mode)
 
 
 def _talking(mode: Mode, event: Event, now: float, settings: Settings) -> Step:
     if isinstance(event, SpokeDone):
-        return Step(replace(mode, replying=False, last_activity=now))
+        return Step(replace(mode, replying=False, question="", last_activity=now))
+    if isinstance(event, AnswerStarted):
+        return _answer_started(mode, event)
+    if isinstance(event, Heard) and mode.question:
+        return _add_to_question(mode, event.text, now, settings)
     if isinstance(event, PersonLost):
         cut_off = (StopSpeaking(),) if mode.replying else ()
         return Step(_enter(mode, "parting", now), cut_off + (_farewell(mode, settings),))
     if isinstance(event, Heard) and not mode.replying:
         if mentions(event.text, settings.goodbye_words):
             return Step(_enter(mode, "parting", now), (Answer(event.text),))
-        return Step(replace(mode, replying=True, last_activity=now, language=language_of(event.text)),
+        return Step(replace(mode, replying=True, question=event.text, last_activity=now,
+                            language=language_of(event.text)),
                     (Answer(event.text),))
     if isinstance(event, Tick) and not mode.replying and now - mode.last_activity >= settings.silence_s:
         return Step(_enter(mode, "parting", now), (_farewell(mode, settings),))

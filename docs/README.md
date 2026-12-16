@@ -18,4 +18,4 @@ Dashboard can be ran anywhere
 - [deploy.md](deploy.md): running `h2-doctor server live` on the Thor at boot (systemd service), the cameras at boot (what is installed, how to undo it), and the milestone tags (`v0.x.0`)
 - [robot_models.md](robot_models.md): where the dashboard's H2 URDF and meshes came from, and how their joints match the bridge's
 
-How to use the bridge: [`bridge/README.md`](../bridge/README.md), which also covers the scripts that command the robot (`bridge/motion_tests/`) and the ones that add an ability to it (`bridge/features/`: head tracking, voice, vision). The dashboard: [`dashboard/README.md`](../dashboard/README.md).
+How to use the bridge: [`bridge/README.md`](../bridge/README.md), which also covers the scripts that command the robot (`bridge/motion_tests/`) and the ones that add an ability to it (`bridge/features/`: head tracking, voice, vision, socialize mode: [its README](../bridge/features/socialize/README.md)). The dashboard: [`dashboard/README.md`](../dashboard/README.md).

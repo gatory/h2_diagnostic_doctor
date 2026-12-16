@@ -2,7 +2,7 @@
 
 import pytest
 
-from machine import (STATES, Allowed, Answer, Forget, Heard, Light, Mode, NotAllowed, PersonLost, PersonSeen, Quit,
+from machine import (STATES, Allowed, Answer, AnswerStarted, Forget, Heard, Light, Mode, NotAllowed, PersonLost, PersonSeen, Quit,
                      Say, SpokeDone, Stop, StopSpeaking, Tick, Toggle, step)
 from settings import Settings
 from words import mentions
@@ -112,11 +112,11 @@ def test_greeting_ignores_while_speaking(event):
 
 # talking
 
-def test_talking_answers_and_ignores_speech_until_spoken():
+def test_talking_answers_and_ignores_speech_while_it_is_heard():
     mode, actions = run([(1, Heard("how long is the wait"))], mode_in("talking"))
     assert mode.replying
     assert actions == [Answer("how long is the wait")]
-    mode, actions = run([(2, Heard("hello?"))], mode)
+    mode, actions = run([(2, AnswerStarted("how long is the wait")), (2, Heard("hello?"))], mode)
     assert actions == []
     mode, actions = run([(3, SpokeDone())], mode)
     assert not mode.replying
@@ -338,3 +338,41 @@ def test_someone_who_stays_after_the_goodbye_is_not_greeted_again():
     assert mode.state == "idle"
     mode, actions = run([(60, Tick())], mode)
     assert mode.state == "idle" and actions == []
+
+
+# speech that continues while the answer is being thought about
+
+def test_a_sentence_spoken_in_two_parts_becomes_one_question():
+    """As on the robot, 2026-12-15: the second part used to be lost."""
+    mode, actions = run([(1, Heard("Can you help me remember that I have an appointment.")), (3, Heard("At 4 o'clock."))],
+                        mode_in("talking"))
+    assert actions == [Answer("Can you help me remember that I have an appointment."), StopSpeaking(),
+                       Answer("Can you help me remember that I have an appointment. At 4 o'clock.")]
+    assert mode.state == "talking" and mode.replying
+
+
+def test_it_also_works_on_the_opening_words():
+    _, actions = run([(1, Heard("Hello.")), (2, Heard("When do you open?"))], mode_in("idle"))
+    assert actions[-1] == Answer("Hello. When do you open?")
+
+
+def test_once_the_answer_is_heard_the_question_is_closed():
+    _, actions = run([(1, Heard("one")), (2, AnswerStarted("one")), (3, Heard("two"))], mode_in("talking"))
+    assert actions == [Answer("one")]
+
+
+def test_a_late_start_of_the_old_answer_does_not_close_the_new_question():
+    _, actions = run([(1, Heard("one")), (2, Heard("two")), (2, AnswerStarted("one")), (3, Heard("three"))],
+                     mode_in("talking"))
+    assert actions[-1] == Answer("one two three")
+
+
+def test_goodbye_added_to_a_question_ends_the_conversation():
+    mode, actions = run([(1, Heard("thank you")), (2, Heard("goodbye"))], mode_in("talking"))
+    assert mode.state == "parting"
+    assert Answer("thank you goodbye") in actions
+
+
+def test_the_fixed_greeting_cannot_be_added_to():
+    _, actions = run([(1, Heard("hello"))], mode_in("greeting"))
+    assert actions == []

@@ -6,13 +6,15 @@ Setup: features/socialize/README.md, "Kokoro".
 """
 
 import queue
-import re
 import subprocess
 import threading
 import time
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 import numpy as np
+
+from language import split_sentences
 
 HERE = Path(__file__).resolve().parent
 MODEL_FILES = ("kokoro-v1.0.onnx", "voices-v1.0.bin")
@@ -74,41 +76,42 @@ class KokoroVoice:
         self._synthesize("Ready.")  # the first run is slower
         self.speaker = ComputerSpeaker() if output == "computer" else RobotSpeaker(robot())
 
-    def speak(self, text: str, cancelled: threading.Event) -> float | None:
-        """Returns the seconds until the first sound, None if there was none."""
-        started = time.monotonic()
-        sentences: queue.Queue = queue.Queue()
-        threading.Thread(target=self._make_sentences, args=(text, sentences, cancelled), daemon=True,
+    def speak(self, sentences: Iterable[str], cancelled: threading.Event, before_sound: Callable[[], None]) -> None:
+        made: queue.Queue = queue.Queue()
+        threading.Thread(target=self._make_sound, args=(sentences, made, cancelled), daemon=True,
                          name="kokoro").start()
-        first_sound_s = None
+        started = False
         plays_until = 0.0
         try:
-            while (pcm := next_sentence(sentences, cancelled)) is not None:
+            while (pcm := next_sound(made, cancelled)) is not None:
                 for i in range(0, len(pcm), CHUNK_BYTES):
                     if cancelled.wait(max(0.0, plays_until - SEND_AHEAD_S - time.monotonic())):
-                        return first_sound_s
-                    chunk = pcm[i:i + CHUNK_BYTES]
-                    if first_sound_s is None:
+                        return
+                    if not started:
+                        before_sound()
+                        if cancelled.is_set():
+                            return
                         self.speaker.start()
-                        first_sound_s = time.monotonic() - started
+                        started = True
+                    chunk = pcm[i:i + CHUNK_BYTES]
                     self.speaker.write(chunk)
                     plays_until = max(plays_until, time.monotonic()) + len(chunk) / (PLAY_RATE * 2)
-            if first_sound_s is not None:
+            if started:
                 cancelled.wait(max(0.0, plays_until - time.monotonic()) + PLAY_OUT_S)
-            return first_sound_s
         finally:
-            if first_sound_s is not None:
+            if started:
                 self.speaker.stop()
 
-    def _make_sentences(self, text: str, sentences: queue.Queue, cancelled: threading.Event) -> None:
+    def _make_sound(self, sentences: Iterable[str], made: queue.Queue, cancelled: threading.Event) -> None:
         try:
-            for sentence in split_sentences(text):
-                if cancelled.is_set():
-                    return
-                sentences.put(self._synthesize(sentence))
-            sentences.put(None)
+            for text in sentences:
+                for sentence in split_sentences(text):
+                    if cancelled.is_set():
+                        return
+                    made.put(self._synthesize(sentence))
+            made.put(None)
         except Exception as e:  # handed to speak(), which would otherwise wait forever
-            sentences.put(e)
+            made.put(e)
 
     def _synthesize(self, sentence: str) -> bytes:
         samples, rate = self.model.create(sentence, voice=self.voice, speed=self.speed,
@@ -127,21 +130,16 @@ def load_model(folder: Path):
     return Kokoro(*map(str, paths))
 
 
-def next_sentence(sentences: queue.Queue, cancelled: threading.Event) -> bytes | None:
+def next_sound(made: queue.Queue, cancelled: threading.Event) -> bytes | None:
     while not cancelled.is_set():
         try:
-            item = sentences.get(timeout=0.05)
+            item = made.get(timeout=0.05)
         except queue.Empty:
             continue
         if isinstance(item, Exception):
             raise item
         return item
     return None
-
-
-def split_sentences(text: str) -> list[str]:
-    parts = re.split(r"(?<=[.!?])\s+", text.strip())
-    return [part for part in parts if any(c.isalnum() for c in part)]
 
 
 def to_pcm(samples: np.ndarray, rate: int) -> bytes:

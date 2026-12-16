@@ -218,12 +218,14 @@ Also not part of `h2-doctor`, and never imported by it. Same rules as `motion_te
 |---|---|---|
 | `features/head_track/` | the head follows a person: YOLO in a container finds people in the head camera, `head_follow.py` turns the head (uses `head_lowcmd.py`'s `HeadTest`). `head_shadow.py` only prints what it would do | **yes**, the head, through `rt/lowcmd`: gantry only (`docs/head_tracking_runbook.md`) |
 | `features/voice/` | speak (`say.py`), listen (`listen.py`), hold a conversation (`chat.py`, Ollama or Claude) | no; sets volume and light strip (`docs/voice.md`) |
+| `features/socialize/` | our own mode: notices a person (remote, voice or head camera), greets them, holds a conversation in English or Chinese, says goodbye. Every part (eyes, ears, brain, voice) is swappable in `config.toml`. Needs `uv sync --group socialize` and `get_models.sh` ([README](features/socialize/README.md)) | no; plays sound and sets the light strip |
 | `features/vision/` | ask what the head camera sees, typed (`look_chat.py`) or spoken (`look_talk.py`), through an Ollama vision model | no; plays sound and sets the light strip |
 
 ```bash
 uv run python features/head_track/head_follow.py --dry-run   # no robot: print what it would send
 uv run python features/voice/say.py eth10                    # the robot says hello
 uv run python features/vision/look_chat.py --help
+uv run python features/socialize/run.py --config features/socialize/offline.toml   # no robot: type to talk
 ```
 
 ### Saved files

@@ -97,7 +97,7 @@ No raw lidar on DDS so far.
 |---|---|---|
 | Speaker volume | `set_volume` (`robot_commands.py`), dashboard Features tab | [voice.md](voice.md) |
 | Light strip colour | `set_led` (`robot_commands.py`), dashboard Features tab | [voice.md](voice.md) |
-| Speech, own audio | `features/voice/say.py` | [voice.md](voice.md) |
+| Speech, own audio | `features/voice/say.py`; a whole conversation: `features/socialize/run.py` | [voice.md](voice.md) |
 
 ## Adding an input
 
