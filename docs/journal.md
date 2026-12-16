@@ -131,7 +131,7 @@ checkup's verdicts would have needed our own extension, so on 2026-12-04 we kept
 - **What we tried:** we pushed each leg by hand to its stops, held it there, and recorded it.
 - **Cause:** the hip roll joints really stop at -0.59 and 2.08 rad. The spec says -0.47 and 2.17. Left and right
   mirrored each other almost exactly, which is what a real stop looks like.
-- **Fix:** we use the measured limits for hip roll, with a note naming the recording.
+- **Fix:** we use the measured limits for hip roll, and the measurement is in robot_findings.md.
 - **Still open:** the left knee went slightly past its spec limit, and the right hip yaw stopped well short of its
   own. We left both alone until they're measured again.
 - **Lesson:** a spec is a starting point. When you replace one of its numbers, write down where yours came from, or

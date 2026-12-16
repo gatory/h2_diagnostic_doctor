@@ -35,7 +35,7 @@ commands, so stopping the stream must leave the motors safe. This one sends sing
 requests; between them Unitree's controller is in charge, and an unasked-for switch
 to damp would drop a robot that isn't hanging from the gantry.
 
-Test script, not part of the read-only h2_bridge diagnostics. Never import it from h2_bridge.
+Test script, not part of h2_bridge, which never changes the FSM state. Never import it from h2_bridge.
 """
 
 import argparse
@@ -49,15 +49,15 @@ from h2_bridge.robot.fsm import GEARS, MOTION_CLIP_IDS
 # replay recorded motions.
 EXCLUDED = {100, 502, 503}
 
-# --allow-mimic: these two players only. What entering one bare (no clip chosen) does is unknown
-# (2026-11-27): hold still, wait for input, or play a clip. Hence: only from Ready, typed by name,
+# --allow-mimic: these two players only. From Ready, the robot accepted both and stayed in
+# Ready (docs/robot_findings.md), but they're made to play motions. Hence: only from Ready, typed by name,
 # and watched afterwards. BeyondMimic (100) and every clip id stay off limits.
 MIMIC = {502, 503}
 MIMIC_FROM = 4  # Ready (FixStand)
 MIMIC_WATCH_S = 15.0
 
-# What's known about each core state (2026-11-27). "tried": set with the remote and read back by
-# `discovery modes --map`. The rest have never been switched to: go slowly.
+# What's known about each core state (docs/robot_findings.md). "tried": set with the remote and read back.
+# The rest have never been switched to: go slowly.
 _TRIED = {fsm_id: gear for gear, (fsm_id, _) in GEARS.items()}
 NOTES = {
     0: "Zero torque: every motor limp. The robot hangs on the gantry.",
@@ -110,7 +110,7 @@ class Robot:
 
 
 class PretendRobot:
-    """--dry-run: answers like the H2 did on 2026-11-27 and follows every switch."""
+    """--dry-run: answers like the H2 in normal mode and follows every switch."""
 
     def __init__(self):
         self.state = 1
@@ -255,7 +255,7 @@ def main():
                 print("   stopped watching (nothing sent)")
                 continue
             if last == current:
-                # Seen on the H2 2026-11-27: 502 and 503 from Ready both answered code 0 and nothing changed.
+                # What 502 and 503 did from Ready: code 0, and nothing changed (docs/robot_findings.md).
                 print(f"   SetFsmId({target}) was accepted (code 0) but the robot stayed in {name_of(current, names)}:"
                       " it ignored the switch.")
             continue

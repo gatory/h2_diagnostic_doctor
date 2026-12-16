@@ -63,6 +63,17 @@ From the three 60 s recordings of 2026-11-26 (`outputs/telemetry/2026-11-26/`, r
 - **Battery cell spread** (max - min of the 18 cells): 11-30 mV. **`motorstate`** was 0 on every body and hand motor, and the hands' **`error`** was always `[0, 0]`. No NaN values anywhere.
 - **The two body IMUs agree.** Pelvis minus torso, in roll and pitch, matched the waist joints to within 0.041 rad.
 
+## Hip roll limits: measured, not the spec's (2026-11-27)
+
+Each leg was pushed by hand to each hard stop and held about 5 s, in damping mode (recording `LR_hips_091601_eth10`; recordings aren't in git).
+
+| Stop | Left | Right | Spec | Difference |
+|---|---|---|---|---|
+| inner (left min, right max) | -0.5898 | +0.5905 | 0.467441 | the spec is ~0.12 rad short of the real stop |
+| outer (left max, right min) | +2.081 | -2.076 | 2.1688605 | the spec is ~0.09 rad past the real stop |
+
+The two sides mirror each other, so `robot/joints.py` uses the farther of each pair for both: 0.5905 and 2.081.
+
 ## Official LowState_ field meanings (Unitree H2 SDK docs)
 
 From Unitree's H2 SDK Development Guide, "Basic Services Interface" (last updated 2026-11-24). It covers the body only: `rt/lowstate` / `LowState_` and its `MotorState_` and `IMUState_` (`rt/lf/lowstate` is the 20 Hz copy). Hands, battery and main board aren't in it.
@@ -110,12 +121,14 @@ Unitree's own `example/h2/high_level/h2_arm_sdk_dds_example.py` (unitree_sdk2_py
 
 ## Unitree service queries: what answers in which mode (2026-11-27, 2026-12-02)
 
-From `h2-doctor discovery modes` (query-only getters, `bridge/src/h2_bridge/robot_queries.py`; since 2026-12-11 the one-off answers are `h2-doctor discovery --getters`). The H2 `LocoClient` (our "loco" getters) asks Unitree's **`sport`** service (`LOCO_SERVICE_NAME` in the SDK), not `/api/loco`: in the 2026-11-23 scan `/api/sport` has 1 server, `/api/loco` 0 servers and 1 client (whose, unknown).
+From the query-only getters in `bridge/src/h2_bridge/robot_queries.py`. `h2-doctor discovery --getters` asks them all once. The H2 `LocoClient` (our "loco" getters) asks Unitree's **`sport`** service (`LOCO_SERVICE_NAME` in the SDK), not `/api/loco`: in the 2026-11-23 scan `/api/sport` has 1 server, `/api/loco` 0 servers and 1 client (whose, unknown).
 
 - **Normal mode (2026-11-27):** everything that's asked answers within milliseconds. CheckMode -> `{"form": "0", "name": "ai"}`; GetFsmId 0; GetArmSdkStatus True. GetBalanceMode / GetStandHeight / GetSwingHeight give error 7301. That code isn't in the SDK's list; it probably means "not available in this FSM" (*unconfirmed*). The five gears' FSM ids are in `bridge/src/h2_bridge/robot/fsm.py`.
 - **Development mode (2026-12-02):** only CheckMode answers, with the same `{"form": "0", "name": "ai"}`, so it can't tell the two modes apart. Every `loco` getter fails with 3102 after the whole timeout: the SDK found nobody listening on `rt/api/sport/request` and never sent. So Unitree's walking controller ("sport" service) isn't running, which fits a mode meant for low-level control. The FSM poller gets 3102 too; the dashboard's gear row stays red with "No walking controller to ask (development mode?)" on hover, and `telemetry watch` shows `FSM no loco service`. The SDK prints `[ClientStub] send request error` once per query.
 - **Confirmed 2026-12-11** (`discovery --save` in both modes, `robot_normal_145045` / `robot_dev_145405`): in development mode `/api/sport` has **0 servers** (1 in normal mode), and only CheckMode and GetVolume answer (2 of 9 getters; normal mode 6 of 9, the other 3 being the 7301 ones above). Three DDS topics are gone in development mode: `hight_map`, `rt/loco_sdk` and `rt/unitree_slam/high_rate_odometry` (the topic list goes from 107 to 105: `hight_map` has no `rt/`, so it's listed apart; nothing new appears).
 - Normal mode, same day: GetAvailableFsmIds lists **12 states + 252 motion clips**: 0 Invalid, 1 Passive, 2 Protection, 3 Sit, 4 FixStand, 5 HybridPassive, 100 BeyondMimic, 502 HumanMimic, 503 HumanMimic2, 601 HybridWalk, 701 WalkNew, 703 PhaseWalk (`discovery --modes`).
+- **How the gears' ids were measured (2026-11-27):** each mode was set with the remote and the FSM id read 3 times, always the same: zero torque 0, damp 1, ready 4, walk 1 601, walk 2 703.
+- **502 HumanMimic and 503 HumanMimic2, asked for from Ready (2026-11-27, `motion_tests/set_fsm.py --allow-mimic`):** both answered code 0 (accepted), and the robot stayed in Ready.
 - Also gone in development mode: `rt/lf/sportmodestate`'s writer (the topic stays, read by 2, sent by nobody). Seen in `discovery show robot_dev` (the catalog).
 - **Not readable from Python as sent** (2026-12-11, the catalog's "not in the Python SDK" mark): `rt/lf/sportmodestate`'s writer sends `unitree_hg::msg::dds_::SportModeState_`, which `unitree_sdk2py` has no class for (only `unitree_go`'s, which one reader uses); `rt/dog_imu_raw` is `sensor_msgs::msg::dds_::Imu_`, also not in the SDK.
 - *Open:* is there a query that names development mode directly? (CheckMode says "ai" in both.)

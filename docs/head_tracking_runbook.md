@@ -93,7 +93,7 @@ uv run python features/head_track/head_shadow.py eth10
 **What the camera sees and the head joints moving, both in our dashboard** (the bridge service runs on the Thor anyway): open the camera window (camera button in the bottom bar, or tap L1 on the controller) for the left eye; it shares the relay's capture with the detector.
 
 ```bash
-cd ~/dev/Perceus/h2_diagnostic_doctor/dashboard && npm run dev
+cd ~/dev/Perseus/h2_diagnostic_doctor/dashboard && npm run dev
 ```
 
 Then open `http://localhost:5173/?bridge=ws://172.16.68.113:8765` in Chromium.

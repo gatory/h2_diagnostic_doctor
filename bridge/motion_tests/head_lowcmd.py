@@ -27,7 +27,7 @@ WHAT IT DOES TO THE ROBOT (read this before running):
   leave it released and restore it from the remote/app.
 
 Gains are Unitree's (head kp 30, kd 1.0; damping kd from h2_ankle_swing_example.py).
-This is a test script, not part of the read-only h2_bridge diagnostics.
+This is a test script, not part of h2_bridge, which never moves the robot.
 """
 
 import argparse
