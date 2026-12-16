@@ -5,8 +5,10 @@
     h2-doctor telemetry watch -q --record     # save them without the live dashboard
     h2-doctor telemetry replay                # play the newest recording back
     h2-doctor telemetry replay FILE -s 4      # a given one, 4x faster
+    h2-doctor telemetry microphone            # test one sensor (telemetry_sensors.py)
+    h2-doctor telemetry cameras
 
-Both commands run the one poll loop (telemetry/poll_loop.py) with their
+`watch` and `replay` run the one poll loop (telemetry/poll_loop.py) with their
 consumers: the rate meter, the recorder (watch --record) and the live
 dashboard. This module only parses arguments and picks the consumers; the
 logic is in h2_bridge.telemetry and the screen in telemetry_tables.py.
@@ -14,7 +16,8 @@ logic is in h2_bridge.telemetry and the screen in telemetry_tables.py.
 
 import argparse
 
-from h2_bridge.cli.common import open_recording, output_name, positive, say_poller_errors
+from h2_bridge.cli import telemetry_sensors
+from h2_bridge.cli.common import add_microphone_option, open_recording, output_name, positive, say_poller_errors
 
 _WATCH_EXAMPLES = """\
 examples:
@@ -23,6 +26,7 @@ examples:
   h2-doctor telemetry watch --record                     also save them to outputs/telemetry/<date>/
   h2-doctor telemetry watch --record before_walk -t 60   save as before_walk_<time>_<iface>.jsonl.gz
   h2-doctor telemetry watch -q --record                  record without the live dashboard
+  h2-doctor telemetry watch --microphone                 also how loud the microphone is (recorded too; never the sound)
   h2-doctor --iface eth0 telemetry watch                 another interface (global option, before the group)
 
 core topics: rt/lf/lowstate, rt/lf/secondary_imu, rt/lf/bmsstate, rt/lf/mainboardstate,
@@ -58,9 +62,9 @@ def register(commands):
     """Add the `telemetry` group to the root parser's subcommands."""
     telemetry = commands.add_parser(
         "telemetry",
-        help="Watch, record and replay robot data",
+        help="Watch, record and replay robot data; test the microphone and cameras",
         description="Watch the robot's live data (joints, IMUs, battery, main board, hands), "
-                    "record it, and replay recordings.",
+                    "record it, and replay recordings. Test the microphone or the cameras on their own.",
     )
     telemetry_cmds = telemetry.add_subparsers(dest="telemetry_command", metavar="<command>", required=True)
 
@@ -89,6 +93,7 @@ def register(commands):
         "-q", "--quiet", action="store_true",
         help="no live dashboard, just a start line and a summary (e.g. for long recordings)",
     )
+    add_microphone_option(watch)
     watch.set_defaults(func=_cmd_watch)
 
     # h2-doctor telemetry replay [FILE] [--speed X]
@@ -109,6 +114,8 @@ def register(commands):
         help="playback speed, e.g. 4 = 4x faster, 0.5 = half speed (default: %(default)s)",
     )
     replay.set_defaults(func=_cmd_replay)
+
+    telemetry_sensors.register(telemetry_cmds)  # microphone, cameras
 
 
 def _cmd_watch(args):
@@ -133,7 +140,7 @@ def _cmd_watch(args):
     err = Console(stderr=True)
     try:
         with (
-            LiveSource(args.interface, args.domain_id, CORE_TOPICS) as source,
+            LiveSource(args.interface, args.domain_id, CORE_TOPICS, microphone=args.microphone) as source,
             RecordingWriter(source, args.record) if args.record else contextlib.nullcontext() as recorder,
         ):
             say_poller_errors(err, source, "watching")
@@ -146,7 +153,7 @@ def _cmd_watch(args):
         return 1
 
     _print_summary(err, source.topics, meter, source.dropped, recorder)
-    if not any(meter.total.values()):
+    if not any(meter.total[topic] for topic in source.topics):  # our own pollers' messages don't count
         err.print("[bold red]No data received.[/] Check the interface and domain ID.")
         return 1
     return 0

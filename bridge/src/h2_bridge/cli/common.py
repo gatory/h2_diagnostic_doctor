@@ -3,6 +3,7 @@
     positive                      argparse type: a number above 0 (-t, --speed, --rate)
     output_name                   argparse type: a result file's <name> part (--record, --save, --name)
     add_relay_option(parser)      the camera relay option (--relay [URL]) for commands with a live source
+    add_microphone_option(parser) --microphone for commands with a live source
     open_recording(err, file)     a ReplaySource for a recording (the newest without `file`), or None after saying why
     say_poller_errors(err, source, doing)   one warning per poller a live source couldn't start
 
@@ -41,6 +42,14 @@ def add_relay_option(parser):
     )
 
 
+def add_microphone_option(parser):
+    """--microphone: also say how loud the robot's microphone is (the snapshot's `microphone`). Off by default."""
+    parser.add_argument(
+        "--microphone", action="store_true",
+        help="also show how loud the robot's microphone is; only the level, never the sound (default: off)",
+    )
+
+
 def open_recording(err, file=None, doing="replay", **options):
     """A ReplaySource for `file`, or for the newest recording without one; None (after saying why) if it can't open.
     `options` go to ReplaySource (speed, step_s); `doing` is the verb in "Can't ...:"."""
@@ -58,7 +67,7 @@ def open_recording(err, file=None, doing="replay", **options):
 
 def _newest_recording(err):
     """The newest recording's path (outputs/telemetry/), said on `err`; None (after saying so) if there's none."""
-    from h2_bridge.telemetry.recording_format import EXTENSION
+    from h2_bridge.telemetry.constants import EXTENSION
     from h2_bridge.utils.output_paths import find_outputs
 
     recordings = find_outputs("telemetry", ext=EXTENSION)  # newest first

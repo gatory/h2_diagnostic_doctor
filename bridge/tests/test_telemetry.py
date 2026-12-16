@@ -285,3 +285,17 @@ def test_remote_decodes_buttons_and_sticks():
     assert not decode_remote([0] * 40).connected  # no controller: all zeros
     with pytest.raises(ValueError):
         decode_remote([0] * 39)
+
+
+def test_watch_without_the_robot_fails_even_though_our_own_pollers_answer(monkeypatch, capsys):
+    from h2_bridge.cli.root_parser import cli
+    from h2_bridge.telemetry.constants import FSM_TOPIC
+    from h2_bridge.telemetry.sources import live_source
+
+    def robot_is_off(*args, **kwargs):
+        unanswered = Message(START + 0.5, FSM_TOPIC, {"fsm_id": None, "name": None, "code": 3102})
+        return FakeSource(duration=1.0, tweak=lambda *message: False, extra=[unanswered])
+
+    monkeypatch.setattr(live_source, "LiveSource", robot_is_off)
+    assert cli(["telemetry", "watch", "-q"]) == 1
+    assert "No data received" in capsys.readouterr().err

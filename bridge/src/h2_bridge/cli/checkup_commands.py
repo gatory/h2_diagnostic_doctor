@@ -126,7 +126,7 @@ def _cmd_checkup(args):
 def _open_source(args, err):
     """(source, info, run() keyword args) for the live robot or a recording; None (after a message) if it can't open."""
     from h2_bridge.telemetry.core_topics import CORE_TOPICS
-    from h2_bridge.telemetry.poll_loop import POLL_SECS
+    from h2_bridge.telemetry.constants import POLL_SECS
 
     if args.replay is None:
         from h2_bridge.telemetry.sources.live_source import LiveSource

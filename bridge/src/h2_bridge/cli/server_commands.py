@@ -14,7 +14,7 @@ connected browser; on a replay every command is refused.
 
 import argparse
 
-from h2_bridge.cli.common import add_relay_option, open_recording, positive, say_poller_errors
+from h2_bridge.cli.common import add_microphone_option, add_relay_option, open_recording, positive, say_poller_errors
 from h2_bridge.constants import SERVER_DEFAULTS
 
 _EXAMPLES = """\
@@ -66,6 +66,7 @@ def register(commands):
                     "(speaker volume, light strip).",
     )
     add_relay_option(live)
+    add_microphone_option(live)
     live.set_defaults(func=_cmd_live)
 
     # h2-doctor server replay [FILE] [--speed X]
@@ -97,7 +98,8 @@ def _cmd_live(args):
 
     err = Console(stderr=True)
     try:
-        with LiveSource(args.interface, args.domain_id, CORE_TOPICS, relay=args.relay) as source:
+        with LiveSource(args.interface, args.domain_id, CORE_TOPICS, relay=args.relay,
+                        microphone=args.microphone) as source:
             say_poller_errors(err, source, "serving")
             if args.relay:
                 err.print(f"Camera check: asking the camera relay at {args.relay}")
