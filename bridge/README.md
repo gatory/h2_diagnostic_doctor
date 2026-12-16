@@ -190,8 +190,6 @@ uv run h2-doctor server --port 9000 --rate 10 live   # server options go before 
 
 It runs the same poll loop as `watch`, with the snapshot builder, checkup and a publisher, and sends each connected browser one complete message per poll: the whole `Snapshot` (including `fsm`, the robot's FSM state, which drives the dashboard's gear row) plus checkup's verdicts (`src/h2_bridge/server/messages.py` is the format; `dashboard/src/bridge/protocol.ts` mirrors it). It polls at `--rate` (30 Hz by default, `SERVER_DEFAULTS` in `constants.py`), not the usual 4 Hz, so the 3D robot moves smoothly. A slow browser gets the newest message, never a queue, and one that connects late gets it at once. Browsers can also send commands (the Features tab's volume and light strip), from any connected browser (no command key for now; it's kept on branch `feat/command_key`), handled by `control/`. With `--relay [URL]` it also asks the camera relay how the cameras are, for checkup's camera rule. On the Thor it runs at boot as a systemd service: `docs/deploy.md`.
 
-`--foxglove` (a spike, the Foxglove trial) also serves the same data to Foxglove on `ws://localhost:8766`; it needs the `foxglove-sdk` dev dependency (`uv sync`).
-
 ### `motion_tests/`: scripts that move the robot
 
 Not part of `h2-doctor`, which only listens, asks query-only getters, and (from `server live`) sets the speaker volume and light strip. These standalone scripts **send commands that move the robot**:
@@ -297,7 +295,6 @@ src/h2_bridge/
                     #   messages.py  = Snapshot + checkup + controls -> one JSON message (the API contract, PROTOCOL)
                     #   ws_server.py = WebSocketServer: asyncio in its own thread, publish() from any thread, newest wins
                     #   publisher.py = SnapshotPublisher (a consumer): one message per poll, skipped with no clients
-                    #   foxglove_publisher.py = FoxglovePublisher: SPIKE, the same data to Foxglove (--foxglove)
   control/          # the dashboard's commands, in layers (WebSocket only):
                     #   requests.py = the message format; service.py = one at a time
                     #   log.py = one line per command in outputs/commands/

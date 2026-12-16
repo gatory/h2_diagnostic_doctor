@@ -14,7 +14,7 @@ logic is in h2_bridge.telemetry and the screen in telemetry_tables.py.
 
 import argparse
 
-from h2_bridge.cli.common import newest_recording, output_name, positive, say_poller_errors
+from h2_bridge.cli.common import open_recording, output_name, positive, say_poller_errors
 
 _WATCH_EXAMPLES = """\
 examples:
@@ -155,7 +155,7 @@ def _cmd_watch(args):
 def _cmd_replay(args):
     """Handler for `h2-doctor telemetry replay [FILE] [--speed X]`.
 
-    1. File: FILE, or the newest .jsonl.gz in outputs/telemetry/ (common.newest_recording()).
+    1. File: FILE, or the newest .jsonl.gz in outputs/telemetry/ (common.open_recording()).
     2. Source: ReplaySource(file, speed): every topic the recording holds.
     3. _play with the same dashboard as watch; ages and rates use source.now(),
        so they're in recording time.
@@ -165,16 +165,9 @@ def _cmd_replay(args):
     """
     from rich.console import Console
 
-    from h2_bridge.telemetry.sources.replay_source import ReplaySource
-
     err = Console(stderr=True)
-    path = args.file or newest_recording(err)
-    if path is None:
-        return 1
-    try:
-        source = ReplaySource(path, speed=args.speed)
-    except (OSError, ValueError) as e:  # missing file, not a .jsonl.gz recording
-        err.print(f"[bold red]Can't replay:[/] {e}")
+    source = open_recording(err, args.file, speed=args.speed)
+    if source is None:
         return 1
 
     header = source.header
@@ -186,16 +179,22 @@ def _cmd_replay(args):
 
     recorded_hz = (source.footer or {}).get("avg_hz")  # None: no footer, or one from before avg_hz
     _print_summary(err, source.topics, meter, None, None, recorded_hz)
-    if source.footer:
-        dropped = sum(source.footer.get("dropped", {}).values())
-        err.print(f"Recording ended cleanly: {source.footer.get('messages', '?')} messages over "
-                  f"{source.footer.get('duration_s', '?')} s, {dropped} dropped while recording.")
-        if recorded_hz is None:
+    _print_ending(err, source)
+    return 0
+
+
+def _print_ending(err, source):
+    """How the recording ended: its footer, or that it has none. Nothing if playback stopped before the end."""
+    footer = source.footer
+    if footer:
+        dropped = sum(footer.get("dropped", {}).values())
+        err.print(f"Recording ended cleanly: {footer.get('messages', '?')} messages over "
+                  f"{footer.get('duration_s', '?')} s, {dropped} dropped while recording.")
+        if footer.get("avg_hz") is None:
             err.print("[dim]This recording's footer has no average rates (made before they were saved).[/]")
     elif source.done:
         err.print("[yellow]No footer:[/] the recorder didn't close cleanly"
                   + (" (the file is cut off)." if source.truncated else "."))
-    return 0
 
 
 def _play(source, recorder, duration, show_table):

@@ -18,7 +18,7 @@ Exit codes: 0 all pass · 1 couldn't run (no data, DDS error, unreadable file)
 import argparse
 
 from h2_bridge.checkup.limits import PREFLIGHT_S
-from h2_bridge.cli.common import add_relay_option, newest_recording, output_name, positive, say_poller_errors
+from h2_bridge.cli.common import add_relay_option, open_recording, output_name, positive, say_poller_errors
 
 DEFAULT_SECS = PREFLIGHT_S  # checkup/limits.py: the same length as the dashboard's preflight
 
@@ -141,20 +141,14 @@ def _open_source(args, err):
         }
         return source, info, {"duration": secs}
 
-    from h2_bridge.telemetry.sources.replay_source import ReplaySource
-
-    path = newest_recording(err) if args.replay == "newest" else args.replay
-    if path is None:
-        return None
-    try:
-        # Stepped: the clock moves POLL_SECS per poll, as a live run would, but as fast as the rules go.
-        source = ReplaySource(path, step_s=POLL_SECS)
-    except (OSError, ValueError) as e:  # missing file, not a .jsonl.gz recording
-        err.print(f"[bold red]Can't check:[/] {e}")
+    file = None if args.replay == "newest" else args.replay
+    # Stepped: the clock moves POLL_SECS per poll, as a live run would, but as fast as the rules go.
+    source = open_recording(err, file, doing="check", step_s=POLL_SECS)
+    if source is None:
         return None
     header = source.header
     info = {
-        "source": {"kind": "replay", "file": str(path), "recorded": header.get("started"),
+        "source": {"kind": "replay", "file": str(source.path), "recorded": header.get("started"),
                    "host": header.get("host"), "interface": header.get("interface")},
         "status": "Checking the recording...",
         "name": "replay",

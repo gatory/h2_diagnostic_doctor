@@ -3,7 +3,7 @@
     positive                      argparse type: a number above 0 (-t, --speed, --rate)
     output_name                   argparse type: a result file's <name> part (--record, --save, --name)
     add_relay_option(parser)      the camera relay option (--relay [URL]) for commands with a live source
-    newest_recording(err)         the newest .jsonl.gz in outputs/telemetry/, or None after saying why
+    open_recording(err, file)     a ReplaySource for a recording (the newest without `file`), or None after saying why
     say_poller_errors(err, source, doing)   one warning per poller a live source couldn't start
 
 Only argparse and printing helpers: the logic stays in the packages.
@@ -41,7 +41,22 @@ def add_relay_option(parser):
     )
 
 
-def newest_recording(err):
+def open_recording(err, file=None, doing="replay", **options):
+    """A ReplaySource for `file`, or for the newest recording without one; None (after saying why) if it can't open.
+    `options` go to ReplaySource (speed, step_s); `doing` is the verb in "Can't ...:"."""
+    from h2_bridge.telemetry.sources.replay_source import ReplaySource
+
+    path = file or _newest_recording(err)
+    if path is None:
+        return None
+    try:
+        return ReplaySource(path, **options)
+    except (OSError, ValueError) as e:  # missing file, not a .jsonl.gz recording
+        err.print(f"[bold red]Can't {doing}:[/] {e}")
+        return None
+
+
+def _newest_recording(err):
     """The newest recording's path (outputs/telemetry/), said on `err`; None (after saying so) if there's none."""
     from h2_bridge.telemetry.recording_format import EXTENSION
     from h2_bridge.utils.output_paths import find_outputs

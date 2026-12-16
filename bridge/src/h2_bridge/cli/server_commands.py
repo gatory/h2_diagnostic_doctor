@@ -14,7 +14,7 @@ connected browser; on a replay every command is refused.
 
 import argparse
 
-from h2_bridge.cli.common import add_relay_option, newest_recording, positive, say_poller_errors
+from h2_bridge.cli.common import add_relay_option, open_recording, positive, say_poller_errors
 from h2_bridge.constants import SERVER_DEFAULTS
 
 _EXAMPLES = """\
@@ -54,10 +54,6 @@ def register(commands):
     server.add_argument(
         "--rate", type=positive, default=SERVER_DEFAULTS["rate_hz"], metavar="HZ",
         help="snapshots sent per second (default: %(default)g)",
-    )
-    server.add_argument(  # SPIKE (Foxglove trial, server/foxglove_publisher.py)
-        "--foxglove", action="store_true",
-        help="also serve to Foxglove on ws://localhost:8766 (spike; needs the foxglove-sdk dev dependency)",
     )
     server_cmds = server.add_subparsers(dest="server_command", metavar="<command>", required=True)
 
@@ -118,21 +114,14 @@ def _cmd_replay(args):
     recording, it can't be read, or the server can't start."""
     from rich.console import Console
 
-    from h2_bridge.telemetry.sources.replay_source import ReplaySource
+    from h2_bridge.control.desk import CommandDesk
 
     err = Console(stderr=True)
-    path = args.file or newest_recording(err)
-    if path is None:
-        return 1
-    try:
-        source = ReplaySource(path, speed=args.speed)
-    except (OSError, ValueError) as e:
-        err.print(f"[bold red]Can't replay:[/] {e}")
+    source = open_recording(err, args.file, speed=args.speed)
+    if source is None:
         return 1
     with source:
-        from h2_bridge.control.desk import CommandDesk
-
-        return _serve(err, source, f"[bold]{path}[/] at {args.speed:g}x", args, CommandDesk(live=False))
+        return _serve(err, source, f"[bold]{source.path}[/] at {args.speed:g}x", args, CommandDesk(live=False))
 
 
 def _live_desk(err, interface):
@@ -172,21 +161,9 @@ def _serve(err, source, what, args, desk):
         return 1
     with server:
         publisher = SnapshotPublisher(builder, checkup, server, source.live, desk)
-        consumers = [builder, checkup, publisher]
-        foxglove = None
-        if args.foxglove:  # SPIKE (Foxglove trial, server/foxglove_publisher.py)
-            from h2_bridge.server.foxglove_publisher import FOXGLOVE_PORT, FoxglovePublisher
-
-            foxglove = FoxglovePublisher(builder, checkup, source.live)
-            consumers.append(foxglove)
-            err.print(f"Foxglove: connect to [bold]ws://localhost:{FOXGLOVE_PORT}[/]")
         err.print(f"Serving {what} on [bold]ws://{args.host}:{server.port}[/], "
                   f"{args.rate:g} snapshots/s. Ctrl-C to stop.")
-        try:
-            run(source, consumers, poll_secs=1.0 / args.rate)
-        finally:
-            if foxglove is not None:
-                foxglove.close()
+        run(source, [builder, checkup, publisher], poll_secs=1.0 / args.rate)
     ended = "Recording finished" if source.done else "Stopped"
     err.print(f"{ended}: sent {publisher.sent} snapshots.")
     return 0
