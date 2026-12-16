@@ -183,11 +183,11 @@ ffplay -fflags nobuffer -flags low_delay -framedrop \
   | `checked_at` | when these numbers were measured |
 - To keep the stream code simple, the relay counts pictures while passing them on: it finds the `--frame` markers it already sends.
 
-### 2. Bridge: ask (`telemetry/sources/camera_poller.py`)
+### 2. Bridge: ask (`telemetry/sources/pollers/cameras.py`)
 
 - A `CameraPoller` thread, like `FsmPoller`, run by the live source when a relay address is given: `server live --relay` (the relay on the same computer, `http://127.0.0.1:8090`) or `--relay URL`; also `checkup --relay`. **Off by default** (changed 2026-12-10) until the relay is a boot service: otherwise the dashboard would warn "can't reach the camera relay" whenever it isn't running.
 - At start: `POST /check` once (a few seconds). After that: `GET /health` every 5 s (cheap, opens nothing).
-- Each answer, or the failure to get one, is one message on the pseudo-topic `h2doctor/cameras` (`CAMERA_TOPIC` in `core_topics.py`): `{"reachable": true, "error": null, "cameras": {"head/0": {...}, ...}}`.
+- Each answer, or the failure to get one, is one message on the pseudo-topic `h2doctor/cameras` (`CAMERA_TOPIC` in `telemetry/constants.py`): `{"reachable": true, "error": null, "cameras": {"head/0": {...}, ...}}`.
 - Plain HTTP to the relay (`urllib`, standard library), small JSON only; video never comes in. If the relay can't be reached, the message says so and the rest of the bridge runs as usual.
 
 ### 3. Snapshot: name it (`telemetry/snapshot.py`)

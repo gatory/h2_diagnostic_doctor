@@ -115,13 +115,16 @@ uv run h2-doctor discovery show --list                 # every saved scan
 uv run h2-doctor telemetry watch                             # live view of the core topics until Ctrl-C
 uv run h2-doctor telemetry watch --record first_try -t 30    # also record 30 s, as first_try_<time>_<iface>.jsonl.gz
 uv run h2-doctor telemetry watch -q --record                 # record without the live view (long runs)
+uv run h2-doctor telemetry watch --microphone                # also how loud the microphone is
 uv run h2-doctor telemetry replay                            # play the newest recording back (no robot needed)
 uv run h2-doctor telemetry replay FILE -s 4                  # a given recording, 4x faster
+uv run h2-doctor telemetry microphone                        # test the microphone: live level, and a link to listen
+uv run h2-doctor telemetry cameras                           # test the cameras: live numbers, and a link to look
 ```
 
 `watch` subscribes (read-only) to the core topics, `CORE_TOPICS` in `src/h2_bridge/telemetry/core_topics.py`, and nothing else. Ctrl-C stops cleanly (it never cuts a line in half); a second Ctrl-C stops at once. At the end it prints, per topic, the messages received, the average rate (against the expected rate for core topics) and any dropped, then where the recording went.
 
-**Recordings** are gzipped JSON Lines (`.jsonl.gz`, about 10x smaller than plain: ~300 MB/hour for the core topics) in `outputs/telemetry/<date>/`:
+**Recordings** are gzipped JSON Lines (`.jsonl.gz`, about 10x smaller than plain: ~480 MB/hour for the core topics) in `outputs/telemetry/<date>/`:
 - a header line: start time, host, interface, domain, and each topic's DDS type and expected Hz;
 - one line per message: `t` (arrival time), `topic`, `data`;
 - a footer line when the recording closes: end time, duration, message count, `dropped` per topic, and `avg_hz` (each topic's average rate over the recording; footers from before it was added don't have it). **No footer** means the recorder died (power loss, `kill -9`).
@@ -148,7 +151,15 @@ The 6 topics, about 280 messages/s in total, are what the dashboard draws: `rt/l
 
 **Why only these topics.** Every message costs Python time to decode, even on a background thread. Subscribing to everything, including the ~1 kHz `rt/lowstate` and `rt/lowcmd`, overloads Python and makes the rates read low (the MVP saw `rt/lf/*` at 10 Hz instead of 20). So `watch` uses the 20 Hz `rt/lf/...` copies and leaves the fast topics out. The caption shows how many messages were **dropped** (live only); if that isn't 0, the loop fell behind and its numbers can't be trusted.
 
-**The FSM state.** Besides the DDS topics, the live source asks the robot which FSM state it's in (`fsm_id`, query-only, `robot_queries.py`) about once a second, in its own thread (`telemetry/sources/fsm_poller.py`), and hands each answer out as a message on the pseudo-topic `h2doctor/fsm`, answered or not. So a recording keeps it and a replay plays it back, with no change to the file format. It isn't one of the core topics: the Topics panel and checkup's topic rules don't list it, and no checkup rule judges it. If the robot's RPC clients can't be created, the command says so and carries on without it. In development mode every query fails with 3102 (`robot_queries.NO_SERVICE`: no walking controller to ask), and the watch view and the dashboard say so instead of a generic "no answer"; the SDK also prints `[ClientStub] send request error` once per query then, which isn't ours to silence.
+**The FSM state.** Besides the DDS topics, the live source asks the robot which FSM state it's in (`fsm_id`, query-only, `robot_queries.py`) about once a second, in its own thread (`telemetry/sources/pollers/fsm.py`), and hands each answer out as a message on the pseudo-topic `h2doctor/fsm`, answered or not. So a recording keeps it and a replay plays it back, with no change to the file format. It isn't one of the core topics: the Topics panel and checkup's topic rules don't list it, and no checkup rule judges it. If the robot's RPC clients can't be created, the command says so and carries on without it. In development mode every query fails with 3102 (`robot_queries.NO_SERVICE`: no walking controller to ask), and the watch view and the dashboard say so instead of a generic "no answer"; the SDK also prints `[ClientStub] send request error` once per query then, which isn't ours to silence.
+
+**Testing one sensor.** `microphone` and `cameras` each test one thing, apart from the dashboard and recordings:
+
+- `telemetry microphone` shows a live level bar and serves a page with a Listen button on `http://127.0.0.1:8091/`. Nothing is recorded. The page has no login, so only the computer running the command can open it; from your own computer, run `ssh -L 8091:localhost:8091 <user>@<robot>` first, then open the link. Silence usually means the microphone is off: L1 + L2 on the remote switches the mode (`docs/voice.md`).
+- `telemetry cameras` has the camera relay check every camera again and again (state, pictures per second, size). Its link is the relay's own page with all the pictures.
+- With `-t SECS` they stop by themselves, and the exit code says how it went: `0` if sound data came / every camera sent moving pictures, else `1`.
+
+**The microphone's level.** With `--microphone` (on `telemetry watch` and `server live`), the bridge also says how loud the microphone is, twice a second, as messages on the pseudo-topic `h2doctor/microphone`. So the level is in the snapshot, in recordings and replays, and in the messages to the dashboard, which doesn't draw it yet. Only the level: the sound itself is never sent on or recorded. Checkup doesn't judge it, because a microphone that's switched off looks the same as a broken one.
 
 **How the data flows.** One poll loop (`telemetry/poll_loop.py`) polls a *source* about 4 times a second and hands every batch, in order, to each *consumer*: anything with `add(messages, now)`. The source is the robot (`LiveSource`) or a recording (`ReplaySource`), behind the same interface. The consumers: the snapshot builder (keeps the newest message per topic and every rate, and turns them into a `Snapshot` of named values), the recorder (writes every message), checkup's engine (judges each snapshot) and the dashboard (draws it). `watch`, `replay` and `checkup` differ only in their source and consumers.
 
@@ -240,7 +251,7 @@ The program keeps no state of its own between runs (the old `bridge/cache/` and 
 ### Output and exit codes
 
 - Results (tables) go to **stdout**. Spinners and messages go to **stderr**, so `> file` or `| less` only captures the results.
-- Exit codes: `0` success, `1` ran but found nothing (e.g. `watch` received no data, a topic can't be found, or `replay` can't read the file), `2` bad arguments, `130` stopped with Ctrl-C (`telemetry watch` and `replay` instead stop cleanly and exit `0`/`1`).
+- Exit codes: `0` success, `1` ran but found nothing (e.g. `watch` received no data, a topic can't be subscribed to, or `replay` can't read the file), `2` bad arguments, `130` stopped with Ctrl-C (`telemetry watch` and `replay` instead stop cleanly and exit `0`/`1`).
 - `checkup`'s exit codes say how the robot is, so scripts can act on them: `0` every check passed, `1` couldn't run (no data, DDS error, unreadable recording; no report saved), `3` warnings but no failures, `4` at least one failure (`2` is still bad arguments).
 - `telemetry watch`/`replay` redraw a live dashboard in a terminal. Piped or redirected, they print only the final screen.
 
@@ -255,6 +266,7 @@ src/h2_bridge/
   cli/discovery_commands.py  # `discovery` (scan, show)  ->  calls h2_bridge.discovery
   cli/discovery_tables.py    # rich tables those commands print (one per kind of row)
   cli/telemetry_commands.py  # `telemetry` commands  ->  calls h2_bridge.telemetry
+  cli/telemetry_sensors.py   # `telemetry microphone` / `cameras`; what they draw is in telemetry_sensors_tables.py
   cli/telemetry_tables.py    # the live dashboard those commands draw (from a Snapshot + checkup's verdicts)
   cli/checkup_commands.py    # `checkup`  ->  calls h2_bridge.checkup
   cli/checkup_tables.py      # the report table it prints
@@ -272,19 +284,23 @@ src/h2_bridge/
                     #   catalog.py    = robot/inputs.py checked against one scan: seen?, state, how to reach it
   telemetry/        # telemetry logic (no argparse):
                     #   models.py   = TopicSpec (a topic we read) and Message (one received message)
-                    #   core_topics.py = CORE_TOPICS (SDK class, expected Hz), FSM_TOPIC, CAMERA_TOPIC
+                    #   constants.py = every fixed value: topic names, how often things run, limits, ports
+                    #   core_topics.py = CORE_TOPICS (SDK class, expected Hz)
+                    #   microphone.py = the microphone's level; listen_page.py = the page to listen on (`telemetry microphone`)
                     #   sources/base_source.py = Source (the shared interface) and TopicError
                     #   sources/live_source.py = LiveSource: the robot over DDS (the only telemetry module that touches DDS)
-                    #   sources/periodic_poller.py = PeriodicPoller: the one poller thread, runs a round every every_s
-                    #   sources/fsm_poller.py = FsmRound: the FSM state ~1 Hz (messages on h2doctor/fsm)
-                    #   sources/camera_poller.py = CameraRound: the camera relay's health every 5 s (h2doctor/cameras)
+                    #   sources/pollers/live_poller.py = live_pollers(): which pollers a live source runs
+                    #   sources/pollers/periodic.py = PeriodicPoller: the one poller thread, runs a round every every_s
+                    #   sources/pollers/fsm.py = FsmRound: the FSM state ~1 Hz (messages on h2doctor/fsm)
+                    #   sources/pollers/cameras.py = CameraRound: the camera relay's health every 5 s (h2doctor/cameras)
+                    #   sources/pollers/microphone.py = MicRound: how loud the microphone is, every 0.5 s (h2doctor/microphone)
                     #   sources/replay_source.py = ReplaySource: a recording, at its original pace or stepped (step_s per poll)
                     #   recording_format.py = the .jsonl.gz format: RecordingWriter, RecordingReader
                     #   rate_meter.py = RateMeter (recent and average rates), latest()
                     #   poll_loop.py = run(source, consumers): the one poll loop (Ctrl-C flag, duration on the source's clock)
                     #   snapshot.py = SnapshotBuilder (a consumer) -> Snapshot: the parts below + topic rates
   parts/            # raw message data -> named values, one module per part (no DDS, no clock):
-                    #   imu, body, remote, hands, power, fsm, cameras; each a dataclass + read_*()
+                    #   imu, body, remote, hands, power, fsm, cameras, microphone; each a dataclass + read_*()
   checkup/          # health checks (no argparse, no rich, no DDS):
                     #   models.py  = Status, Observation, Rule, Finding
                     #   rules/     = the rules, by area (topics, joints, power, imus, cameras); RULES in rules/__init__.py
@@ -312,6 +328,7 @@ src/h2_bridge/
   sdk_fixes.py      # fixes for unitree_sdk2py bugs, in our process only (docs/robot_findings.md, "SDK bug")
   utils/            # small shared helpers (no DDS, no argparse):
                     #   msg_to_dict.py = SDK message -> plain dict (msg_to_dict)
+                    #   multicast.py = receive a UDP multicast stream (the microphone)
                     #   output_paths.py = paths for saved files (outputs/<group>/<date>/...)
                     #   sdk_type_lookup.py = DDS type name -> SDK class (lookup_type)
   constants.py      # defaults (DDS_DEFAULTS, SERVER_DEFAULTS, RELAY_URL) and paths (BRIDGE_ROOT, OUTPUT_DIR)

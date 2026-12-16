@@ -80,6 +80,7 @@ Convert any audio for `--wav` with `ffmpeg -i in.mp3 -ar 16000 -ac 1 -sample_fmt
 ```bash
 uv run python features/voice/listen.py eth10                # recognised speech + speaker start/stop
 uv run python features/voice/listen.py eth10 --mic          # + microphone level once a second
+uv run h2-doctor telemetry microphone                    # only the microphone: live level, and a link to listen
 uv run python features/voice/listen.py eth10 --record 10    # + save 10 s of microphone audio to mic_<time>.wav
 sudo tcpdump -i eth10 -n -c 10 udp port 5555             # is PC1 sending microphone audio at all?
 ```

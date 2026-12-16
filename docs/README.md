@@ -5,7 +5,7 @@ What the project is and how to set it up: the [main README](../README.md). Every
 (`bridge/motion_tests/`) and the ones that add an ability to it (`bridge/features/`: head tracking, voice, vision).
 The dashboard: [`dashboard/README.md`](../dashboard/README.md).
 
-- [journal.md](journal.md): how the dashboard's design grew, in pictures, and the problems that cost us time: cause, fix and lesson
+- [journal.md](journal.md): how the dashboard's design grew, in pictures, the problems that cost us time (cause, fix and lesson), and why some code is the way it is
 - [data_catalog.md](data_catalog.md): every input the H2 gives us, by sense (sight, hearing, touch, ...), and how to read each one; `h2-doctor discovery` checks them on the robot
 - [head_tracking_runbook.md](head_tracking_runbook.md): every command for the head-tracking demo (camera, YOLO container, head follows), in order, plus troubleshooting
 - [cameras.md](cameras.md): where the cameras are (head stereo on the Thor, two wrist cameras on PC2), how to bring them up, test and view them by hand, and Unitree's stereo/depth service (not on our firmware yet)

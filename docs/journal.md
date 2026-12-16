@@ -1,6 +1,6 @@
 # Journal
 
-How the project got here: how the design grew, and the problems that cost us time. Facts about the robot live in
+How the project got here: how the design grew, the problems that cost us time, and why some code is the way it is. Facts about the robot live in
 [robot_findings.md](robot_findings.md); this is the story behind them.
 
 **Adding a problem:** only if it cost real time or would catch the next person out. Copy this:
@@ -298,3 +298,24 @@ checkup's verdicts would have needed our own extension, so on 2026-12-04 we kept
 - **Cause:** on Fedora, CycloneDDS installs into a folder called `lib64`. Its Python package looks only in `lib`.
 - **Fix:** build it with `-DCMAKE_INSTALL_LIBDIR=lib`.
 - **Lesson:** test setup steps in an empty folder. The computer they were written on already has everything.
+
+## Why it's built this way
+
+For choices that look odd until you know the reason. Say what it looks like, why it's like that, and what would
+change our mind.
+
+### Two files for telemetry's topics: `constants.py` and `core_topics.py`
+
+*2026-12-16*
+
+- **It looks like:** both files are about the same topics, so they could be one.
+- **What each one holds:** `constants.py` has plain names and numbers: topic names, intervals, timeouts, ports.
+  `core_topics.py` says which Unitree message class each topic uses, and how often it should arrive.
+- **Why they're separate:** the message classes come from Unitree's SDK, so `core_topics.py` loads the SDK and
+  CycloneDDS. `constants.py` loads nothing. About 15 files read it, and most only need a name or a number. In one
+  file, checkup's joint rules, for example, would load all the robot's libraries to look up a topic name, and would
+  stop working on a computer where CycloneDDS isn't set up.
+- **What it costs:** almost nothing. Each topic name is written once, in `constants.py`, and `core_topics.py` uses
+  it from there. Loading takes under 1 ms against about 145 ms.
+- **So:** a new name or number goes in `constants.py`. Anything that needs an SDK class goes in `core_topics.py`.
+- **We'd merge them if:** the message classes no longer needed the SDK.
