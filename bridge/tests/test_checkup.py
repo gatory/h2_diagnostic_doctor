@@ -5,7 +5,9 @@ test checks that exactly the right rule reports it, and that a healthy robot
 passes everything.
 """
 
+import io
 import json
+from datetime import datetime
 
 import pytest
 
@@ -256,17 +258,17 @@ def test_faults_are_flagged_on_the_first_poll_after_they_start():
         assert 3.0 <= first - START <= 3.25, rule
 
 
-def test_band_flags_at_once_and_clears_only_past_its_margin():
-    from h2_bridge.checkup.rules.bands import band
-    memory, grade = {}, lambda v: band(memory, "x", v, warn=50, fail=100, margin=10).value
-    assert [grade(v) for v in (49, 50, 45, 41, 39)] == ["pass", "warn", "warn", "warn", "pass"]
-    assert [grade(v) for v in (100, 95, 89, 39)] == ["fail", "fail", "warn", "pass"]
+def test_grade_flags_at_once_and_clears_only_past_its_margin():
+    from h2_bridge.checkup.rules.grading import grade
+    memory, status_at = {}, lambda v: grade(memory, "x", v, warn=50, fail=100, margin=10).value
+    assert [status_at(v) for v in (49, 50, 45, 41, 39)] == ["pass", "warn", "warn", "warn", "pass"]
+    assert [status_at(v) for v in (100, 95, 89, 39)] == ["fail", "fail", "warn", "pass"]
 
 
-def test_band_works_when_lower_is_worse():
-    from h2_bridge.checkup.rules.bands import band
-    memory, grade = {}, lambda v: band(memory, "soc", v, warn=20, fail=10, margin=2, higher_is_bad=False).value
-    assert [grade(v) for v in (21, 20, 21, 22, 23, 10, 11, 13)] == ["pass", "warn", "warn", "warn", "pass", "fail", "fail", "warn"]
+def test_grade_works_when_lower_is_worse():
+    from h2_bridge.checkup.rules.grading import grade
+    memory, status_at = {}, lambda v: grade(memory, "soc", v, warn=20, fail=10, margin=2, higher_is_bad=False).value
+    assert [status_at(v) for v in (21, 20, 21, 22, 23, 10, 11, 13)] == ["pass", "warn", "warn", "warn", "pass", "fail", "fail", "warn"]
 
 
 def test_a_value_hovering_at_its_threshold_is_one_steady_warning():
@@ -350,3 +352,22 @@ def test_report_and_exit_codes(tmp_path, monkeypatch):
         if topic == "rt/lf/lowstate":
             data["motor_state"][0]["q"] = None
     assert exit_code(build_report(check(tweak=nan)[0], started, {"kind": "replay", "file": "x"})) == EXIT_FAIL
+
+
+@pytest.mark.parametrize("kind, text", [
+    ("live", "only checked with --relay"),
+    ("replay", "no camera data in this recording"),
+])
+def test_the_report_says_why_the_cameras_were_not_judged(kind, text):
+    from rich.console import Console
+
+    from h2_bridge.cli.checkup_tables import report_table
+
+    source = FakeSource(duration=2.0)
+    builder = SnapshotBuilder(source.topics, source.dropped)
+    checkup = Checkup(builder)
+    run(source, [builder, checkup], poll_secs=0)
+    where = {"live": {"kind": "live", "interface": "eth10"}, "replay": {"kind": "replay", "file": "a.jsonl.gz"}}[kind]
+    out = io.StringIO()
+    Console(file=out, width=150).print(report_table(build_report(checkup, datetime.now(), where)))
+    assert text in out.getvalue()

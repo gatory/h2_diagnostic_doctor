@@ -1,4 +1,4 @@
-"""Rules about topics arriving: silent, stale, slow, and messages dropped."""
+"""The topic rules: silent, stale or slow topics, and dropped messages."""
 
 from h2_bridge.checkup import limits
 from h2_bridge.checkup.models import Observation, Rule, Status
@@ -48,7 +48,7 @@ TOPIC_FLOW = Rule(
     "topic_flow", "Topics arriving",
     "Each topic sends messages: not silent since the start, not stale, not below "
     f"{limits.RATE_OK:.0%} of its expected rate.",
-    check_topic_flow, hold_s=0.0, clear_s=1.0,  # stale/slow already mean "for a while": flag at once
+    check_topic_flow, hold_s=0.0, clear_s=1.0,  # silent, stale and slow already take a while to show
 )
 DROPPED = Rule(
     "dropped", "No dropped messages",

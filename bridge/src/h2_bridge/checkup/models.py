@@ -1,12 +1,11 @@
-"""Data model for checkup: statuses, what a rule reports, and what a finding is.
+"""The words checkup uses.
 
-    Status        pass / warn / fail / no data
-    Observation   one rule's verdict on one subject (a topic, joint, hand...) at one moment
-    Rule          a named check: Snapshot (+ its own memory) -> Observations
-    Finding       an Observation that has held long enough to count (debounced), with since when
+    Status        pass, warn, fail or no data
+    Observation   what a rule sees on one subject (a topic, a joint, a hand...) right now
+    Rule          one check: takes a Snapshot, returns Observations
+    Finding       a problem that counts, and since when
 
-Rules report raw Observations every poll; the engine (engine.py) debounces them
-into Findings, so a value hovering at a limit doesn't flicker on and off.
+Rules return Observations on every poll. The engine (engine.py) decides when one becomes a Finding.
 """
 
 from dataclasses import dataclass
@@ -18,7 +17,7 @@ class Status(str, Enum):
     PASS = "pass"
     WARN = "warn"
     FAIL = "fail"
-    NO_DATA = "no data"  # the rule's inputs never arrived: reported, never counted as a pass
+    NO_DATA = "no data"  # nothing to judge; not a pass
 
     @property
     def rank(self):
@@ -31,7 +30,7 @@ _RANK = {Status.NO_DATA: -1, Status.PASS: 0, Status.WARN: 1, Status.FAIL: 2}
 
 @dataclass(frozen=True)
 class Observation:
-    """What a rule sees on one subject right now (not yet debounced)."""
+    """What a rule sees on one subject right now."""
 
     subject: str  # e.g. "rt/lf/lowstate", "L_elbow", "left hand", "battery"
     status: Status
@@ -44,13 +43,12 @@ class Observation:
 class Rule:
     """One check.
 
-    `check(snapshot, memory)` returns a list of Observations, one per subject it
-    looked at (passing ones too), or None when its inputs aren't there (no data).
-    `memory` is a dict the engine keeps for this rule across polls, for rules
-    that need history (e.g. "unchanged for 5 s"); most rules ignore it.
+    `check(snapshot, memory)` returns one Observation per subject it looked at, passing ones too, or
+    None if there's nothing to judge (no data). `memory` is a dict the engine keeps for this rule, for
+    anything it has to remember between polls, e.g. since when a joint hasn't changed.
 
-    An observation worse than the current status must hold for `hold_s` (on the
-    source's clock) before it counts; a better one must hold for `clear_s`.
+    A problem counts once it has lasted `hold_s`, and clears once it has been gone for `clear_s`
+    (seconds, on the source's clock). 0 means at once.
     """
 
     name: str  # stable id, e.g. "topic_flow" (used in reports and by the dashboard)
@@ -63,7 +61,7 @@ class Rule:
 
 @dataclass(frozen=True)
 class Finding:
-    """A debounced, non-passing observation: what the warnings panel and the report list."""
+    """A problem that counts (warn or fail). The screens list these as warnings."""
 
     rule: str
     subject: str

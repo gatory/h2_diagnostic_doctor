@@ -1,8 +1,7 @@
 """All of checkup's rules, in report order.
 
-Each rule only reads fields whose meaning is confirmed (docs/robot_findings.md);
-unknown fields (fan_state, bmsstate, mode, the hand IMU temperature) and
-temperatures (no published limits, units unconfirmed) are never judged.
+Rules only judge fields whose meaning is confirmed (docs/robot_findings.md). Never judged: temperatures
+(no published limits), and fan_state, bmsstate, mode and the hand IMU temperature (meaning unknown).
 """
 
 from h2_bridge.checkup.rules.cameras import CAMERAS

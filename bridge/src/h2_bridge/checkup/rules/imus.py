@@ -1,20 +1,19 @@
-"""Rules about the IMUs: the pelvis and torso IMUs agree, given the waist joints between them."""
+"""The IMU rule: the pelvis and torso IMUs agree, once the waist joints between them are counted in."""
 
 from h2_bridge.checkup import limits
 from h2_bridge.checkup.models import Observation, Rule, Status
-from h2_bridge.checkup.rules.bands import band
+from h2_bridge.checkup.rules.grading import grade
 from h2_bridge.robot.joints import MODE_PR
 
-# Body slots of the waist joints (robot/joints.py) and rpy indices they turn.
+# The waist joints between the IMUs (slots: robot/joints.py), and which rpy value each one turns.
 _WAIST = {"roll": (13, 0), "pitch": (14, 1)}  # axis -> (body slot, rpy index)
 
 
 def check_imu_agreement(snap, memory):
-    """pelvis - torso, in roll and pitch, should equal minus the waist joints; fail/warn on the leftover.
+    """In roll and pitch: warn or fail if the two IMUs differ by more than the waist joint's angle explains.
 
-    Yaw isn't checked: each IMU's yaw drifts on its own (docs/robot_findings.md).
-    In AB mode (mode_pr 1) the waist's q is a raw motor position, not an angle,
-    so there's nothing to compare against: no data.
+    Yaw isn't checked, because each IMU's yaw drifts on its own (docs/robot_findings.md). In AB mode
+    (mode_pr 1) the waist's q isn't an angle, so there's nothing to compare: no data.
     """
     if not (snap.body and snap.torso_imu) or snap.body.mode_pr != MODE_PR:
         return None
@@ -26,8 +25,8 @@ def check_imu_agreement(snap, memory):
             continue  # joint_nan reports a NaN joint
         residual = abs(pelvis[i] - torso[i] + waist)
         subject = f"IMU {axis}"
-        status = band(memory, subject, residual, limits.IMU_RESIDUAL_WARN, limits.IMU_RESIDUAL_FAIL,
-                      limits.IMU_RESIDUAL_MARGIN)
+        status = grade(memory, subject, residual, limits.IMU_RESIDUAL_WARN, limits.IMU_RESIDUAL_FAIL,
+                       limits.IMU_RESIDUAL_MARGIN)
         if status == Status.PASS:
             observations.append(Observation(subject, Status.PASS, value=residual))
             continue
@@ -42,5 +41,6 @@ IMU_AGREEMENT = Rule(
     "imu_agreement", "Body IMUs agree",
     f"pelvis - torso in roll and pitch matches the waist joints to within {limits.IMU_RESIDUAL_WARN} rad "
     f"(fail at {limits.IMU_RESIDUAL_FAIL}).",
-    check_imu_agreement, hold_s=1.0, clear_s=1.0,  # kept: the two IMUs' messages are ms apart, so one snapshot can disagree in fast motion
+    # Their messages arrive a few ms apart, so in fast motion they can differ for a moment.
+    check_imu_agreement, hold_s=1.0, clear_s=1.0,
 )

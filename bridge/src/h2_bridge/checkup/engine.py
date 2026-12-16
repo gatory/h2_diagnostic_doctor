@@ -1,17 +1,17 @@
-"""The checkup engine: runs every rule each poll and debounces them into findings.
+"""Checkup: runs every rule on each Snapshot and keeps track of what's wrong.
 
     builder = SnapshotBuilder(source.topics, source.dropped)
     checkup = Checkup(builder)
-    run(source, [builder, checkup], duration=10)   # the same poll loop as watch
-    checkup.findings()      # what's wrong right now (debounced), worst first
-    checkup.results()       # per rule, over the whole run: for the report
+    run(source, [builder, checkup], duration=10)   # the same poll loop as telemetry watch
+    checkup.findings()      # what's wrong right now, worst first
+    checkup.results()       # per rule, over the whole run, for the report
     checkup.overall()       # the worst status of the run
 
-Debouncing (all on the source's clock, so a replay behaves like the live run):
-an observation worse than a subject's current status only counts once it has
-held for the rule's hold_s; a better one only once it has held for clear_s.
-A value hovering at a limit therefore doesn't flicker, and a single odd message
-doesn't become a finding (except for rules with hold_s 0, like NaN).
+A rule's hold_s says how long a problem must last before it counts, and clear_s how long it must be gone
+before it clears. Most rules have hold_s 0: one bad message is enough. Values that can sit right at a
+limit use grade() (rules/grading.py), so their warning doesn't switch on and off.
+
+Time is the source's clock, so a replay gives the same result as the live run.
 """
 
 from dataclasses import dataclass, field
@@ -22,11 +22,11 @@ from h2_bridge.checkup.rules import RULES
 
 @dataclass
 class _Subject:
-    """One (rule, subject) pair's debounce state and its worst moment so far."""
+    """What's known about one subject of one rule: its status now, and its worst so far."""
 
     current: Observation  # the status that counts right now
     since: float  # when `current` started counting
-    candidate: Observation | None = None  # a different status waiting out hold_s / clear_s
+    candidate: Observation | None = None  # a different status, waiting for hold_s / clear_s
     candidate_since: float = 0.0
     worst: Observation | None = None  # the worst counted observation of the run
     first_bad: float | None = None  # when it first counted as warn/fail
@@ -46,7 +46,7 @@ class RuleResult:
 
 
 class Checkup:
-    """Poll-loop consumer: evaluates every rule on the builder's snapshot after each batch."""
+    """A poll-loop consumer: runs every rule on the builder's newest Snapshot."""
 
     def __init__(self, builder, rules=RULES):
         self.builder = builder  # must come before this in the consumer list
@@ -61,7 +61,7 @@ class Checkup:
 
     def evaluate(self, snap):
         """Run every rule on one Snapshot and update the findings."""
-        # The source's clock should never go backwards; if it does, don't let debouncing run backwards too.
+        # The source's clock should never go backwards. If it does, stay at the latest time.
         now = snap.t if self.last is None else max(snap.t, self.last)
         self.started = now if self.started is None else self.started
         self.last = now
@@ -95,7 +95,7 @@ class Checkup:
     # ------------------------------------------------------------ Reading the results
 
     def findings(self):
-        """What counts as wrong right now (warn/fail, debounced), worst first."""
+        """What's wrong right now (warn or fail), worst first."""
         found = [
             Finding(rule, subject, s.current.status, s.current.message, s.current.value, s.current.limit, s.since)
             for rule, subjects in self._subjects.items()

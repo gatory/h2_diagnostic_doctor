@@ -1,8 +1,8 @@
-"""Rules about joints and motors: NaN readings, past a limit, frozen, motor error bits."""
+"""The joint and motor rules: NaN readings, joint limits, readings that don't change, motor error bits."""
 
 from h2_bridge.checkup import limits
 from h2_bridge.checkup.models import Observation, Rule, Status
-from h2_bridge.checkup.rules.bands import band
+from h2_bridge.checkup.rules.grading import grade
 from h2_bridge.robot.joints import MODE_PR, PR_LINKAGE_JOINTS
 from h2_bridge.robot.motors import decode_motorstate
 from h2_bridge.telemetry.constants import HANDS
@@ -30,10 +30,8 @@ def check_nan(snap, memory):
 def check_limits(snap, memory):
     """Per body joint: warn when q is at a limit (robot/joints.py), fail when it's forced past it.
 
-    past = how far q is beyond its nearest limit (negative: inside). Hands aren't
-    checked: whether their q uses the spec's zero is unconfirmed. In AB mode
-    (mode_pr 1) the ankles' and waist's q is a raw motor position, not an angle,
-    so those slots are skipped (robot/joints.py: PR_LINKAGE_JOINTS).
+    Hands aren't checked: whether their q starts from the spec's zero is unconfirmed. In AB mode
+    (mode_pr 1) the ankles' and waist's q isn't an angle, so they're skipped (PR_LINKAGE_JOINTS).
     """
     if not snap.body:
         return None
@@ -44,10 +42,10 @@ def check_limits(snap, memory):
             continue  # check_nan reports it
         if angles_only and j.slot in PR_LINKAGE_JOINTS:
             continue  # not an angle in AB mode
-        past = max(j.q - j.upper, j.lower - j.q)  # > 0: past a limit; < 0: inside
+        past = max(j.q - j.upper, j.lower - j.q)  # how far past its nearest limit; negative: inside
         side = "upper" if j.q - j.upper > j.lower - j.q else "lower"
         limit = j.upper if side == "upper" else j.lower
-        status = band(memory, j.name, past, -limits.JOINT_AT_LIMIT, limits.JOINT_PAST_LIMIT, limits.JOINT_LIMIT_MARGIN)
+        status = grade(memory, j.name, past, -limits.JOINT_AT_LIMIT, limits.JOINT_PAST_LIMIT, limits.JOINT_LIMIT_MARGIN)
         if status == Status.FAIL:
             observations.append(Observation(j.name, Status.FAIL,
                                             f"forced past its {side} limit: q {j.q:+.3f}, limit {limit:+.3f} rad",
@@ -62,10 +60,10 @@ def check_limits(snap, memory):
 
 
 def check_frozen(snap, memory):
-    """Per body joint: warn if q stays bit-identical for FROZEN_S while new messages keep arriving.
+    """Per body joint: warn if q stays exactly the same for FROZEN_S while new messages arrive.
 
-    Time only counts while the body topic delivers (its tick moves): a topic that
-    stops is topic_flow's finding, not 31 frozen joints.
+    A new message is one with a new tick. If the messages stop, that's for topic_flow to report, not
+    31 frozen joints.
     """
     if not snap.body:
         return None
@@ -74,12 +72,10 @@ def check_frozen(snap, memory):
 
 
 def check_hand_frozen(snap, memory):
-    """Per hand motor: warn if q stays bit-identical for HAND_FROZEN_S while the hand's messages keep arriving.
+    """Per hand motor: warn if q stays exactly the same for HAND_FROZEN_S while new messages arrive.
 
-    Hands have no tick, so "a new message arrived" is the hand topic's message
-    count moving. A motor at either end of its range (within HAND_AT_STOP) is
-    skipped: at its stop q is clamped and never changes (a curled finger, the
-    right thumb resting on its stop: docs/robot_findings.md).
+    Hands have no tick, so the topic's message count says if a new one came. A motor at an end of its
+    range (within HAND_AT_STOP) is skipped: its reading can't change there, e.g. in a curled finger.
     """
     observations = []
     for side, hand in snap.hands.items():
@@ -97,12 +93,11 @@ def _at_stop(motor):
 
 
 def _unchanged(memory, marker, readings, now, window):
-    """Observations for [(subject, q)]: warn once a q has been bit-identical for `window` seconds
-    and at least FROZEN_MIN_SAMPLES new messages.
+    """One Observation per (subject, q) in `readings`: warn once q has been exactly the same for `window`
+    seconds and at least FROZEN_MIN_SAMPLES messages.
 
-    `marker` changes whenever a new message arrived (a tick, a message count). While
-    it doesn't, nothing new is judged and the last observations are returned as
-    they were, so a topic that stops is never read as frozen joints.
+    `marker` changes with every new message (a tick or a message count). Without a new one, the last
+    Observations are returned again.
     """
     if memory.get("marker") == marker:
         return memory.get("last") or []  # no new message: nothing new to judge
@@ -152,7 +147,7 @@ JOINT_LIMITS = Rule(
     "joint_limits", "Joints within limits",
     f"Each body joint stays inside its limits (robot/joints.py): warn when within {limits.JOINT_AT_LIMIT} rad "
     f"of a limit (at it), fail when more than {limits.JOINT_PAST_LIMIT} rad past it (forced beyond).",
-    check_limits, hold_s=0.0, clear_s=0.0,  # instant; band()'s margin stops flicker
+    check_limits, hold_s=0.0, clear_s=0.0,  # instant; grade()'s margin stops flicker
 )
 JOINT_FROZEN = Rule(
     "joint_frozen", "Joint readings change",

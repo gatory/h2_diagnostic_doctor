@@ -1,10 +1,10 @@
-"""The checkup report: what a run found, as plain data, and saving it as JSON.
+"""The result of a checkup run, as plain data: saved as JSON and turned into the exit code.
 
-    report = build_report(checkup, started=..., source={...})
-    path = save_report(report, name="checkup", interface="eth10")
-    exit_code(report)       # 0 pass, 3 warnings, 4 failures (1 "couldn't run" is the CLI's)
+    report = build_report(checkup, started, source={...})
+    path = save_report(report, "checkup", "eth10", started)
+    exit_code(report)       # 0 nothing wrong, 3 warnings, 4 failures
 
-Saved to outputs/checkup/<date>/<name>_<time>_<interface>.json (via output_path()):
+Saved as outputs/checkup/<date>/<name>_<time>_<interface>.json:
 
     {"checkup": 1, "started": "2026-11-26T14:02:10-08:00", "duration_s": 10.0,
      "source": {"kind": "live", "interface": "eth10", "domain_id": 0},
@@ -14,7 +14,7 @@ Saved to outputs/checkup/<date>/<name>_<time>_<interface>.json (via output_path(
                 "findings": [{"subject": "battery", "status": "warn", "message": "cell spread 61 mV (3830-3891)",
                               "value": 61, "limit": 50, "first_s": 2.0, "last_s": 10.0}]}, ...]}
 
-first_s / last_s are seconds since the start of the run, on the source's clock.
+first_s and last_s are when the problem started and ended, in seconds since the start of the run.
 """
 
 import json
@@ -74,7 +74,7 @@ def save_report(report, name, interface, started):
 
 
 def exit_code(report):
-    """0 if everything passed (or had no data), 3 for warnings only, 4 for any failure."""
+    """0 if nothing was wrong (a check without data doesn't count), 3 for warnings only, 4 for any failure."""
     overall = Status(report["overall"])
     return {Status.FAIL: EXIT_FAIL, Status.WARN: EXIT_WARN}.get(overall, EXIT_PASS)
 

@@ -5,13 +5,10 @@
     h2-doctor checkup --replay           # check the newest recording instead (no robot needed)
     h2-doctor checkup --replay FILE      # check a given recording
 
-It runs the same poll loop as `telemetry watch`, with two consumers: the
-snapshot builder and the checkup engine (h2_bridge.checkup). The report is
-always saved to outputs/checkup/<date>/. This module only parses arguments,
-runs the loop and prints; the rules are in h2_bridge.checkup, the table in
-checkup_tables.py.
+The report is always saved to outputs/checkup/<date>/. This module reads the arguments, runs the poll
+loop and prints. The rules are in h2_bridge.checkup, and the table is drawn by checkup_tables.py.
 
-Exit codes: 0 all pass · 1 couldn't run (no data, DDS error, unreadable file)
+Exit codes: 0 nothing wrong · 1 couldn't run (no data, DDS error, unreadable file)
 · 3 warnings, no failures · 4 at least one failure (2: bad arguments).
 """
 
@@ -36,7 +33,7 @@ fields whose meaning is confirmed (docs/robot_findings.md); temperatures and
 unknown fields are never judged. Limits: src/h2_bridge/checkup/limits.py.
 
 exit codes:
-  0  every check passed
+  0  nothing wrong (a check without data doesn't count)
   1  couldn't run: no data, DDS error, or an unreadable recording
   3  warnings, no failures
   4  at least one failure
@@ -73,7 +70,7 @@ def register(commands):
 
 
 def _cmd_checkup(args):
-    """Handler for `h2-doctor checkup [-t SECS] [--replay [FILE]] [--name NAME]`.
+    """Handler for `h2-doctor checkup [-t SECS] [--replay [FILE]] [--name NAME] [--relay [URL]]`.
 
     1. Source: LiveSource(iface, domain, CORE_TOPICS), or a stepped ReplaySource.
     2. The poll loop with the snapshot builder and the checkup engine.
