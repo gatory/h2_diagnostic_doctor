@@ -8,10 +8,8 @@
     h2-doctor telemetry microphone            # test one sensor (telemetry_sensors.py)
     h2-doctor telemetry cameras
 
-`watch` and `replay` run the one poll loop (telemetry/poll_loop.py) with their
-consumers: the rate meter, the recorder (watch --record) and the live
-dashboard. This module only parses arguments and picks the consumers; the
-logic is in h2_bridge.telemetry and the screen in telemetry_tables.py.
+This module reads the arguments and decides what runs. The logic is in h2_bridge.telemetry, and the
+screen is drawn by telemetry_tables.py.
 """
 
 import argparse
@@ -42,7 +40,8 @@ dashboard (about 190 x 46 for full warning messages; at 175 they're cut short, b
   Hands        20 motors each (thumb: position only), pressure max per pad, error, power
   IMUs         pelvis, torso and both hands: rpy, gyro, accel, temperature
   Battery, Main board
-  Numbers only, no warnings; "?" marks a unit or meaning that isn't confirmed.
+  Microphone   with --microphone: how loud it is, under the rest
+  "?" marks a unit or meaning that isn't confirmed.
 """
 
 _REPLAY_EXAMPLES = """\
@@ -119,11 +118,7 @@ def register(commands):
 
 
 def _cmd_watch(args):
-    """Handler for `h2-doctor telemetry watch [-t SECS] [--record [NAME]] [--quiet]`.
-
-    1. Source: LiveSource(iface, domain, CORE_TOPICS).
-    2. With --record: a RecordingWriter for the same topics.
-    3. _play: the rate meter, the recorder and the live table (unless --quiet) get every batch.
+    """Handler for `h2-doctor telemetry watch [-t SECS] [--record [NAME]] [--quiet] [--microphone]`.
 
     Returns 1 if DDS can't start, a topic can't be subscribed to, or no data arrived.
     """
@@ -162,12 +157,7 @@ def _cmd_watch(args):
 def _cmd_replay(args):
     """Handler for `h2-doctor telemetry replay [FILE] [--speed X]`.
 
-    1. File: FILE, or the newest .jsonl.gz in outputs/telemetry/ (common.open_recording()).
-    2. Source: ReplaySource(file, speed): every topic the recording holds.
-    3. _play with the same dashboard as watch; ages and rates use source.now(),
-       so they're in recording time.
-
-    Ends when the recording does, then says how it ended (footer, or cut off).
+    Plays the recording in the same dashboard as watch, then says how it ended (footer, or cut off).
     Returns 1 if there's no recording, or the file can't be read.
     """
     from rich.console import Console
@@ -207,11 +197,8 @@ def _print_ending(err, source):
 def _play(source, recorder, duration, show_table):
     """Run the poll loop on `source` with this command's consumers; return the RateMeter.
 
-    Consumers, in order: the snapshot builder (always: it feeds the rate meter,
-    so rates exist even with --quiet), the recorder (if any) and, with
-    `show_table`, checkup's engine and the live dashboard, which draws the
-    builder's snapshot with checkup's verdicts. The meter's `total` is the
-    message count per topic.
+    The snapshot builder always runs, because it counts the messages and their rates. The recorder runs
+    if there is one, and `show_table` adds checkup and the live dashboard.
     """
     from rich.console import Console
     from rich.live import Live

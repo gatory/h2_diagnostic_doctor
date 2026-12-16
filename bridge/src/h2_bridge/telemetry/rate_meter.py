@@ -2,18 +2,18 @@
 
     meter = RateMeter()
     messages = source.poll()
-    meter.add(messages)                          # every message, so rates are true
-    newest.update(latest(messages))              # only the newest per topic, for display
+    meter.add(messages)                          # every message, so the rates are right
+    newest.update(latest(messages))
     meter.hz("rt/lf/lowstate", source.now())     # ~20.0, over the last window_s
     meter.average_hz("rt/lf/lowstate")           # ~20.0, over the whole run
 
-Both use each Message's own time `t` and the source's clock (source.now()),
-never the wall clock, so they work the same on a live source and a replay.
+Times come from the messages and from source.now(), never from the computer's clock, so a replay
+gives the same rates as the live run.
 """
 
 from collections import defaultdict, deque
 
-from h2_bridge.telemetry.constants import RATE_WINDOW_S
+WINDOW_S = 2.0  # Hz is measured over this long
 
 
 def latest(messages):
@@ -32,7 +32,7 @@ class RateMeter:
         Messages seen per topic since the start.
     """
 
-    def __init__(self, window_s=RATE_WINDOW_S):
+    def __init__(self, window_s=WINDOW_S):
         self.window_s = window_s
         self.total = defaultdict(int)
         self._times = defaultdict(deque)  # topic -> arrival times inside the window
@@ -52,8 +52,7 @@ class RateMeter:
     def hz(self, topic, now):
         """Rate over the window ending at `now` (the source's clock). 0.0 if silent.
 
-        Measured from the gaps between the window's messages, (n - 1) / span: exact,
-        where counting messages in the window could only step in 1/window_s Hz.
+        Uses the gaps between messages, (n - 1) / span: more exact than counting them.
         """
         times = self._times[topic]
         self._forget(times, now)
@@ -63,8 +62,7 @@ class RateMeter:
     def average_hz(self, topic):
         """Rate over every message seen, (n - 1) / (last - first); None below 2 messages.
 
-        Measured per topic from its own first and last message, so a topic that
-        started late isn't averaged over time it wasn't there.
+        Uses the topic's own first and last message, so starting late doesn't lower it.
         """
         n = self.total.get(topic, 0)
         span = self._last[topic] - self._first[topic] if n >= 2 else 0.0

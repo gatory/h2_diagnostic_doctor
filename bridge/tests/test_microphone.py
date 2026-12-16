@@ -8,7 +8,7 @@ import pytest
 from fakes import START, FakeSource
 from h2_bridge.checkup.engine import Checkup
 from h2_bridge.cli.telemetry_sensors_tables import microphone_line
-from h2_bridge.parts.microphone import Microphone, read_microphone
+from h2_bridge.parts_reader.microphone import Microphone, read_microphone
 from h2_bridge.server.messages import snapshot_message
 from h2_bridge.telemetry.models import Message
 from h2_bridge.telemetry.poll_loop import run

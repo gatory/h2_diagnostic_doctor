@@ -1,13 +1,13 @@
-"""ListenPage: a small web page that plays the microphone while `telemetry microphone` runs.
+"""ListenPage: a small web page that plays the robot's microphone, for `telemetry microphone`.
 
-    with ListenPage("127.0.0.1", LISTEN_PORT) as page:
+    with ListenPage("127.0.0.1", 8091) as page:
         page.send(packet)         # to every browser that pressed Listen
 
-    GET /         the page: one Listen button (listen_page.html)
-    GET /audio    the raw samples as they arrive (robot/sensors.py MIC_*), until either side stops
+    GET /         the page (listen_page.html)
+    GET /audio    the sound as it arrives: raw samples, format in robot/sensors.py (MIC_*)
 
-On 127.0.0.1 only this computer can open it: there is no login, and it carries people's voices.
-Nothing is saved.
+The page has no login and people's voices can be heard on it, so serve it on 127.0.0.1: then only
+this computer can open it. Nothing is saved.
 """
 
 import queue

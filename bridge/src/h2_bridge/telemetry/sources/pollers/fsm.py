@@ -1,39 +1,37 @@
-"""FsmPoller: asks the robot for its FSM state about once a second, in its own thread.
+"""FsmPoller: asks the robot for its FSM state about once a second.
 
-FsmRound is what one round asks; FsmPoller runs it in a PeriodicPoller (periodic.py).
-
-    poller = FsmPoller(RobotQueries(timeout_s=FSM_TIMEOUT_S), put=source_inbox_put).start()
-    ...                                   # put(t, FSM_TOPIC, data) about once a second
+    poller = FsmPoller(queries, put).start()     # queries: a RobotQueries, made after init_dds()
+    ...                                          # put(t, FSM_TOPIC, data) after each round
     poller.stop()
 
-Each attempt hands out one message on FSM_TOPIC (telemetry/constants.py), answered or not:
+Every round sends one message, whether the robot answered or not:
 
     {"fsm_id": 4,    "name": "FixStand", "code": 0}      # answered
-    {"fsm_id": None, "name": None,       "code": 3104}   # no answer (robot_queries.ERROR_NAMES)
+    {"fsm_id": None, "name": None,       "code": 3104}   # no answer (codes: robot_queries.ERROR_NAMES)
 
-so the snapshot can tell "the robot didn't answer" (code != 0) from "the poller stopped"
-(no new message: its age grows). The names come from one `available_fsms` query, asked
-first and again every NAMES_RETRY_S until the robot answers it.
+So "the robot didn't answer" (code isn't 0) looks different from "the poller stopped" (no new messages).
 
-Only the live source runs one (it owns DDS; robot_queries.py needs init_dds() first).
-Query-only: `fsm_id` and `available_fsms` are getters
-(robot_queries.QUERIES), asked at ~1 Hz, never per poll.
+The names come from the robot too. They're asked for first, then every NAMES_RETRY_S until it answers.
+Both questions only read; they change nothing on the robot.
 """
 
 import time
 
 from h2_bridge.robot_queries import fsm_names
-from h2_bridge.telemetry.constants import FSM_POLL_S, FSM_TOPIC, NAMES_RETRY_S
+from h2_bridge.telemetry.constants import FSM_TOPIC
 from h2_bridge.telemetry.sources.pollers.periodic import PeriodicPoller
+
+FSM_POLL_S = 1.0
+NAMES_RETRY_S = 10.0  # until the robot lists its FSM names
 
 
 class FsmRound:
-    """One FSM round: the FSM names if still missing (and due), then the FSM id.
+    """One round: ask for the FSM names if they're still missing, then for the FSM state.
 
     Parameters
     ----------
     queries : RobotQueries
-        The query-only client (or a fake with the same ask()).
+        Asks the robot (or a fake with the same ask(), in tests).
     """
 
     topic = FSM_TOPIC
@@ -54,8 +52,5 @@ class FsmRound:
 
 
 def FsmPoller(queries, put, every_s=FSM_POLL_S, clock=time.time):  # noqa: N802 (named like the class it returns)
-    """A PeriodicPoller running an FsmRound: put(t, FSM_TOPIC, data) once per `every_s`.
-
-    A function, not a class: the thread is PeriodicPoller's, the questions are FsmRound's.
-    """
+    """A PeriodicPoller running an FsmRound: put(t, FSM_TOPIC, data) once per `every_s`."""
     return PeriodicPoller(FsmRound(queries), put, every_s, clock, name="fsm-poller")

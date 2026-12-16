@@ -14,11 +14,8 @@ class TopicError(ValueError):
 class Source(ABC):
     """Base class for message sources.
 
-    Note
-    ----
-    Subclasses must call super().__init__(topics), set `live`, and implement poll()
-    and now() (plus start()/close() if they hold resources).
-
+    A subclass calls super().__init__(topics), sets `live`, and has its own poll() and now(), plus
+    start() and close() if there's something to open or close.
 
     Attributes
     ----------
@@ -30,7 +27,7 @@ class Source(ABC):
         True once the source has nothing more to give (a recording's end). A live source never is.
     dropped : dict[str, int] | None
         Messages lost per topic because poll() fell behind. None for a source that
-        can't drop (a recording). A subclass that can drop sets its own dict in __init__.
+        can't drop (a recording). A source that can drop sets its own dict.
     """
 
     live: bool

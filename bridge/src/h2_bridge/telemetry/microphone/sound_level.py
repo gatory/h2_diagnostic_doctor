@@ -1,11 +1,12 @@
-"""The robot's microphone, live: how loud it is and how many packets arrive. Used by `telemetry microphone`.
+"""How loud the microphone is. level_dbfs() measures one packet; MicMeter follows the live stream.
 
     meter = MicMeter()
-    meter.add(packet, time.monotonic())      # one multicast packet (robot/sensors.py MIC_*)
-    meter.level                              # -35.2 (dBFS: 0 is the loudest possible, speech ~-35, a quiet room ~-55)
+    meter.add(packet, time.monotonic())
+    meter.level                              # -35.2
     meter.silent_s(time.monotonic())         # 0.1: seconds since the last packet
 
-Nothing is kept but the numbers: the sound contains people's voices.
+Levels are in dBFS: 0 is the loudest possible, and quieter is more negative. Speech at 1 m is about
+-35 to -22, a quiet room about -52 (docs/voice.md). The packet format is in robot/sensors.py (MIC_*).
 """
 
 import math
@@ -16,7 +17,7 @@ from h2_bridge.telemetry.models import Message
 from h2_bridge.telemetry.rate_meter import RateMeter
 
 FULL_SCALE = 32768  # the largest 16-bit sample
-QUIETEST_DBFS = -90.0  # about the smallest level 16 bits can hold: used for pure silence, whose log doesn't exist
+QUIETEST_DBFS = -90.0  # about the smallest level 16 bits can hold: used for complete silence
 
 _STREAM = "microphone"  # its name in the RateMeter
 

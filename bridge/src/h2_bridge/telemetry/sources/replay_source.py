@@ -1,15 +1,12 @@
-"""ReplaySource: plays a recording back as if it were the robot. No DDS.
+"""ReplaySource: plays a recording back as if it were the robot. Needs no robot and no DDS.
 
-poll() returns every message whose time has come, keeping the recording's
-original gaps (scaled by `speed`) and its original timestamps. now() runs on
-the recording's clock, so ages and rates measured on a replay match the live
-run. Reading the file (one line at a time, .jsonl.gz only, cut off or not)
-is RecordingReader's job; this class only decides when each message is due.
+poll() returns every message whose time has come, with the recording's own timestamps and gaps
+(`speed` makes it faster or slower). now() is the recording's time, so ages and rates match the live run.
 
-With `step_s`, the clock doesn't follow the wall clock at all: each poll()
-moves it on by exactly step_s. A whole recording then runs as fast as the
-consumers can go, yet every poll still sees the same batch, rates and ages a
-live poll every step_s would (checkup --replay, and the tests, use this).
+With `step_s`, every poll() moves the clock on by exactly that much instead. A whole recording then runs
+as fast as the computer can go, and gives the same result each time. `checkup --replay` uses this.
+
+Reading the file is RecordingReader's job; this class decides when each message is due.
 """
 
 import time
@@ -83,11 +80,8 @@ class ReplaySource(Source):
     def now(self):
         """Where playback is, in recording time (same units as Message.t).
 
-        The clock only moves when poll() runs: now() is the time poll() last
-        delivered up to, so it always matches the batch just handed out (at
-        high speed, the wall clock runs on while a big batch is converted).
-        Stops at the last message once the recording is done, so the final
-        state shows as the recording ended, not as gone stale.
+        It only moves when poll() runs, so it always matches the messages just handed out. At the
+        end it stays on the last message, so the final state doesn't look out of date.
         """
         if self._first_t is None:  # empty recording
             return 0.0

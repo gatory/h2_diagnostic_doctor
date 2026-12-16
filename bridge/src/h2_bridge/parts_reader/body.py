@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from h2_bridge.parts.imu import Imu, read_imu
+from h2_bridge.parts_reader.imu import Imu, read_imu
 from h2_bridge.robot import joints
 
 

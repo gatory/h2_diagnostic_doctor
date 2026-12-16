@@ -1,18 +1,13 @@
-"""LiveSource: messages from the robot over DDS. Read-only: it subscribes, and asks (query-only).
+"""LiveSource: messages from the robot, over DDS. It only reads, and never changes anything on the robot.
 
-    DDS thread      our handler stamps the arrival time and drops a Message.from_sdk(...) in the
-                    inbox; it becomes a dict only when someone reads .data (models.Message)
-    poller threads  one PeriodicPoller (pollers/periodic.py) per plan in live_pollers() (pollers/live_poller.py), each
-                    dropping its answers in the same inbox as plain data:
-                      fsm      FsmPoller (pollers/fsm.py): the FSM state about once a second, on FSM_TOPIC
-                      cameras  with a relay address, CameraPoller (pollers/cameras.py): how the cameras
-                               are, every 5 s, on CAMERA_TOPIC (no video, small JSON)
-                      microphone  if asked for, MicPoller (pollers/microphone.py): how loud it is, twice a
-                               second, on MIC_TOPIC (never the sound)
-    main thread     poll() empties the inbox: every Message, oldest first
+Messages come in on several threads and wait in one inbox until poll() takes them:
 
-The handler must stay tiny, or DDS overwrites messages before we take them.
-The inbox is capped; overflow drops the oldest and counts it in `dropped`.
+    DDS thread      adds each message from the subscribed topics, with its arrival time
+    poller threads  one per extra input (pollers/): the FSM state, the cameras, the microphone's level
+    main thread     poll() empties the inbox, oldest message first
+
+The DDS callback only stamps and stores: if it were slow, DDS would overwrite messages before we take
+them. The inbox holds at most MAX_PENDING messages; past that, the oldest is dropped and counted.
 """
 
 import threading
@@ -20,9 +15,10 @@ import time
 from collections import deque
 
 from h2_bridge.telemetry.models import Message
-from h2_bridge.telemetry.constants import MAX_PENDING
 from h2_bridge.telemetry.sources.base_source import Source, TopicError
-from h2_bridge.telemetry.sources.pollers.live_poller import live_pollers
+from h2_bridge.telemetry.sources.pollers.live_pollers import live_pollers
+
+MAX_PENDING = 10_000  # most messages waiting, ~30 s
 
 
 class LiveSource(Source):
@@ -37,20 +33,20 @@ class LiveSource(Source):
     topics : dict[str, TopicSpec]
         Topics to subscribe to, e.g. CORE_TOPICS.
     fsm : bool
-        Also ask the robot's FSM state about once a second (FsmPoller), as messages on FSM_TOPIC.
-        FSM_TOPIC isn't in `topics`: it's not a DDS topic, so the topic rules never judge it.
+        Also ask the robot's FSM state, as messages on FSM_TOPIC. It isn't in `topics`, because
+        it isn't a DDS topic.
     relay : str | None
-        The camera relay's address (e.g. "http://127.0.0.1:8090"): also ask it how the cameras are
-        (CameraPoller), as messages on CAMERA_TOPIC. None: no camera messages.
+        The camera relay's address, e.g. "http://127.0.0.1:8090": also ask it how the cameras are,
+        as messages on CAMERA_TOPIC. None: don't.
     microphone : bool
-        Also say how loud the microphone is (MicPoller), as messages on MIC_TOPIC. Never the sound.
+        Also measure how loud the microphone is, as messages on MIC_TOPIC. Never the sound.
 
     Attributes
     ----------
     dropped : dict[str, int]
-        Messages lost per topic because poll() fell behind (inbox over MAX_PENDING). Should stay 0.
+        Messages lost per topic because poll() fell behind. Should stay 0.
     poller_errors : dict[str, str]
-        Why a poller couldn't start, by plan name (the rest still runs: that snapshot part stays None).
+        Why a poller couldn't start, by its name. The rest still runs; that part of the snapshot stays None.
     """
 
     live = True
@@ -61,7 +57,7 @@ class LiveSource(Source):
         self.domain_id = domain_id
         self.dropped = dict.fromkeys(self.topics, 0)
         self.poller_errors = {}
-        self._plans = live_pollers(fsm, relay, interface if microphone else None)
+        self._poller_specs = live_pollers(fsm, relay, interface if microphone else None)
         self._inbox = deque()  # Messages, oldest first
         self._lock = threading.Lock()  # the DDS thread, the poller threads and poll() all touch the inbox
         self._subscribers = []
@@ -88,16 +84,16 @@ class LiveSource(Source):
         except Exception:
             self.close()
             raise
-        for plan in self._plans:
-            self._start_poller(plan)
+        for spec in self._poller_specs:
+            self._start_poller(spec)
         return self
 
-    def _start_poller(self, plan):
+    def _start_poller(self, spec):
         """Make and start one poller. If it can't be made, note why and carry on without it."""
         try:
-            poller = plan.make(self._put)
+            poller = spec.make(self._put)
         except Exception as e:  # the telemetry matters more than any one poller: don't fail the whole source
-            self.poller_errors[plan.name] = f"{plan.failed}: {e}"
+            self.poller_errors[spec.name] = f"{spec.failed}: {e}"
             return
         self._pollers.append(poller.start())
 
@@ -121,7 +117,7 @@ class LiveSource(Source):
             self._inbox.append(message)
 
     def poll(self):
-        """Empty the inbox and hand out every Message, oldest first (DDS ones convert on first .data)."""
+        """Empty the inbox: every Message since the last call, oldest first."""
         with self._lock:  # swap in an empty inbox; hold the lock briefly
             inbox, self._inbox = self._inbox, deque()
         return list(inbox)

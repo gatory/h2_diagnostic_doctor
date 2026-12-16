@@ -1,7 +1,7 @@
-"""CORE_TOPICS: the topics telemetry subscribes to by default (name -> TopicSpec).
+"""CORE_TOPICS: the robot topics telemetry subscribes to by default (name -> TopicSpec).
 
-Each has its SDK class and the rate measured on the Thor, so `watch` can compare
-against it. Their names are in constants.py. Facts about the robot itself (joints, sensors) live in h2_bridge.robot.
+Each has its SDK message class and the rate we expect, so `watch` and checkup can compare.
+The topic names are in constants.py.
 """
 
 from unitree_sdk2py.idl.unitree_hg.msg.dds_ import (

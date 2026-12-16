@@ -1,7 +1,6 @@
-"""The recording file format: written by RecordingWriter, read by RecordingReader.
+"""The recording file format: RecordingWriter writes it, RecordingReader reads it.
 
-Gzipped JSON Lines, one object per line: a header, every message in arrival
-order, then a footer when the recording closes.
+Gzipped JSON Lines, one object per line: a header, every message in the order it arrived, then a footer.
 
     {"recording": 1, "started": "2026-11-24T15:01:02-07:00", "host": "thor", "interface": "eth10",
      "domain_id": 0, "topics": {"rt/lf/lowstate": {"type": "unitree_hg::msg::dds_::LowState_", "expected_hz": 20.0}, ...}}
@@ -9,12 +8,10 @@ order, then a footer when the recording closes.
     {"end": "2026-11-24T15:02:03-07:00", "duration_s": 61.0, "messages": 17080, "dropped": {"rt/lf/lowstate": 0, ...},
      "avg_hz": {"rt/lf/lowstate": 20.01, ...}}
 
-avg_hz is each topic's average rate over the recording (None below 2 messages);
-footers written before it existed don't have it.
+avg_hz is each topic's average rate (None below 2 messages). Older recordings may not have it.
+A file without a footer wasn't closed properly, e.g. the power went out.
 
-No footer means the recorder died (power loss, kill -9). Only .jsonl.gz is
-read: anything else is refused. Files live in
-outputs/telemetry/<date>/<name>_<time>_<interface>.jsonl.gz (via utils/output_paths.py).
+Files are saved as outputs/telemetry/<date>/<name>_<time>_<interface>.jsonl.gz.
 """
 
 import gzip
@@ -26,10 +23,11 @@ from datetime import datetime
 
 from h2_bridge.telemetry.models import Message, TopicSpec
 from h2_bridge.telemetry.rate_meter import RateMeter
-from h2_bridge.telemetry.constants import COMPRESS_LEVEL, EXTENSION
+from h2_bridge.telemetry.constants import EXTENSION
 from h2_bridge.utils.sdk_type_lookup import lookup_type
 
 FORMAT_VERSION = 1
+COMPRESS_LEVEL = 6  # gzip; 9 costs 4x the CPU for ~9% smaller
 
 _GZIP_MAGIC = b"\x1f\x8b"
 
@@ -43,8 +41,8 @@ class RecordingWriter:
         with LiveSource("eth10", 0, CORE_TOPICS) as source, RecordingWriter(source) as rec:
             rec.add(source.poll())
 
-    close() writes the footer (end time, message count, the source's `dropped`, and
-    each topic's average rate, measured from the messages written).
+        raise TypeError(f"consumers must be a list, not a single {type
+    close() writes the footer.
 
     Attributes
     ----------
@@ -120,10 +118,9 @@ class RecordingReader:
                 ...
             reader.footer, reader.truncated    # how it ended, once next_message() returned None
 
-    One line at a time, so long recordings never have to fit in memory. Reads
-    .jsonl.gz only (ValueError for anything else). A file cut off mid-write (the
-    recorder was killed) ends early with `truncated` set; damage in the middle
-    of a file raises.
+    Reads one line at a time, so a long recording doesn't have to fit in memory. Raises ValueError
+    if the file isn't a .jsonl.gz recording. A file that was cut off ends early, with `truncated`
+    set; damage in the middle of a file raises an error.
 
     Attributes
     ----------

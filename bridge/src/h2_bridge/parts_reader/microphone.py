@@ -1,15 +1,15 @@
-"""The microphone: the mic poller's data (MIC_TOPIC, telemetry/sources/pollers/microphone.py) -> Microphone."""
+"""The microphone: the microphone poller's data (MIC_TOPIC, telemetry/sources/pollers/microphone.py) -> Microphone."""
 
 from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
 class Microphone:
-    """How loud the microphone was since the message before. Facts, not verdicts: silence may be on purpose."""
+    """How loud the microphone was since the message before. No sound isn't always a fault: it can be switched off."""
 
     listening: bool  # the bridge could join the stream
     packets: int  # arrived since the message before; 0: switched off (close interaction mode) or broken
-    level: float | None  # the loudest packet, in dBFS (0 = loudest possible, speech ~-35); None without packets
+    level: float | None  # the loudest packet, in dBFS (0 = loudest possible, speech about -35 to -22); None without packets
     error: str | None  # why it couldn't listen
     age_s: float  # since this message, on the source's clock: grows if the poller stops
 

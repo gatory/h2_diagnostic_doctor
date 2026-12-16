@@ -1,39 +1,36 @@
 """Snapshot: the robot's state at one moment, as plain named values.
 
     builder = SnapshotBuilder(source.topics, source.dropped)
-    run(source, [builder, ...])            # a poll-loop consumer: keeps the newest message per topic
+    run(source, [builder, ...])            # a poll-loop consumer
     snap = builder.snapshot(source.now())
     snap.body.joints[18].name              # "L_elbow"
     snap.battery.cell_spread               # 14 (mV)
     snap.topics["rt/lf/lowstate"].hz       # 20.1
-    snap.fsm.gear                          # "ready" (the FSM poller's newest answer)
-    snap.remote.buttons                    # ("L1",) while L1 is held (from LowState_.wireless_remote)
-    snap.cameras.cameras[0].fps            # 30.0 (the camera relay's newest numbers, live with --relay)
-    snap.microphone.level                  # -35.2 (dBFS; live with --microphone)
+    snap.fsm.gear                          # "ready"
+    snap.remote.buttons                    # ("L1",) while L1 is held
+    snap.cameras.cameras[0].fps            # 30.0 (live, with --relay)
+    snap.microphone.level                  # -35.2 dBFS (live, with --microphone)
 
-A Snapshot turns raw messages (motor_state[18]["temperature"][0]) into named
-values once, with the parts' readers (h2_bridge.parts), so the dashboard,
-checkup and the server never repeat that mapping. It is the newest
-message per topic, not history, and it holds facts, not verdicts: "spread
-14 mV", never "battery OK" (that's checkup's job).
+The readers in h2_bridge.parts_reader turn raw messages into these values, so the terminal dashboard,
+checkup and the server all use the same ones. A Snapshot has only the newest message per topic, and
+only facts: "spread 14 mV", never "battery OK". Judging is checkup's job.
 
-A part whose topic hasn't sent anything yet is None. A topic whose newest
-message has an unexpected shape is listed in `bad` and its part is None too,
-so one odd message can never crash a consumer.
+A part is None until its topic sends something. If a message has an unexpected shape, its topic is
+listed in `bad` and the part is None, so a bad message never crashes a consumer.
 
-Not to be confused with discovery.models.Snapshot (one discovery run).
+Not the same as discovery.models.Snapshot, which is the result of one discovery scan.
 """
 
 from dataclasses import dataclass
 
-from h2_bridge.parts.body import Body, read_body
-from h2_bridge.parts.cameras import Cameras, read_cameras
-from h2_bridge.parts.fsm import Fsm, read_fsm
-from h2_bridge.parts.hands import read_hand
-from h2_bridge.parts.imu import Imu, read_imu
-from h2_bridge.parts.microphone import Microphone, read_microphone
-from h2_bridge.parts.power import Battery, Board, read_battery, read_board
-from h2_bridge.parts.remote import read_remote
+from h2_bridge.parts_reader.body import Body, read_body
+from h2_bridge.parts_reader.cameras import Cameras, read_cameras
+from h2_bridge.parts_reader.fsm import Fsm, read_fsm
+from h2_bridge.parts_reader.hands import read_hand
+from h2_bridge.parts_reader.imu import Imu, read_imu
+from h2_bridge.parts_reader.microphone import Microphone, read_microphone
+from h2_bridge.parts_reader.power import Battery, Board, read_battery, read_board
+from h2_bridge.parts_reader.remote import read_remote
 from h2_bridge.robot.remote import Remote
 from h2_bridge.telemetry.rate_meter import RateMeter, latest
 from h2_bridge.telemetry.constants import (
@@ -49,7 +46,7 @@ _SHAPE_ERRORS = (KeyError, IndexError, TypeError, ValueError, ZeroDivisionError)
 
 @dataclass(frozen=True)
 class TopicStatus:
-    """How one topic is arriving: what checkup's topic rules and the Topics panel read."""
+    """How well one topic is arriving."""
 
     name: str
     expected_hz: float | None  # None: no expected rate known
@@ -69,7 +66,7 @@ class Snapshot:
     hands: dict  # "left"/"right" -> Hand | None
     battery: Battery | None
     board: Board | None
-    fsm: Fsm | None  # None before the first FSM message (always None from a recording made without it)
+    fsm: Fsm | None  # None before the first FSM message (or in a recording without any)
     remote: Remote | None  # the hand-held controller, from rt/lf/lowstate; None before its first message
     cameras: Cameras | None  # the camera relay's numbers (live with a relay address); None before / without
     microphone: Microphone | None  # how loud the microphone is (live with --microphone); None before / without

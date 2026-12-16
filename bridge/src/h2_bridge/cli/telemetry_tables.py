@@ -9,24 +9,22 @@ Layout (about 190 x 46 to show the warnings' full messages; narrower, they get c
     ├ Body joints (31) ──────┼ Hands: joint x left │ right ┬ Warnings ┐
     │                        ├ IMUs: pelvis · torso · hands ┤ (checkup) │
 
-Every panel is as wide as its content (no stretching), so values sit next to
-their labels; the hands and IMUs panels share one column and so one width.
-The Warnings panel takes whatever width is left on the right.
+With --microphone, one more line under these shows how loud the microphone is.
 
-Presentation only: each function takes telemetry data and returns rich objects;
-printing (or redrawing it live) is up to the caller (cli/telemetry_commands.py).
+Every panel is as wide as its content, so values sit next to their labels. The
+Warnings panel takes the width that's left.
+
+The functions here return rich objects; cli/telemetry_commands.py prints them.
 
 Three rules:
-- Facts, no verdicts of its own. Verdicts come from checkup: the topic colors
-  (its topic_flow rule) and the Warnings panel (its findings). Everything else
-  is shown as numbers. A "?" marks a unit or meaning that isn't confirmed
+- No verdicts of its own. Verdicts come from checkup: the topic colors and the
+  Warnings panel. Everything else is shown as numbers. A "?" marks a unit or meaning that isn't confirmed
   (docs/robot_findings.md).
 - One style per kind of text, everywhere, so a title never looks like a value:
   HEADER for column titles, LABEL for row labels and field names, plain for
   values, DIM for units, "?", legends and placeholders. The one exception: the
   two hands' values are LEFT and RIGHT, so the sides can't be mixed up.
-- Only drawing happens here. Getting named values out of messages is
-  telemetry/snapshot.py's job, shared with checkup and the server.
+- Only drawing happens here. The values come from telemetry/snapshot.py.
 """
 
 from rich import box
@@ -53,6 +51,8 @@ VERDICT = {Status.PASS: "green", Status.WARN: "yellow", Status.FAIL: "bold red"}
 # The Warnings panel lists at most this many findings (worst first), then "and N more":
 # about as many as fit beside the hands and IMUs.
 _MAX_WARNINGS = 30
+
+FSM_STALE_S = 3.0  # older = unknown; same value in the dashboard's FSMStateBlock.tsx
 
 _WAITING = f"[{DIM}]waiting for data...[/]"
 
@@ -314,7 +314,6 @@ def _fsm_text(fsm):
     """"4 FixStand", "no answer", "no loco service" (3102: e.g. development mode), or the age when
     the poller has stopped answering in time."""
     from h2_bridge.robot_queries import NO_SERVICE
-    from h2_bridge.telemetry.constants import FSM_STALE_S
 
     if fsm.age_s > FSM_STALE_S:
         return f"[{DIM}]none for {fsm.age_s:.0f} s[/]"

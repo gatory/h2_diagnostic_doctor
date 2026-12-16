@@ -10,8 +10,8 @@ import pytest
 
 from h2_bridge.cli import telemetry_sensors
 from h2_bridge.cli.root_parser import cli
-from h2_bridge.telemetry.listen_page import LISTENER_QUEUE, ListenPage
-from h2_bridge.telemetry.microphone import QUIETEST_DBFS, MicMeter, level_dbfs
+from h2_bridge.telemetry.microphone.listen_page import LISTENER_QUEUE, ListenPage
+from h2_bridge.telemetry.microphone.sound_level import QUIETEST_DBFS, MicMeter, level_dbfs
 from h2_bridge.telemetry.sources.pollers import cameras as camera_poller
 from h2_bridge.utils import multicast
 

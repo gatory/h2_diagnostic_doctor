@@ -13,7 +13,7 @@ from h2_bridge.telemetry.constants import CAMERA_TOPIC, FSM_TOPIC
 from h2_bridge.telemetry.sources.pollers.cameras import CameraRound
 from h2_bridge.telemetry.sources.pollers.fsm import FsmRound
 from h2_bridge.telemetry.sources.live_source import LiveSource
-from h2_bridge.telemetry.sources.pollers.live_poller import PollerSpec, live_pollers
+from h2_bridge.telemetry.sources.pollers.live_pollers import PollerSpec, live_pollers
 from h2_bridge.telemetry.sources.pollers.periodic import PeriodicPoller
 
 

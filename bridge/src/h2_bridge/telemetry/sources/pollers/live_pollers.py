@@ -1,20 +1,20 @@
-"""Which pollers a live source runs: live_pollers() turns its options into a list of PollerSpecs."""
+"""live_pollers(): which pollers a live source runs, from its options."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 
-from h2_bridge.telemetry.constants import FSM_TIMEOUT_S
+FSM_TIMEOUT_S = 0.5  # keep below fsm.py's FSM_POLL_S
 
 
 @dataclass(frozen=True)
 class PollerSpec:
-    """How to make one poller, once DDS has started (the FSM's RPC clients need init_dds() first).
+    """How to make one poller. The live source makes it after DDS has started: the FSM poller needs DDS.
 
     name : str
         Short name, the key in LiveSource.poller_errors ("fsm", "cameras", "microphone").
     make : callable
-        make(put) -> a started-able poller (PeriodicPoller). May raise: the source then runs without it.
+        make(put) -> a PeriodicPoller, not started yet. If it raises, the source runs without it.
     failed : str
         Start of the message when make() raises, e.g. "can't ask the FSM state".
     """
@@ -25,19 +25,19 @@ class PollerSpec:
 
 
 def live_pollers(fsm=True, relay=None, microphone=None):
-    """The pollers a live source runs besides DDS: the one place the options become pollers.
+    """A PollerSpec for each poller to run.
 
-    fsm: ask the robot's FSM state (FsmPoller). relay: the camera relay's address, or None (CameraPoller).
-    microphone: the interface to hear the microphone on, or None (MicPoller).
+    fsm: ask the robot's FSM state. relay: the camera relay's address, or None.
+    microphone: the network interface to hear the microphone on, or None.
     """
-    plans = []
+    specs = []
     if fsm:
-        plans.append(PollerSpec("fsm", _make_fsm_poller, "can't ask the FSM state"))
+        specs.append(PollerSpec("fsm", _make_fsm_poller, "can't ask the FSM state"))
     if relay:
-        plans.append(PollerSpec("cameras", partial(_make_camera_poller, relay), "can't ask the camera relay"))
+        specs.append(PollerSpec("cameras", partial(_make_camera_poller, relay), "can't ask the camera relay"))
     if microphone:
-        plans.append(PollerSpec("microphone", partial(_make_mic_poller, microphone), "can't hear the microphone"))
-    return plans
+        specs.append(PollerSpec("microphone", partial(_make_mic_poller, microphone), "can't hear the microphone"))
+    return specs
 
 
 def _make_fsm_poller(put):

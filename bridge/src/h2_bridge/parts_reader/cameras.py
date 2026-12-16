@@ -15,7 +15,7 @@ class CameraHealth:
     width: int | None
     height: int | None
     frozen: bool  # the last pictures were identical byte for byte
-    jpeg_kb: float | None  # average picture size; recorded to learn what a covered lens gives, not judged
+    jpeg_kb: float | None  # average picture size; not judged
     watched: bool  # measured from a viewer's live stream, not a check
     error: str | None  # the capture program's last error line, if it failed
     age_s: float | None  # since it was measured, on the source's clock
@@ -23,7 +23,7 @@ class CameraHealth:
 
 @dataclass(frozen=True)
 class Cameras:
-    """The camera poller's newest message (CAMERA_TOPIC): did the relay answer, and its numbers."""
+    """Whether the camera relay answered, and what it measured."""
 
     reachable: bool  # the relay answered
     error: str | None  # why not ("connection refused", "timed out", ...)

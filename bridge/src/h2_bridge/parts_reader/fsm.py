@@ -7,7 +7,7 @@ from h2_bridge.robot import fsm
 
 @dataclass(frozen=True)
 class Fsm:
-    """The robot's FSM state: the live source's FSM poller's newest answer (FSM_TOPIC)."""
+    """The robot's FSM state, from the FSM poller's newest message."""
 
     fsm_id: int | None  # None if the robot didn't answer
     name: str | None  # the robot's own name for it ("FixStand"); None if unanswered or not known yet

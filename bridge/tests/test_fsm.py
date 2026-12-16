@@ -6,16 +6,17 @@ import threading
 import pytest
 
 from fakes import START, FakeSource
-from h2_bridge.parts.fsm import read_fsm
+from h2_bridge.cli import telemetry_tables
+from h2_bridge.parts_reader.fsm import read_fsm
 from h2_bridge.robot_queries import Answer
-from h2_bridge.telemetry import constants, poll_loop
+from h2_bridge.telemetry import poll_loop
 from h2_bridge.telemetry.core_topics import CORE_TOPICS
 from h2_bridge.telemetry.models import Message
 from h2_bridge.telemetry.recording_format import RecordingReader, RecordingWriter
 from h2_bridge.telemetry.constants import FSM_TOPIC
 from h2_bridge.telemetry.snapshot import SnapshotBuilder
 from h2_bridge.telemetry.sources import live_source
-from h2_bridge.telemetry.sources.pollers import fsm as fsm_poller
+from h2_bridge.telemetry.sources.pollers import fsm as fsm_poller, live_pollers
 from h2_bridge.telemetry.sources.pollers.fsm import FsmPoller
 from h2_bridge.telemetry.sources.live_source import LiveSource
 from h2_bridge.telemetry.sources.replay_source import ReplaySource
@@ -204,4 +205,4 @@ def test_the_server_message_carries_the_fsm():
 
 def test_poller_timing_constants_make_sense():
     # A query that times out must still leave time before the next round, or rounds would bunch up.
-    assert constants.FSM_TIMEOUT_S < constants.FSM_POLL_S < constants.FSM_STALE_S
+    assert live_pollers.FSM_TIMEOUT_S < fsm_poller.FSM_POLL_S < telemetry_tables.FSM_STALE_S

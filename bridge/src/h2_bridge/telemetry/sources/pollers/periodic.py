@@ -1,22 +1,18 @@
-"""PeriodicPoller: one thread that runs a round every `every_s` and hands out what it found.
+"""PeriodicPoller: a thread that runs one round every `every_s` and hands out the result.
 
-    poller = PeriodicPoller(FsmRound(queries), put=source_inbox_put, every_s=1.0).start()
-    ...                                   # put(t, round.topic, data) once per round
+    poller = PeriodicPoller(FsmRound(queries), put, every_s=1.0).start()
+    ...                                   # put(t, round.topic, data) after each round
     poller.stop()
 
-The thread is the same for every poller; what is asked is the round's job. A round is any
-object with (no base class, like poll_loop's Consumer):
+Every poller uses this thread. The round says what to ask. It's any object with:
 
-    topic        the pseudo-topic its messages go on, e.g. FSM_TOPIC
-    ask()        one round: ask whatever it asks, return the message's data (plain, JSON-safe).
-                 Never raises for an unanswered question: "no answer" is data too, so the
-                 snapshot can tell it from a stopped poller (no new message, its age grows).
-                 Anything to remember between rounds (a first question to repeat until it's
-                 answered, names learned once) lives in the round.
-    close()      optional: free what the round holds (a socket); called once, after its last round
+    topic        the topic name its messages go on, e.g. FSM_TOPIC
+    ask()        do one round and return the message's data (plain, JSON-safe). If there's no
+                 answer, return data that says so instead of raising.
+    close()      optional: free what the round holds, e.g. a socket. Called after the last round.
 
-Each poller has its own thread because one round can wait up to its timeout for an answer:
-in the poll loop that would stall every poll.
+A round can wait seconds for an answer, so each poller has its own thread instead of holding up the
+poll loop.
 """
 
 import threading
@@ -33,10 +29,10 @@ class PeriodicPoller:
     put : callable
         put(t, topic, data): hands one message over. Called from this thread, so it must be thread-safe.
     every_s : float
-        Time from the start of one round to the next. A round that takes longer starts the next at once:
-        missed rounds are never banked up.
+        Time from the start of one round to the next. If a round takes longer, the next starts at
+        once; missed rounds aren't made up.
     clock : callable
-        The message timestamps; time.time, like the live source's DDS messages.
+        Gives the messages their time. time.time, the same as the live source's DDS messages.
     name : str
         The thread's name (shows in debuggers and thread dumps).
     """
@@ -54,8 +50,8 @@ class PeriodicPoller:
         return self
 
     def stop(self, timeout_s=2.0):
-        """Ask the thread to stop and wait for it, at most `timeout_s` (a round in progress may take
-        longer: the thread is a daemon, so it never keeps the program alive). Safe to call twice."""
+        """Stop the thread, waiting at most `timeout_s` for the current round. A longer round can't
+        keep the program running. Safe to call twice."""
         self._stop.set()
         if self._thread.is_alive():
             self._thread.join(timeout_s)

@@ -2,21 +2,19 @@
 
     run(source, [builder, recorder, dashboard], duration=10)
 
-Every consumer gets the same list of messages, in the order given, plus the
-source's clock at that moment. A consumer is any object with
+A consumer is any object with
 
-    add(messages, now)    called once per poll, messages oldest first (may be empty)
+    add(messages, now)    called once per poll: the new messages, oldest first (may be empty),
+                          and the source's clock
 
-(the Consumer protocol below; no base class to inherit). run() checks every
-consumer has it before starting the source, so a mistake fails at once, not
-after DDS or the server is already up.
+Consumers are called in the order given. Put one that others read first: checkup reads the
+snapshot builder, so the builder comes before it.
 
-`telemetry watch`, `telemetry replay`, `checkup` and `server` all run this loop; they differ only in the
-source and the consumers. Order matters when one consumer reads another
-(e.g. checkup reads the snapshot builder): put the one being read first.
+`telemetry watch`, `telemetry replay`, `checkup` and `server` all use this loop, each with its own
+source and consumers.
 
-Ctrl-C only sets a flag, checked between polls, so it can never land halfway
-through a consumer's work (a recorder writing a line); a second Ctrl-C stops at once.
+Ctrl-C stops the loop after the current poll, so a recording never ends in the middle of a line.
+A second Ctrl-C stops at once.
 """
 
 import signal
@@ -52,14 +50,13 @@ def check_consumers(consumers):
 def run(source, consumers, duration=None, poll_secs=POLL_SECS):
     """Poll `source` until `duration` seconds pass on its clock (None: forever), Ctrl-C, or it's done.
 
-    `duration` is measured on the source's clock (source.now()), not the wall
-    clock: the same thing for a live source, and "the first N seconds of the
-    recording" for a replay. `poll_secs` is the wall-clock time from one poll to
-    the next (0 for a replay that steps its own clock): the loop sleeps only for
-    what's left of it after the consumers' work, so a slow redraw doesn't stretch
-    every poll (and with it every warning's delay). If the work takes longer, the
-    next poll starts at once. Returns True if stopped by Ctrl-C. Raises TypeError, before
-    starting the source, if `consumers` isn't a list of Consumers (check_consumers()).
+    `duration` is in the source's time, so for a replay it means the first N seconds of the recording.
+
+    `poll_secs` is the time from the start of one poll to the next (0: don't wait). The consumers'
+    work counts as part of it; if that takes longer, the next poll starts at once.
+
+    Returns True if stopped by Ctrl-C. Raises TypeError before starting the source if `consumers`
+    isn't a list of Consumers.
     """
     consumers = check_consumers(consumers)
     stop = False

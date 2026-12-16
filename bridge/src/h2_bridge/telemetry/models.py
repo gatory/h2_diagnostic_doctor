@@ -1,17 +1,13 @@
-"""Data model for telemetry: which topics we read, and the messages they carry.
+"""The two things telemetry passes around: topics and messages.
 
-    TopicSpec   one topic we know how to read (name, SDK class, expected rate)
-    Message     one message received from a topic, as plain data
+    TopicSpec   one topic we can read: name, SDK class, expected rate
+    Message     one message from a topic, as plain data
 
-A Message is the same whether it came from the robot or a recording, so
-everything downstream (watch, the recorder, the dashboard server) works
-on either.
+A Message is the same from the robot or from a recording, so everything that uses one works on both.
 
-From the robot, a Message is lazy: it keeps the SDK object and converts it to
-plain data (msg_to_dict) only the first time something reads `.data`, then keeps
-the result. Most messages are never read (the snapshot only uses the newest per
-topic), so most are never converted: ~280 messages/s in, a few dozen converted.
-A recorder reads every one, so recording still converts all of them.
+A Message from the robot is converted to plain data (msg_to_dict) only when something first reads
+`.data`. About 280 arrive per second and the snapshot reads only the newest per topic, so most are
+never converted. The recorder reads every one.
 """
 
 from dataclasses import dataclass
@@ -21,11 +17,11 @@ from h2_bridge.utils.msg_to_dict import msg_to_dict
 
 @dataclass(frozen=True)
 class TopicSpec:
-    """One topic the bridge subscribes to. Frozen: this is fixed config, not state."""
+    """One topic the bridge subscribes to. Fixed settings, so it can't be changed."""
 
     name: str  # e.g. "rt/lf/lowstate"
     msg_type: type  # SDK message class that decodes it, e.g. LowState_
-    expected_hz: float | None  # rate measured on the Thor; None if not measured yet
+    expected_hz: float | None  # None: no expected rate
 
     @property
     def type_name(self):

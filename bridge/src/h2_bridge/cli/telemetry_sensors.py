@@ -3,9 +3,8 @@
     h2-doctor telemetry microphone            # a level bar, and a link to listen
     h2-doctor telemetry cameras               # each camera's numbers, and a link to look
 
-Neither is in the Snapshot, a recording or the dashboard's messages, and neither uses DDS. The
-microphone is a multicast stream (telemetry/microphone.py, listen_page.py); the cameras belong to the
-camera relay (bridge/camera_relay/), which also serves the pictures.
+These commands don't use DDS and save nothing. The microphone is a multicast stream, measured and played
+by telemetry/microphone/. The camera relay (bridge/camera_relay/) checks the cameras and serves the pictures.
 """
 
 import argparse
@@ -14,9 +13,11 @@ import time
 
 from h2_bridge.cli.common import positive
 from h2_bridge.constants import RELAY_URL
-from h2_bridge.telemetry.constants import (
-    CAMERA_CHECK_PAUSE_S, LISTEN_HOST, LISTEN_PORT, MIC_REDRAW_S, MIC_SILENT_S,
-)
+
+LISTEN_HOST, LISTEN_PORT = "127.0.0.1", 8091  # this computer only: the page has no login
+MIC_REDRAW_S = 0.1
+MIC_SILENT_S = 2.0  # then say it may be off
+CAMERA_CHECK_PAUSE_S = 1.0  # keep below the relay's LINGER_S (3 s), so the cameras stay open
 
 _MICROPHONE_EXAMPLES = f"""\
 examples:
@@ -98,8 +99,8 @@ def _cmd_microphone(args):
     from rich.console import Console
 
     from h2_bridge.robot.sensors import MIC_GROUP, MIC_PORT
-    from h2_bridge.telemetry.listen_page import ListenPage
-    from h2_bridge.telemetry.microphone import MicMeter
+    from h2_bridge.telemetry.microphone.listen_page import ListenPage
+    from h2_bridge.telemetry.microphone.sound_level import MicMeter
     from h2_bridge.utils.multicast import interface_ip, join_multicast
 
     err = Console(stderr=True)
@@ -167,10 +168,10 @@ def _cmd_cameras(args):
 
 
 def _check_cameras(camera_round, duration):
-    """Check the cameras and draw the result, again and again; yields each result (parts.cameras.Cameras).
+    """Check the cameras and draw the result, again and again; yields each result (parts_reader.cameras.Cameras).
     Always at least one check; none starts after `duration` seconds (None: forever)."""
     from h2_bridge.cli.telemetry_sensors_tables import cameras_table
-    from h2_bridge.parts.cameras import read_cameras
+    from h2_bridge.parts_reader.cameras import read_cameras
 
     started = time.monotonic()
     with _live("Checking the cameras...") as live:
