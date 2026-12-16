@@ -159,7 +159,8 @@ def _cmd_cameras(args):
     with contextlib.suppress(KeyboardInterrupt):
         for cameras in _check_cameras(CameraRound(args.relay, always_check=True), args.duration):
             pass
-    if cameras is None:  # stopped during the first check
+    if cameras is None:
+        err.print("[yellow]Stopped[/] before the first check was done.")
         return 1
     if not cameras.reachable:
         err.print("Start the camera relay, or give its address with --relay.")

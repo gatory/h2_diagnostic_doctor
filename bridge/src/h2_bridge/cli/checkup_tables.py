@@ -29,7 +29,7 @@ def report_table(report):
     for rule in report["rules"]:
         findings = rule["findings"]
         if rule["status"] == "no data":
-            detail = Text(_no_data_reason(rule["rule"]), style="dim")
+            detail = Text(_no_data_reason(rule["rule"], report["source"]["kind"]), style="dim")
         elif not findings:
             detail = Text(f"{rule['checked']} checked, all fine", style="dim")
         else:
@@ -55,5 +55,12 @@ def _when(finding):
     return f" [dim]({first:g}-{last:g} s)[/]" if last is not None and last - first >= 0.5 else f" [dim](at {first:g} s)[/]"
 
 
-def _no_data_reason(rule):
-    return {"dropped": "not known for a replay (only a live source can drop)"}.get(rule, "its topic sent nothing")
+def _no_data_reason(rule, kind):
+    """Why a rule had nothing to judge. `kind`: "live" or "replay"."""
+    if rule == "dropped":
+        return "not known for a replay (only a live source can drop)"
+    if rule == "cameras":
+        return "no camera data (only checked with --relay)" if kind == "live" else "no camera data in this recording"
+    if rule == "imu_agreement":
+        return "no IMU data, or AB mode (the waist's angles aren't known then)"
+    return "its topic sent nothing"

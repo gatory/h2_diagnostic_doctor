@@ -168,3 +168,9 @@ def test_cameras_without_a_relay(relay, capsys):
 def test_cameras_with_nothing_checked(relay):
     relay["cameras"] = {}
     assert cli(["telemetry", "cameras", "-t", "0.01"]) == 1
+
+
+def test_stopping_during_the_first_camera_check_says_so(relay, capsys):
+    relay["error"] = KeyboardInterrupt()
+    assert cli(["telemetry", "cameras"]) == 1
+    assert "Stopped" in capsys.readouterr().err
