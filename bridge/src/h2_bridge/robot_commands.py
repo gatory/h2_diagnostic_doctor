@@ -7,18 +7,18 @@
 
 The only place h2_bridge sends anything that changes the robot. Every command is
 named in COMMANDS, with the range of each argument; check() refuses anything else
-before it gets near the robot. All of them are in the harmless tier (CLAUDE.md):
-they change the speaker's volume or the light strip and never move the robot. The SDK's
+before it gets near the robot. All of them are harmless: they change the speaker's
+volume or the light strip and never move the robot. The SDK's
 AudioClient also carries TTS, PlayStream and the ASR call: it's created here and never handed out.
 
-Who may send them, and how they reach here, is control/'s job (the gateway is this module):
-a command key, one command at a time, each one logged.
+How they reach here is control/'s job: from any browser connected to `server live`,
+one command at a time, each one logged.
 Needs init_dds() first (it uses the SDK's DDS setup).
 """
 
 import time
 
-from h2_bridge.robot_queries import Answer
+from h2_bridge.robot_queries import BAD_ANSWER, Answer
 
 LIGHT_MAX = 255
 
@@ -79,7 +79,7 @@ class RobotCommands:
         try:
             code = self._send(name, args)
         except Exception:  # the SDK raises on bad JSON in an answer
-            code = 3106
+            code = BAD_ANSWER
         return Answer(name, code, None, time.monotonic() - start)
 
     def _send(self, name, args):

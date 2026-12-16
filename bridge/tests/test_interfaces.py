@@ -1,6 +1,6 @@
 """discovery/interfaces.py: a discovery scan sorted into topics, services and actions. Fake scans, no robot.
 
-The fake scan mirrors what the 2026-11-23 scan of the H2 holds: Unitree topics, a program's parameter
+The fake scan has the kinds of entries a scan of the H2 gives: Unitree topics, a program's parameter
 services, Unitree RPC services with and without a server, plain DDS topics; plus one action
 (the H2 has none, but the rules should find one).
 """

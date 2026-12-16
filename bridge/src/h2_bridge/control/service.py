@@ -1,4 +1,4 @@
-"""CommandService: the rules for a command that passed auth, the queue, and the thread that runs them.
+"""CommandService: the rules for a command, the queue, and the thread that runs them.
 
     service = CommandService(robot, queries, finish=desk_finish).start()
     service.take(request, reply)     # checks the args and queues it, or finishes it as refused
@@ -7,8 +7,8 @@
 
 Threads: take() runs on the server's thread, so it only checks and queues (never the RPC call:
 that can wait up to its timeout and would stall every browser's snapshots). The service's own
-thread makes the calls, one at a time, and in between asks the volume (a getter on the
-allowlist, every VOLUME_POLL_S).
+thread makes the calls, one at a time, and in between asks the volume (a query that only
+reads, every VOLUME_POLL_S).
 
 Every outcome goes to finish(request, reply, status, ...), which replies and logs (desk.py):
 the service decides, it never writes to a browser or a file itself.
@@ -19,7 +19,7 @@ import threading
 import time
 
 from h2_bridge.robot_commands import CommandError, check
-from h2_bridge.robot_queries import ERROR_NAMES, volume_of
+from h2_bridge.robot_queries import BAD_ANSWER, ERROR_NAMES, volume_of
 
 MAX_WAITING = 4  # commands queued at once; more are refused as busy (a slider sends on release, not per pixel)
 VOLUME_POLL_S = 2.0
@@ -72,7 +72,7 @@ class CommandService:
     # ------------------------------------------------------------ The server's thread
 
     def take(self, request, reply):
-        """A request auth let through: check its args and queue it, or finish it as refused. Never blocks."""
+        """One request: check its args and queue it, or finish it as refused. Never blocks."""
         try:
             args = check(request.name, request.args)
         except CommandError as e:
@@ -149,7 +149,7 @@ class CommandService:
         answer = self._queries.ask("volume")
         volume = volume_of(answer)
         with self._lock:
-            self._volume_code = answer.code if volume is not None or not answer.ok else 3106
+            self._volume_code = answer.code if volume is not None or not answer.ok else BAD_ANSWER
             if volume is not None:
                 self._volume = volume
                 self._volume_t = self._clock()

@@ -15,7 +15,10 @@ connected browser; on a replay every command is refused.
 import argparse
 
 from h2_bridge.cli.common import add_relay_option, open_recording, positive, say_poller_errors
-from h2_bridge.constants import SERVER_DEFAULTS
+
+DEFAULT_HOST = "0.0.0.0"  # every interface: the dashboard runs on another machine
+DEFAULT_PORT = 8765
+DEFAULT_RATE_HZ = 30.0
 
 _EXAMPLES = """\
 examples:
@@ -44,15 +47,15 @@ def register(commands):
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     server.add_argument(
-        "--host", default=SERVER_DEFAULTS["host"],
+        "--host", default=DEFAULT_HOST,
         help="address to listen on (default: %(default)s, every interface)",
     )
     server.add_argument(
-        "--port", type=int, default=SERVER_DEFAULTS["port"],
+        "--port", type=int, default=DEFAULT_PORT,
         help="port to listen on (default: %(default)s)",
     )
     server.add_argument(
-        "--rate", type=positive, default=SERVER_DEFAULTS["rate_hz"], metavar="HZ",
+        "--rate", type=positive, default=DEFAULT_RATE_HZ, metavar="HZ",
         help="snapshots sent per second (default: %(default)g)",
     )
     server_cmds = server.add_subparsers(dest="server_command", metavar="<command>", required=True)

@@ -1,7 +1,7 @@
 [project]
 name = "h2-bridge"
 version = "0.1.0"
-description = "Add your description here"
+description = "On-device bridge for the Unitree H2: discovery, telemetry, health checks and the dashboard's server"
 readme = "README.md"
 authors = [
     { name = "gatory", email = "kuandev06@gmail.com" }

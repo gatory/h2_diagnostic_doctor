@@ -1,10 +1,10 @@
-"""Conversions shared across the bridge.
+"""SDK message -> plain data.
 
     msg_to_dict(sdk_message)   # -> plain JSON-safe dicts/lists/numbers
 
 It runs on every message the live source receives (~280/s, tens of thousands of
-numbers), so it's written for speed (py-spy, 2026-12-02: one call per list item
-was half the bridge's CPU). Two shortcuts, same output as the plain recursive version:
+numbers), so it's written for speed: one call per list item took about half
+the bridge's CPU (docs/journal.md). Two shortcuts, same output as the plain recursive version:
 - a list of plain numbers is copied in one go instead of one call per item;
 - each message class's field names are looked up once and kept (_FIELDS).
 """

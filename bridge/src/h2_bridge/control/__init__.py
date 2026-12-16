@@ -2,9 +2,8 @@
 
     transport   server/ws_server.py receives a browser's text; requests.parse_command() turns
                 it into a Request, and Reply.to_json() is what goes back (to that browser only)
-    auth        none for now: any browser connected to `server live` may command (research robot,
-                harmless commands only). The command key is kept on branch feat/command_key;
-                an origin check and a rate limit would go in this layer too
+    auth        none: any browser connected to `server live` may command, since every command is
+                harmless. A login, an origin check or a rate limit would go in this layer
     service     service.CommandService: the args check, the queue (one at a time, MAX_WAITING),
                 its own thread for the RPC calls, the volume poll and what the Features tab shows
     repository  log.CommandLog (each command as a JSON line in outputs/commands/)

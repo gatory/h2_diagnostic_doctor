@@ -27,7 +27,7 @@ from h2_bridge.telemetry.constants import EXTENSION
 from h2_bridge.utils.sdk_type_lookup import lookup_type
 
 FORMAT_VERSION = 1
-COMPRESS_LEVEL = 6  # gzip; 9 costs 4x the CPU for ~9% smaller
+COMPRESS_LEVEL = 6  # gzip, 0 to 9: 6 is zlib's balance between speed and size
 
 _GZIP_MAGIC = b"\x1f\x8b"
 

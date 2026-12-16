@@ -3,8 +3,7 @@
     source = FakeSource(duration=10)                       # a healthy robot for 10 s
     source = FakeSource(duration=10, tweak=nan_elbow)      # ... with a fault injected
 
-Messages have the same shape msg_to_dict() gives for the real SDK messages
-(checked against the 2026-11-26 recordings), with a little noise on every
+Messages have the same shape msg_to_dict() gives for the real SDK messages, with a little noise on every
 joint so a healthy robot never looks frozen. `tweak(topic, t, data)` may edit
 `data` in place, or return False to drop that message (a topic going quiet).
 """

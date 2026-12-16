@@ -11,7 +11,8 @@ def fix_request_future_remove():
 
     The SDK's Remove checks `if id in self.__data`: Python's built-in id(), never a key, so nothing is
     ever removed. Every request that times out keeps its future forever (~1.5 KB each): asking
-    fsm_id once a second in development mode, where nothing answers, grows ~130 MB a day.
+    fsm_id once a second in development mode, where nothing answers, grows ~130 MB a day
+    (docs/robot_findings.md).
 
     Returns
     -------

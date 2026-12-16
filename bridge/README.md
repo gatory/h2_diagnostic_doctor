@@ -34,7 +34,7 @@ These go **before** the group name, e.g. `h2-doctor --iface eth0 discovery`.
 | `--domain N`    | `0`     | DDS domain ID              |
 | `--version`     |         | Print the version and exit |
 
-Defaults live in `DDS_DEFAULTS` in `src/h2_bridge/constants.py`. Edit that file to change them permanently.
+The defaults are at the top of `src/h2_bridge/cli/root_parser.py`. Edit them there to change them permanently.
 
 ### `discovery`: every input the robot has
 
@@ -200,7 +200,7 @@ uv run h2-doctor server replay FILE -s 4             # a given recording, 4x fas
 uv run h2-doctor server --port 9000 --rate 10 live   # server options go before live/replay
 ```
 
-It runs the same poll loop as `watch`, with the snapshot builder, checkup and a publisher, and sends each connected browser one complete message per poll: the whole `Snapshot` (including `fsm`, the robot's FSM state, which drives the dashboard's gear row) plus checkup's verdicts (`src/h2_bridge/server/messages.py` is the format; `dashboard/src/bridge/protocol.ts` mirrors it). It polls at `--rate` (30 Hz by default, `SERVER_DEFAULTS` in `constants.py`), not the usual 4 Hz, so the 3D robot moves smoothly. A slow browser gets the newest message, never a queue, and one that connects late gets it at once. Browsers can also send commands (the Features tab's volume and light strip), from any connected browser (no command key for now; it's kept on branch `feat/command_key`), handled by `control/`. With `--relay [URL]` it also asks the camera relay how the cameras are, for checkup's camera rule. On the Thor it runs at boot as a systemd service: `docs/deploy.md`.
+It runs the same poll loop as `watch`, with the snapshot builder, checkup and a publisher, and sends each connected browser one complete message per poll: the whole `Snapshot` (including `fsm`, the robot's FSM state, which drives the dashboard's gear row) plus checkup's verdicts (`src/h2_bridge/server/messages.py` is the format; `dashboard/src/bridge/protocol.ts` mirrors it). It polls at `--rate` (30 Hz by default), not the usual 4 Hz, so the 3D robot moves smoothly. A slow browser gets the newest message, never a queue, and one that connects late gets it at once. Browsers can also send commands (the Features tab's volume and light strip), from any connected browser (no command key for now; it's kept on branch `feat/command_key`), handled by `control/`. With `--relay [URL]` it also asks the camera relay how the cameras are, for checkup's camera rule. On the Thor it runs at boot as a systemd service: `docs/deploy.md`.
 
 ### `motion_tests/`: scripts that move the robot
 
@@ -332,7 +332,7 @@ src/h2_bridge/
                     #   multicast.py = receive a UDP multicast stream (the microphone)
                     #   output_paths.py = paths for saved files (outputs/<group>/<date>/...)
                     #   sdk_type_lookup.py = DDS type name -> SDK class (lookup_type)
-  constants.py      # defaults (DDS_DEFAULTS, SERVER_DEFAULTS, RELAY_URL) and paths (BRIDGE_ROOT, OUTPUT_DIR)
+  constants.py      # fixed values that more than one part of the bridge uses (RELAY_URL)
 ```
 
 To add a group, create `cli/<group>_commands.py` with a `register(commands)` function and call it from `build_parser()` in `cli/root_parser.py`.

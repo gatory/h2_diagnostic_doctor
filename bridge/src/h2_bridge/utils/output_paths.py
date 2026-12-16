@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from h2_bridge.constants import OUTPUT_DIR
+OUTPUT_DIR = Path(__file__).resolve().parents[3] / "outputs"  # bridge/outputs/
 
 # Name Format Check: letters, digits, "-", "_" and "." only, not starting with ".".
 _NAME_PATTERN = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*")

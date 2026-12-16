@@ -13,8 +13,10 @@ import sys
 
 from h2_bridge import __version__
 from h2_bridge.cli import checkup_commands, discovery_commands, server_commands, telemetry_commands
-from h2_bridge.constants import DDS_DEFAULTS
 from h2_bridge.dds_setup import DDSError
+
+DEFAULT_INTERFACE = "eth10"  # the Thor's network port to the robot
+DEFAULT_DOMAIN_ID = 0
 
 
 def build_parser():
@@ -23,14 +25,13 @@ def build_parser():
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
 
     # Global options: shared by every command, given before the group name.
-    # dest= keeps the flags short to type but stores them under the
-    # DDS_DEFAULTS key names, so handlers read args.interface / args.domain_id.
+    # dest= keeps the flags short to type; handlers read args.interface / args.domain_id.
     parser.add_argument(
-        "--iface", dest="interface", default=DDS_DEFAULTS["interface"],
+        "--iface", dest="interface", default=DEFAULT_INTERFACE,
         help="Network interface for DDS (default: %(default)s)",
     )
     parser.add_argument(
-        "--domain", dest="domain_id", type=int, default=DDS_DEFAULTS["domain_id"],
+        "--domain", dest="domain_id", type=int, default=DEFAULT_DOMAIN_ID,
         help="DDS domain ID (default: %(default)s)",
     )
 

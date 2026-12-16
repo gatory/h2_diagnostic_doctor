@@ -7,7 +7,7 @@
 
 Source: Unitree's H2 SDK docs, "Remote Control Data" (last updated 2026-05-29):
 xRockerBtnDataStruct, read from rt/lowstate's 40-byte wireless_remote. Checked
-against our 2026-11-26 recordings: see docs/robot_findings.md.
+against recordings of the robot: docs/robot_findings.md.
 
 Layout (little-endian):
     bytes 0-1    head: 0x55 0x51 while a controller is connected; all zeros otherwise (observed)
@@ -35,7 +35,7 @@ class Remote:
     lx: float  # left stick x
     rx: float  # right stick x
     ry: float  # right stick y
-    l2: float  # L2 as an axis (reads 0.0 on our robot even with L2 held: the L2 button bit is set)
+    l2: float  # L2 as an axis (reads 0.0 on the robot even with L2 held: the L2 button bit is set)
     ly: float  # left stick y
 
 

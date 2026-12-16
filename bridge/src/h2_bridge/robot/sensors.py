@@ -31,7 +31,6 @@ MIC_GROUP, MIC_PORT = "239.168.123.161", 5555
 MIC_SAMPLE_RATE = 16000
 MIC_SAMPLE_BYTES = 2  # 16-bit
 MIC_CHANNELS = 1
-MIC_PACKET_BYTES = 5120
 
 # ---------------------------------------------------------------- Cameras (docs/cameras.md)
 # The Thor's video devices (GMSL2 board, 4 ports). The wrist cameras are on PC2, seen only through the relay.

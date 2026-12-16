@@ -1,5 +1,5 @@
 """discovery/catalog.py: the robot's inputs by kind (robot/inputs.py), checked against one scan.
-Fake probe results shaped like the 2026-12-11 robot scans, no robot."""
+Fake probe results shaped like a scan of the robot, no robot needed."""
 
 from argparse import Namespace
 

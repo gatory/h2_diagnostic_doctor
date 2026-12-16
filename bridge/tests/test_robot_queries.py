@@ -76,7 +76,7 @@ def test_fsm_names_come_from_the_available_list():
 def test_gears_match_the_remote_walkthrough():
     from h2_bridge.robot.fsm import GEAR_LABELS, GEARS, gear_of
 
-    # 2026-11-27, `discovery modes --map` on the H2 (each gear set with the remote, the FSM id read)
+    # the ids measured on the H2 (docs/robot_findings.md)
     assert [fsm_id for fsm_id, _ in GEARS.values()] == [0, 1, 4, 601, 703]
     assert list(GEAR_LABELS) == list(GEARS)
     assert gear_of(4) == "ready" and gear_of(703) == "walk2"

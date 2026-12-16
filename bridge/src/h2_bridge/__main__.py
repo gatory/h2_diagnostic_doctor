@@ -1,8 +1,7 @@
 """Main entry point for the h2 doctor command line interface.
 
 Example Usage:
-    $ h2-doctor --iface eth10 --domain 0 discovery list
-    
+    $ h2-doctor --iface eth10 --domain 0 telemetry watch
 """
 
 import sys

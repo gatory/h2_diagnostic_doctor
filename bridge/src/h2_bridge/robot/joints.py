@@ -1,7 +1,6 @@
 """Joint facts: which motor_state slot is which joint, and its limits.
 
     BODY_JOINTS       LowState_.motor_state slot -> (name, min rad, max rad)
-    NUM_BODY_JOINTS   how many body slots carry data (31 of 35)
     HAND_JOINTS       HandState_.motor_state slot -> (name, min rad, max rad, position only?)
 
 Plain data, no imports from telemetry: telemetry, checkup and server all read it.
@@ -13,12 +12,8 @@ from math import radians
 # ---------------------------------------------------------------- Body (rt/lf/lowstate)
 # Row i is LowState_.motor_state[i]. LowState_ has 35 slots; only 0..30 are used.
 #
-# HIP_ROLL note: both hip roll limits are measured, not the spec's. Each leg was pushed
-# by hand to each hard stop and held ~5 s, in damping mode
-# (outputs/telemetry/2026-11-27/LR_hips_091601_eth10):
-#   inner (L min, R max): L -0.5898, R +0.5905; spec 0.467441, ~0.12 rad short of the real stop.
-#   outer (L max, R min): L +2.081,  R -2.076;  spec 2.1688605, ~0.09 rad past the real stop.
-# The two sides mirror each other, so both use the farther of the pair (0.5905, 2.081).
+# HIP_ROLL note: both hip roll limits are measured, not the spec's (0.467441 and 2.1688605):
+# docs/robot_findings.md, "Hip roll limits".
 BODY_JOINTS = [
     # name               min (rad)        max (rad)        slot
     ("L_hip_pitch",      -2.4525975,      2.7754225),      # 0
@@ -58,7 +53,6 @@ BODY_JOINTS = [
     ("head_pitch",       -0.5236,         0.83775),        # 29
     ("head_yaw",         -1.7453,         1.7453),         # 30
 ]
-NUM_BODY_JOINTS = len(BODY_JOINTS)  # 31
 
 # Body slots driven by a parallel mechanism (two motors via rods): the ankles' roll
 # and pitch, and the waist's roll and pitch. Unitree's H2 SDK docs ("Basic Services

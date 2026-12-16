@@ -95,7 +95,7 @@ def _fake_sys(tmp_path, devices):
     return str(sys_dir)
 
 
-# The Thor on 2026-12-11 (ls /sys/class/video4linux): one capture driver numbers cameras and parts together.
+# Like the Thor's /sys/class/video4linux (docs/cameras.md): one capture driver numbers cameras and parts together.
 THOR_SYS = {
     "v4l-subdev0": ("nvcsi--4", 1, "tegra-nvcsi"),
     "v4l-subdev4": ("sgx-raw 3-0020", 5, "sgx-raw"),

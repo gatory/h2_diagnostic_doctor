@@ -10,8 +10,8 @@ The SDK's MotionSwitcherClient, LocoClient and AudioClient carry both getters an
 commands (SelectMode, ReleaseMode, SetFsmId, Move, SetVolume...). This module creates
 them for asking and never hands them out (robot_commands.py makes its own AudioClient
 for the few allowed setters): the only calls reachable
-through it are the getters in QUERIES, each checked in the SDK to only read
-(the allowlist in CLAUDE.md). Add one only after reading its SDK code.
+through it are the getters in QUERIES, each checked in the SDK to only read.
+Add one only after reading its SDK code.
 
 A call sends one request on rt/api/<service>/request and waits for the answer
 on .../response (up to `timeout_s`). Ask about once a second at most, never per poll.
@@ -22,7 +22,7 @@ import time
 from dataclasses import dataclass
 
 # name -> (service, SDK method, what it tells). All checked in unitree_sdk2py to be getters.
-# GetPhase is on the allowlist too, but the SDK marks it deprecated, so it isn't asked.
+# GetPhase only reads too, but the SDK marks it deprecated, so it isn't asked.
 QUERIES = {
     "motion_mode": ("motion_switcher", "CheckMode", "which controller has the robot (Unitree's mode name)"),
     "fsm_id": ("loco", "GetFsmId", "the locomotion state machine's current state id"),
@@ -65,6 +65,8 @@ ERROR_NAMES = {
 # ("sport") not running, e.g. in development mode. 3104 instead: it's listening but didn't answer.
 NO_SERVICE = 3102
 
+BAD_ANSWER = 3106  # an answer came, but it couldn't be read
+
 
 @dataclass(frozen=True)
 class Answer:
@@ -86,7 +88,7 @@ class Answer:
 
 
 class RobotQueries:
-    """The allowlisted getters, and nothing else. Create it after init_dds()."""
+    """The getters in QUERIES, and nothing else. Create it after init_dds()."""
 
     def __init__(self, timeout_s=1.0, clients=None, services=SERVICES):
         """clients: {service: client}, for tests; by default the SDK's own clients, one per name in
@@ -106,7 +108,7 @@ class RobotQueries:
         try:
             result = getattr(self.__clients[service], method)()
         except Exception:  # the SDK raises on bad JSON in an answer
-            return Answer(name, 3106, None, time.monotonic() - start)
+            return Answer(name, BAD_ANSWER, None, time.monotonic() - start)
         seconds = time.monotonic() - start
         code, rest = result[0], result[1:]
         if code != 0:
