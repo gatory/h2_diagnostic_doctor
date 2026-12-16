@@ -8,7 +8,7 @@ anything to the robot. A browser shows a stream with a plain
     GET  /wrist/0, /wrist/1   wrist cameras, left / right (/dev/video0 and /dev/video2 on PC2, via SSH)
     GET  /                    test page with all four
     GET  /cameras             JSON: the cameras and how many are watching each
-    POST /check               health check: opens each camera ~2 s, answers with the numbers
+    POST /check               health check: opens each camera ~3 s, answers with the numbers
     GET  /health              the last check's numbers, plus live numbers for cameras being watched;
                               never opens a camera
 
@@ -44,7 +44,8 @@ STALL_S = 5.0        # a running capture that sends no picture this long is stuc
 LINGER_S = 3.0       # keep a capture this long after its last viewer leaves (quick off/on is free)
 STOP_WAIT_S = 3.0    # after SIGINT, wait this long before killing
 SEND_TIMEOUT_S = 10.0  # a viewer that takes no data this long is dropped (vanished browser)
-CHECK_S = 2.0        # a health check counts pictures this long, after the first one
+SETTLE_S = 1.0       # a health check waits this long after the first picture: extra ones arrive in a burst at the start
+CHECK_S = 2.0        # ... then counts pictures this long
 FPS_WINDOW_S = 2.0   # live frame rate: over this window
 FROZEN_N = 5         # this many identical pictures in a row = frozen (a live sensor always has noise)
 
@@ -383,8 +384,8 @@ class Cameras:
         return (lambda: head_command(index)) if kind == "head" else (lambda: wrist_command(index, pc2))
 
     def check(self) -> dict:
-        """Open every camera (sharing it if someone is watching), count pictures for CHECK_S after
-        the first one, and keep the result for /health. The cameras are checked at the same time."""
+        """Open every camera (sharing it if someone is watching), let it settle for SETTLE_S, count
+        pictures for CHECK_S, and keep the result for /health. The cameras are checked at the same time."""
         with self._check_lock:
             results = {}
 
@@ -399,6 +400,7 @@ class Cameras:
                         numbers["ok"] = False
                         numbers["error"] = cam.error or "no picture"
                     else:
+                        time.sleep(SETTLE_S)
                         since = time.time()
                         time.sleep(CHECK_S)
                         numbers = cam.numbers(since)

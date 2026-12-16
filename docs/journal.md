@@ -299,6 +299,21 @@ checkup's verdicts would have needed our own extension, so on 2026-12-04 we kept
 - **Fix:** build it with `-DCMAKE_INSTALL_LIBDIR=lib`.
 - **Lesson:** test setup steps in an empty folder. The computer they were written on already has everything.
 
+### The cameras looked faster than they are
+
+*2026-12-16*
+
+- **Problem:** the camera check said the head cameras send 34.5 pictures per second. We ask them for 30, and other
+  runs the same day said exactly 30.0.
+- **What we tried:** we wondered if 35 was simply the cameras' normal rate. Then we ran the check on fake cameras
+  that make exactly 30, and it said 34 to 36 for those too. So the check was wrong, not the cameras.
+- **Cause:** a camera sends some extra pictures in a burst when it starts, and the check counted them. On the robot,
+  two checks in a row showed it: 34.0 just after the start, then 30.0 with the cameras already running.
+- **Fix:** the camera relay waits 1 second after the first picture before it starts counting (`SETTLE_S` in
+  `bridge/camera_relay/relay.py`).
+- **Lesson:** when a number looks odd, measure something whose answer you already know. And don't measure a rate
+  while the thing is still starting up.
+
 ## Why it's built this way
 
 For choices that look odd until you know the reason. Say what it looks like, why it's like that, and what would

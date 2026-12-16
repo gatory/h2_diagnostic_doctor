@@ -139,7 +139,7 @@ One eye on a laptop: `gst-launch-1.0 tcpclientsrc host=172.16.68.113 port=5000 !
 
 ### Seen by `h2-doctor discovery --cameras` (2026-12-11)
 
-- **Relay** (`relay.py --check` running): head/0 and head/1 640x496 at ~34 fps, wrist/0 and wrist/1 640x480 at 14.5 fps, all ok.
+- **Relay** (`relay.py --check` running): head/0 and head/1 640x496 at ~34 fps, wrist/0 and wrist/1 640x480 at 14.5 fps, all ok. (34 was a measuring error: a camera sends extra pictures in a burst when it starts. Measured again on 2026-12-16 with the cameras already running: 30.0 and 15.0. The check now waits `SETTLE_S`, 1 s, before counting.)
 - **Thor's video devices** appear only after the bring-up (none at all before it). One capture driver (`tegra-camrtc-capture-vi`) numbers the cameras and their parts (`v4l-subdev*`: CSI, sensor) together, so `/sys/class/video4linux/videoN/index` is 0, 6, 8 and 10 for video0 to video3. Index > 0 means "metadata node" only for USB cameras (`uvcvideo`), and the probe skips it only there.
 
 ## Wrist cameras (PC2)
@@ -162,12 +162,12 @@ ffplay -fflags nobuffer -flags low_delay -framedrop \
 **Goal:** a broken, missing or stuck camera shows up in the preflight and the Checkup tab like any other fault, without the bridge ever touching video.
 
 **Terms**
-- **Health check:** the relay opens each camera for about 2 s, counts the pictures and looks at them, then closes it again.
+- **Health check:** the relay opens each camera for about 3 s, counts the pictures and looks at them, then closes it again.
 - **Pseudo-topic:** a message the bridge makes itself and puts in the same inbox as the robot's messages, like the FSM poller's `h2doctor/fsm`. It is recorded and replayed like the rest, and is not in `CORE_TOPICS` (so the topic-rate rule ignores it).
 
 ### 1. Relay: measure (`bridge/camera_relay/relay.py`)
 
-- **`POST /check`:** runs a health check and answers with the result. Each camera that nobody is watching is opened for `CHECK_S` (2 s after its first picture; at most 8 s to get one). The head eyes run at the same time, and so do the two wrists. A camera someone is watching is not opened again: its numbers come from the live stream.
+- **`POST /check`:** runs a health check and answers with the result. Each camera that nobody is watching is opened for `SETTLE_S` + `CHECK_S` (3 s after its first picture; at most 8 s to get one). The head eyes run at the same time, and so do the two wrists. A camera someone is watching is not opened again: its numbers come from the live stream.
 - **`GET /health`:** answers at once with the last check's result, plus live numbers for cameras being watched. Never opens a camera.
 - **Per camera:**
 

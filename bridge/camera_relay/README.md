@@ -8,7 +8,7 @@ The H2's cameras as MJPEG over HTTP, for the dashboard's floating camera window,
 | `/wrist/0`, `/wrist/1` | wrist cameras (PC2 `/dev/video0`, `/dev/video2`), 640 x 480 @ 15 | `ffmpeg` on PC2 over SSH (copies the camera's own JPEGs) |
 | `/` | test page with all four | |
 | `/cameras` | JSON: the cameras and how many viewers each has | |
-| `POST /check` | health check: opens each camera for about 2 s (sharing it if someone watches) and answers with the numbers below; the four run at the same time | |
+| `POST /check` | health check: opens each camera for about 3 s (sharing it if someone watches) and answers with the numbers below; the four run at the same time | |
 | `/health` | the last check's numbers, or live ones for a camera being watched; never opens a camera | |
 
 - **Shared:** one capture per camera, however many viewers. Each viewer gets the newest pictures (a slow one skips pictures instead of falling behind). So the dashboard, head tracking and the camera check can all use the left eye at once.

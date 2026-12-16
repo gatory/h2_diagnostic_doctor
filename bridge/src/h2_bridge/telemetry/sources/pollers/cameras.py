@@ -8,7 +8,7 @@ The relay (bridge/camera_relay/relay.py) is a separate program that runs the cam
 them. This only asks for its numbers, never for video:
 
     1. POST /check, each round until the relay answers once. The relay opens every camera for about
-       2 s and counts its pictures.
+       3 s and counts its pictures.
     2. Then GET /health: the numbers from that check, or live ones for a camera someone is watching.
        This doesn't open any camera.
 
