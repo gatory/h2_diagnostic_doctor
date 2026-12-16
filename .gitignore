@@ -79,5 +79,8 @@ bridge/outputs/
 
 temp/
 
+# Downloaded by features/socialize/get_models.sh
+bridge/features/socialize/models/
+
 # Local convenience: the camera relay with this computer's webcam as head/0 (not for the robot)
 bridge/camera_relay/webcam_relay.py
