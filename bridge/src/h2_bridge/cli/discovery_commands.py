@@ -47,11 +47,11 @@ default: the robot's inputs by sense (the catalog: --catalog); the flags pick li
   --actions            one row per action                                            (DDS)
   --getters            the getters in detail, under their service: answered?, time, answer (~2-9 s)
   --modes              the modes (FSM states) the robot lists: id, name, gear, the current one (getters)
+  --cameras            the camera relay's cameras + the Thor's video devices      (relay /health, /sys)
+  --microphones        the microphone stream: packets counted ~2 s, no audio kept    (UDP multicast)
 
 A service is a program that answers requests (/api/sport); a getter is one read-only call
 inside it (GetFsmId). Only the allowlisted getters are asked (robot_queries.QUERIES), never commands.
-  --cameras            the camera relay's cameras + the Thor's video devices      (relay /health, /sys)
-  --microphones        the microphone stream: packets counted ~2 s, no audio kept    (UDP multicast)
 
 examples:
   h2-doctor discovery                             listen 10 s, show the inputs by sense
@@ -246,17 +246,10 @@ def _cmd_scan(args):
 
 
 def _cmd_show(args):
-    """Handler for `h2-doctor discovery show`.
-
-    Picks a saved scan (newest, or newest matching `name`), prints a one-line
-    summary of the run, then --participants, --endpoints TOPIC (DDS only), or the
-    lists (all, or the ones picked with the list flags). --list lists the files instead.
-    """
+    """Handler for `h2-doctor discovery show [NAME] [list flags | --all | -p | -e TOPIC | -l]`."""
     from rich.console import Console
 
-    from h2_bridge.discovery.interfaces import list_interfaces
     from h2_bridge.discovery.scan_files import load_scan
-    from h2_bridge.discovery.interfaces import group_by_topic
     from h2_bridge.utils.output_paths import find_outputs
 
     out = Console()
@@ -266,59 +259,74 @@ def _cmd_show(args):
     if not files:
         err.print("[bold red]No saved scans.[/] Save one with `discovery --save`.")
         return 1
-
     if args.list:
         out.print(discovery_tables.saved_table(files))
         return 0
 
-    if args.name:
-        # Match the <name> part, or the whole file name without ".json".
-        matches = [f for f in files if args.name in (f.name, f.path.stem)]
-        if not matches:
-            names = ", ".join(sorted({f.name for f in files}))
-            err.print(f"[bold red]No scan named {args.name!r}.[/] Saved names: {names}")
-            return 1
-        chosen = matches[0]  # newest with that name
-    else:
-        chosen = files[0]  # newest overall
-
+    chosen = _choose_scan(err, files, args.name)
+    if chosen is None:
+        return 1
     try:
         scan = load_scan(chosen.path)
     except ValueError as e:
         err.print(f"[bold red]{e}[/]")
         return 1
+    out.print(_summary_line(chosen.path.name, scan))
 
-    snapshot = scan.dds
-    dds = (f"DDS {scan.duration_s:g}s: {len(snapshot.participants)} participants, "
-           f"{len(snapshot.endpoints)} endpoints; " if snapshot else "")
-    out.print(
-        f"[bold]{chosen.path.name}[/]  taken {scan.taken_at} on {scan.host}, "
-        f"{scan.interface} (domain {scan.domain_id}): {dds}"
-        f"probes: {', '.join(scan.results) or 'none'}" + (f" (failed: {', '.join(scan.errors)})" if scan.errors else "")
-    )
-
-    if (args.participants or args.endpoints) and snapshot is None:
+    if not (args.participants or args.endpoints):
+        _print_lists(out, err, args, scan)
+        return 0
+    if scan.dds is None:
         err.print("[bold red]This scan has no DDS part.[/]")
         return 1
-
     if args.participants:
-        out.print(discovery_tables.participants_table(snapshot))
+        out.print(discovery_tables.participants_table(scan.dds))
         return 0
+    return _print_endpoints(out, err, scan.dds, args.endpoints)
 
-    if args.endpoints:
-        topics = group_by_topic(snapshot)  # by DDS name
-        dds_name = "rt" + args.endpoints if args.endpoints.startswith("/") else args.endpoints  # short name -> DDS
-        if dds_name not in topics:
-            import difflib
 
-            short = args.endpoints.startswith("/")
-            names = [t.name for t in list_interfaces(snapshot).topics] if short else list(topics)  # in the form typed
-            close = difflib.get_close_matches(args.endpoints, names, n=5, cutoff=0.5)
-            hint = f" Did you mean: {', '.join(close)}?" if close else ""
-            err.print(f"[bold red]No topic {args.endpoints!r} in this scan.[/]{hint}")
-            return 1
-        out.print(discovery_tables.endpoints_table(dds_name, topics[dds_name], snapshot))
-        return 0
+def _choose_scan(err, files, name):
+    """The newest of `files` (newest first) called `name`, or the newest of all without one;
+    None (after saying so) if there's no such scan. `name` may also be a whole file name without ".json"."""
+    if name is None:
+        return files[0]
+    for file in files:
+        if name in (file.name, file.path.stem):
+            return file
+    saved_names = ", ".join(sorted({f.name for f in files}))
+    err.print(f"[bold red]No scan named {name!r}.[/] Saved names: {saved_names}")
+    return None
 
-    _print_lists(out, err, args, scan)
+
+def _summary_line(file_name, scan):
+    """When and where the scan was taken, and which probes ran or failed."""
+    dds = (f"DDS {scan.duration_s:g}s: {len(scan.dds.participants)} participants, "
+           f"{len(scan.dds.endpoints)} endpoints; " if scan.dds else "")
+    failed = f" (failed: {', '.join(scan.errors)})" if scan.errors else ""
+    return (f"[bold]{file_name}[/]  taken {scan.taken_at} on {scan.host}, "
+            f"{scan.interface} (domain {scan.domain_id}): {dds}"
+            f"probes: {', '.join(scan.results) or 'none'}{failed}")
+
+
+def _print_endpoints(out, err, snapshot, topic):
+    """Who writes and reads `topic` ("/lowcmd" or "rt/lowcmd"). Returns the exit code."""
+    from h2_bridge.discovery.interfaces import group_by_topic
+
+    topics = group_by_topic(snapshot)  # by DDS name
+    dds_name = "rt" + topic if topic.startswith("/") else topic
+    if dds_name not in topics:
+        err.print(f"[bold red]No topic {topic!r} in this scan.[/]{_did_you_mean(topic, snapshot, topics)}")
+        return 1
+    out.print(discovery_tables.endpoints_table(dds_name, topics[dds_name], snapshot))
     return 0
+
+
+def _did_you_mean(topic, snapshot, dds_names):
+    """The " Did you mean: ...?" hint: the closest topic names, short or DDS, whichever form was typed; "" if none is close."""
+    import difflib
+
+    from h2_bridge.discovery.interfaces import list_interfaces
+
+    names = [t.name for t in list_interfaces(snapshot).topics] if topic.startswith("/") else list(dds_names)
+    close = difflib.get_close_matches(topic, names, n=5, cutoff=0.5)
+    return f" Did you mean: {', '.join(close)}?" if close else ""
