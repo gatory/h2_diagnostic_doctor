@@ -8,8 +8,8 @@
     snap.topics["rt/lf/lowstate"].hz       # 20.1
     snap.fsm.gear                          # "ready"
     snap.remote.buttons                    # ("L1",) while L1 is held
-    snap.cameras.cameras[0].fps            # 30.0 (live, with --relay)
-    snap.microphone.level                  # -35.2 dBFS (live, with --microphone)
+    snap.cameras.cameras[0].fps            # 30.0
+    snap.microphone.level                  # -35.2 (dBFS)
 
 The readers in h2_bridge.parts_reader turn raw messages into these values, so the terminal dashboard,
 checkup and the server all use the same ones. A Snapshot has only the newest message per topic, and
@@ -68,8 +68,8 @@ class Snapshot:
     board: Board | None
     fsm: Fsm | None  # None before the first FSM message (or in a recording without any)
     remote: Remote | None  # the hand-held controller, from rt/lf/lowstate; None before its first message
-    cameras: Cameras | None  # the camera relay's numbers (live with a relay address); None before / without
-    microphone: Microphone | None  # how loud the microphone is (live with --microphone); None before / without
+    cameras: Cameras | None  # the camera relay's numbers; None before the first, or if not asked for
+    microphone: Microphone | None  # how loud the microphone is; None before the first, or if not asked for
     bad: frozenset  # topics whose newest message has an unexpected shape
 
     @property

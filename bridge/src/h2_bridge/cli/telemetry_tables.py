@@ -1,15 +1,14 @@
-"""The live dashboard for `h2-doctor telemetry watch` and `replay`: every core topic on one screen.
+"""The live dashboard for `h2-doctor telemetry watch` and `replay`: the robot's data on one screen.
 
     dashboard(snapshot, checkup)   -> one rich renderable, redrawn each poll
                                      (telemetry.snapshot.Snapshot, checkup.engine.Checkup or None)
 
 Layout (about 190 x 46 to show the warnings' full messages; narrower, they get cut short):
 
-    ┌ Topics (row per topic) ┬ Battery ─────┬ Main board ┐
+    ┌ Topics (row per topic) ┬ Battery ─────┬ Main board ┬ Cameras ┐
+    │                        │              ├ Microphone │         │
     ├ Body joints (31) ──────┼ Hands: joint x left │ right ┬ Warnings ┐
     │                        ├ IMUs: pelvis · torso · hands ┤ (checkup) │
-
-With --microphone, one more line under these shows how loud the microphone is.
 
 Every panel is as wide as its content, so values sit next to their labels. The
 Warnings panel takes the width that's left.
@@ -34,9 +33,9 @@ from rich.panel import Panel
 from rich.table import Table
 
 from h2_bridge.checkup.models import Status
-from h2_bridge.cli.telemetry_sensors_tables import microphone_line
+from h2_bridge.cli.telemetry_sensors_tables import level_bar
 from h2_bridge.robot import joints, sensors
-from h2_bridge.telemetry.constants import BATTERY, HANDS, LOWSTATE, MAIN_BOARD
+from h2_bridge.telemetry.constants import BATTERY, CAMERA_TOPIC, HANDS, LOWSTATE, MAIN_BOARD, MIC_TOPIC
 
 # Text styles (see the module docstring). Values have no style: plain text.
 HEADER = "bold cyan"  # column titles
@@ -54,16 +53,26 @@ _MAX_WARNINGS = 30
 
 FSM_STALE_S = 3.0  # older = unknown; same value in the dashboard's FSMStateBlock.tsx
 
+_MIC_BAR_WIDTH = 30
+
 _WAITING = f"[{DIM}]waiting for data...[/]"
 
 
 def dashboard(snap, checkup=None):
     """The whole screen for one Snapshot; `checkup` (the engine, run on the same snapshots) gives the verdicts."""
     # Grids without expand or ratios: each column is as wide as its widest panel.
+    board = Table.grid()  # one column: both panels get the same width
+    board.add_row(_safe(_board_panel, "Main board", snap.board, MAIN_BOARD in snap.bad))
+    board.add_row(_microphone_panel(snap.microphone, MIC_TOPIC in snap.bad))
+
     top = Table.grid(padding=(0, 1))
+    for _ in range(3):
+        top.add_column(no_wrap=True)  # in a narrow terminal only the cameras get cut
+    top.add_column()
     top.add_row(_topics_panel(snap, checkup),
                 _safe(_battery_panel, "Battery", snap.battery, BATTERY in snap.bad),
-                _safe(_board_panel, "Main board", snap.board, MAIN_BOARD in snap.bad))
+                board,
+                _cameras_panel(snap.cameras, CAMERA_TOPIC in snap.bad, checkup))
 
     right = Table.grid()  # one column: the hands and IMUs panels get the same width
     right.add_row(_hands_panel(snap))
@@ -79,8 +88,6 @@ def dashboard(snap, checkup=None):
     # the hands and IMUs don't jump sideways when the first message arrives.
     middle.add_row(_body_panel(snap.body, LOWSTATE in snap.bad, snap.fsm), right, _warnings_panel(checkup))
 
-    if snap.microphone is not None:  # only with --microphone
-        return Group(top, middle, microphone_line(snap.microphone))
     return Group(top, middle)
 
 
@@ -300,6 +307,54 @@ def _board_panel(board):
     table.add_row("value", " ".join(_num(v, 2) for v in board.value) + _unit(" ?"))
     return Panel(table, title="Main board", title_align="left",
                  subtitle=_legend("which part each temp is: unknown"), subtitle_align="left")
+
+
+def _microphone_panel(microphone, bad):
+    """How loud the microphone is. "no data" also when it's switched off, or the recording has none."""
+    title = "Microphone"
+    if bad:
+        return _bad_shape(title)
+    if microphone is None:
+        return Panel(f"[{DIM}]no data[/]", title=title, title_align="left", border_style=DIM)
+    if not microphone.listening:
+        body = f"[{DIM}]can't listen:[/] {escape(microphone.error or '?')}"
+    elif microphone.level is None:
+        body = f"[{DIM}]no sound data (off? L1 + L2 switches)[/]"
+    else:
+        body = f"{level_bar(microphone.level, _MIC_BAR_WIDTH)} {microphone.level:4.0f}{_unit(' dBFS')}"
+    return Panel(body, title=title, title_align="left")
+
+
+def _cameras_panel(cameras, bad, checkup):
+    """One row per camera: pictures per second (measured / asked for), and how long ago it was measured.
+
+    The rate is colored by checkup's verdict on the camera. "no data" also when cameras are
+    switched off, or the recording has none.
+    """
+    title = "Cameras"
+    if bad:
+        return _bad_shape(title)
+    if cameras is None:
+        return Panel(f"[{DIM}]no data[/]", title=title, title_align="left", border_style=DIM)
+    if not cameras.reachable:
+        return Panel(f"[{DIM}]relay doesn't answer:[/]\n{escape(cameras.error or '?')}", title=title, title_align="left")
+    table = _table(expand=False)
+    table.add_column("camera", style=LABEL, no_wrap=True)
+    for name in ("fps", "seen"):
+        table.add_column(name, justify="right", no_wrap=True)
+    for c in cameras.cameras:
+        verdict = checkup.status_of("cameras", c.label) if checkup else None
+        if not c.ok or c.fps is None:
+            rate = "no picture"
+        elif c.frozen:
+            rate = "frozen"
+        else:
+            rate = f"{c.fps:.1f}" + (f" / {c.requested_fps:g}" if c.requested_fps else "")
+        style = VERDICT.get(verdict)
+        seen = "live" if c.watched else "-" if c.age_s is None else f"{c.age_s:.0f}s"
+        table.add_row(c.label, f"[{style}]{rate}[/]" if style else rate, seen)
+    return Panel(table, title=title, title_align="left",
+                 subtitle=_legend("fps: seen / wanted"), subtitle_align="left")
 
 
 def _fields_grid():

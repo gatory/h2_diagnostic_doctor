@@ -15,7 +15,8 @@ screen is drawn by telemetry_tables.py.
 import argparse
 
 from h2_bridge.cli import telemetry_sensors
-from h2_bridge.cli.common import add_microphone_option, open_recording, output_name, positive, say_poller_errors
+from h2_bridge.cli.common import open_recording, output_name, positive, say_poller_errors
+from h2_bridge.constants import RELAY_URL
 
 _WATCH_EXAMPLES = """\
 examples:
@@ -24,11 +25,12 @@ examples:
   h2-doctor telemetry watch --record                     also save them to outputs/telemetry/<date>/
   h2-doctor telemetry watch --record before_walk -t 60   save as before_walk_<time>_<iface>.jsonl.gz
   h2-doctor telemetry watch -q --record                  record without the live dashboard
-  h2-doctor telemetry watch --microphone                 also how loud the microphone is (recorded too; never the sound)
+  h2-doctor telemetry watch --no-cameras                 without the cameras, e.g. where no camera relay runs
   h2-doctor --iface eth0 telemetry watch                 another interface (global option, before the group)
 
 core topics: rt/lf/lowstate, rt/lf/secondary_imu, rt/lf/bmsstate, rt/lf/mainboardstate,
              rt/dex5/left/state, rt/dex5/right/state
+With --record, the microphone's level and the cameras' numbers are saved too, never sound or pictures.
 
 dashboard (about 190 x 46 for full warning messages; at 175 they're cut short, below ~160 hidden):
   Topics       per topic: Hz over the last 2 s / expected, in checkup's verdict color (green:
@@ -40,7 +42,9 @@ dashboard (about 190 x 46 for full warning messages; at 175 they're cut short, b
   Hands        20 motors each (thumb: position only), pressure max per pad, error, power
   IMUs         pelvis, torso and both hands: rpy, gyro, accel, temperature
   Battery, Main board
-  Microphone   with --microphone: how loud it is, under the rest
+  Microphone   how loud it is
+  Cameras      per camera: pictures per second / asked for (in checkup's verdict color), and how
+               long ago it was measured: once at the start, or "live" while someone watches it
   "?" marks a unit or meaning that isn't confirmed.
 """
 
@@ -92,7 +96,17 @@ def register(commands):
         "-q", "--quiet", action="store_true",
         help="no live dashboard, just a start line and a summary (e.g. for long recordings)",
     )
-    add_microphone_option(watch)
+    watch.add_argument(
+        "--microphone", action=argparse.BooleanOptionalAction, default=True,
+        help="how loud the robot's microphone is; only the level, never the sound (default: on)",
+    )
+    watch.add_argument(
+        "--cameras", action=argparse.BooleanOptionalAction, default=True,
+        help="how the cameras are, from the camera relay; only numbers, never pictures (default: on)",
+    )
+    watch.add_argument(
+        "--relay", default=RELAY_URL, metavar="URL", help="the camera relay's address (default: %(default)s)",
+    )
     watch.set_defaults(func=_cmd_watch)
 
     # h2-doctor telemetry replay [FILE] [--speed X]
@@ -118,7 +132,8 @@ def register(commands):
 
 
 def _cmd_watch(args):
-    """Handler for `h2-doctor telemetry watch [-t SECS] [--record [NAME]] [--quiet] [--microphone]`.
+    """Handler for `h2-doctor telemetry watch [-t SECS] [--record [NAME]] [--quiet] [--no-microphone]
+    [--no-cameras] [--relay URL]`.
 
     Returns 1 if DDS can't start, a topic can't be subscribed to, or no data arrived.
     """
@@ -135,7 +150,8 @@ def _cmd_watch(args):
     err = Console(stderr=True)
     try:
         with (
-            LiveSource(args.interface, args.domain_id, CORE_TOPICS, microphone=args.microphone) as source,
+            LiveSource(args.interface, args.domain_id, CORE_TOPICS, microphone=args.microphone,
+                       relay=args.relay if args.cameras else None) as source,
             RecordingWriter(source, args.record) if args.record else contextlib.nullcontext() as recorder,
         ):
             say_poller_errors(err, source, "watching")

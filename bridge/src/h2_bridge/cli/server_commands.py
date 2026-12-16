@@ -14,7 +14,7 @@ connected browser; on a replay every command is refused.
 
 import argparse
 
-from h2_bridge.cli.common import add_microphone_option, add_relay_option, open_recording, positive, say_poller_errors
+from h2_bridge.cli.common import add_relay_option, open_recording, positive, say_poller_errors
 from h2_bridge.constants import SERVER_DEFAULTS
 
 _EXAMPLES = """\
@@ -66,7 +66,10 @@ def register(commands):
                     "(speaker volume, light strip).",
     )
     add_relay_option(live)
-    add_microphone_option(live)
+    live.add_argument(
+        "--microphone", action="store_true",
+        help="also show how loud the robot's microphone is; only the level, never the sound (default: off)",
+    )
     live.set_defaults(func=_cmd_live)
 
     # h2-doctor server replay [FILE] [--speed X]

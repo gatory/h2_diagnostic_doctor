@@ -3,7 +3,6 @@
     positive                      argparse type: a number above 0 (-t, --speed, --rate)
     output_name                   argparse type: a result file's <name> part (--record, --save, --name)
     add_relay_option(parser)      the camera relay option (--relay [URL]) for commands with a live source
-    add_microphone_option(parser) --microphone for commands with a live source
     open_recording(err, file)     a ReplaySource for a recording (the newest without `file`), or None after saying why
     say_poller_errors(err, source, doing)   one warning per poller a live source couldn't start
 
@@ -39,14 +38,6 @@ def add_relay_option(parser):
         "--relay", nargs="?", const=RELAY_URL, default=None, metavar="URL",
         help=f"also ask the camera relay how the cameras are (checkup's camera rule); "
              f"no URL: {RELAY_URL} (default: off)",
-    )
-
-
-def add_microphone_option(parser):
-    """--microphone: also say how loud the robot's microphone is (the snapshot's `microphone`). Off by default."""
-    parser.add_argument(
-        "--microphone", action="store_true",
-        help="also show how loud the robot's microphone is; only the level, never the sound (default: off)",
     )
 
 

@@ -115,14 +115,14 @@ uv run h2-doctor discovery show --list                 # every saved scan
 uv run h2-doctor telemetry watch                             # live view of the core topics until Ctrl-C
 uv run h2-doctor telemetry watch --record first_try -t 30    # also record 30 s, as first_try_<time>_<iface>.jsonl.gz
 uv run h2-doctor telemetry watch -q --record                 # record without the live view (long runs)
-uv run h2-doctor telemetry watch --microphone                # also how loud the microphone is
+uv run h2-doctor telemetry watch --no-cameras                # without the cameras (where no camera relay runs)
 uv run h2-doctor telemetry replay                            # play the newest recording back (no robot needed)
 uv run h2-doctor telemetry replay FILE -s 4                  # a given recording, 4x faster
 uv run h2-doctor telemetry microphone                        # test the microphone: live level, and a link to listen
 uv run h2-doctor telemetry cameras                           # test the cameras: live numbers, and a link to look
 ```
 
-`watch` subscribes (read-only) to the core topics, `CORE_TOPICS` in `src/h2_bridge/telemetry/core_topics.py`, and nothing else. Ctrl-C stops cleanly (it never cuts a line in half); a second Ctrl-C stops at once. At the end it prints, per topic, the messages received, the average rate (against the expected rate for core topics) and any dropped, then where the recording went.
+`watch` subscribes (read-only) to the core topics, `CORE_TOPICS` in `src/h2_bridge/telemetry/core_topics.py`, and to no other topic. It also shows the robot's FSM state, how loud the microphone is and how the cameras are; `--no-microphone` and `--no-cameras` leave those out. The cameras are opened for a few seconds at the start, to check them. Ctrl-C stops cleanly (it never cuts a line in half); a second Ctrl-C stops at once. At the end it prints, per topic, the messages received, the average rate (against the expected rate for core topics) and any dropped, then where the recording went.
 
 **Recordings** are gzipped JSON Lines (`.jsonl.gz`, about 10x smaller than plain: ~480 MB/hour for the core topics) in `outputs/telemetry/<date>/`:
 - a header line: start time, host, interface, domain, and each topic's DDS type and expected Hz;
@@ -133,7 +133,7 @@ The core topics are recorded. The file is flushed about 4 times a second, so a c
 
 **`replay`** plays the newest `.jsonl.gz` in `outputs/telemetry/` (or `FILE`, if given) at its recorded pace (`-s/--speed` to change it) in the same dashboard as `watch`. Rates and ages run on the recording's clock, so they match the live run at any speed; the clock stops at the last message. At the end it prints each topic's average rate in the replay next to the one saved when it was recorded (they should match), and says whether the recording closed cleanly (footer) or was cut off.
 
-**The live dashboard** (`cli/telemetry_tables.py`) shows every core topic on one screen: topics, battery and main board across the top, then the body joints, the hands over the IMUs, and checkup's **Warnings** on the right. Each panel is as wide as its content; the Warnings panel takes what's left. It needs a terminal of about **190 x 46** to show the warnings' full messages; at ~175 they're shortened (status and subject always stay), and below ~160 there's no room for them. The topic colors and the **Warnings** panel come from checkup's rules, run live on the same data (see `checkup` below). In a fast replay (high `--speed`) the warnings are coarse: few polls cover a lot of recording, so short problems can be missed. `h2-doctor checkup --replay` is the full check.
+**The live dashboard** (`cli/telemetry_tables.py`) shows every core topic on one screen: topics, battery, main board, microphone and cameras across the top, then the body joints, the hands over the IMUs, and checkup's **Warnings** on the right. Each panel is as wide as its content; the Warnings panel takes what's left. It needs a terminal of about **190 x 46** to show the warnings' full messages; at ~175 they're shortened (status and subject always stay). Below ~182 the cameras panel gets cut, and below ~160 there's no room for them. The topic colors and the **Warnings** panel come from checkup's rules, run live on the same data (see `checkup` below). In a fast replay (high `--speed`) the warnings are coarse: few polls cover a lot of recording, so short problems can be missed. `h2-doctor checkup --replay` is the full check.
 
 | Panel | What it shows |
 |---|---|
@@ -159,7 +159,7 @@ The 6 topics, about 280 messages/s in total, are what the dashboard draws: `rt/l
 - `telemetry cameras` has the camera relay check every camera again and again (state, pictures per second, size). Its link is the relay's own page with all the pictures.
 - With `-t SECS` they stop by themselves, and the exit code says how it went: `0` if sound data came / every camera sent moving pictures, else `1`.
 
-**The microphone's level.** With `--microphone` (on `telemetry watch` and `server live`), the bridge also says how loud the microphone is, twice a second, as messages on the pseudo-topic `h2doctor/microphone`. So the level is in the snapshot, in recordings and replays, and in the messages to the dashboard, which doesn't draw it yet. Only the level: the sound itself is never sent on or recorded. Checkup doesn't judge it, because a microphone that's switched off looks the same as a broken one.
+**The microphone's level.** In `telemetry watch` (unless `--no-microphone`), and in `server live` with `--microphone`, the bridge also says how loud the microphone is, twice a second, as messages on the pseudo-topic `h2doctor/microphone`. So the level is in the snapshot, in recordings and replays, and in the messages to the dashboard, which doesn't draw it yet. Only the level: the sound itself is never sent on or recorded. Checkup doesn't judge it, because a microphone that's switched off looks the same as a broken one.
 
 **How the data flows.** One poll loop (`telemetry/poll_loop.py`) polls a *source* about 4 times a second and hands every batch, in order, to each *consumer*: anything with `add(messages, now)`. The source is the robot (`LiveSource`) or a recording (`ReplaySource`), behind the same interface. The consumers: the snapshot builder (keeps the newest message per topic and every rate, and turns them into a `Snapshot` of named values), the recorder (writes every message), checkup's engine (judges each snapshot) and the dashboard (draws it). `watch`, `replay` and `checkup` differ only in their source and consumers.
 

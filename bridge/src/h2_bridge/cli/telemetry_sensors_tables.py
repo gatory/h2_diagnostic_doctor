@@ -25,20 +25,11 @@ def microphone_panel(meter, now, listening, silent_after_s):
     return Panel(body, title="Microphone", title_align="left", box=box.ROUNDED, expand=False)
 
 
-def microphone_line(microphone):
-    """One line for the watch dashboard, from the snapshot's `microphone`."""
-    if not microphone.listening:
-        return f"[bold magenta]Microphone[/] [yellow]can't listen:[/] {escape(microphone.error or '?')}"
-    if microphone.level is None:
-        return "[bold magenta]Microphone[/] [dim]no sound data (off? L1 + L2 switches)[/]"
-    return f"[bold magenta]Microphone[/] {level_bar(microphone.level)} {microphone.level:4.0f} [dim]dBFS[/]"
-
-
-def level_bar(level):
-    """BAR_WIDTH characters, filled up to `level` (dBFS)."""
-    filled = round((level - BAR_FROM_DBFS) / (BAR_TO_DBFS - BAR_FROM_DBFS) * BAR_WIDTH)
-    filled = min(BAR_WIDTH, max(0, filled))
-    return "█" * filled + "[dim]" + "·" * (BAR_WIDTH - filled) + "[/]"
+def level_bar(level, width=BAR_WIDTH):
+    """`width` characters, filled up to `level` (dBFS). `telemetry watch` draws it too."""
+    filled = round((level - BAR_FROM_DBFS) / (BAR_TO_DBFS - BAR_FROM_DBFS) * width)
+    filled = min(width, max(0, filled))
+    return "█" * filled + "[dim]" + "·" * (width - filled) + "[/]"
 
 
 def cameras_table(cameras):

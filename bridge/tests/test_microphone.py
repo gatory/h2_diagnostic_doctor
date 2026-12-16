@@ -7,8 +7,7 @@ import pytest
 
 from fakes import START, FakeSource
 from h2_bridge.checkup.engine import Checkup
-from h2_bridge.cli.telemetry_sensors_tables import microphone_line
-from h2_bridge.parts_reader.microphone import Microphone, read_microphone
+from h2_bridge.parts_reader.microphone import Microphone
 from h2_bridge.server.messages import snapshot_message
 from h2_bridge.telemetry.models import Message
 from h2_bridge.telemetry.poll_loop import run
@@ -105,14 +104,3 @@ def test_without_the_option_it_is_none():
 def test_a_wrong_shape_is_listed_as_bad():
     snap, _ = build((1.0, {"level": "loud"}))
     assert snap.microphone is None and MIC_TOPIC in snap.bad
-
-
-# ----- the line in `telemetry watch` -----
-
-@pytest.mark.parametrize("data, text", [
-    (SOUND, "-35"),
-    ({**SOUND, "packets": 0, "level": None}, "no sound data"),
-    ({"listening": False, "packets": 0, "level": None, "error": "no network"}, "no network"),
-])
-def test_watch_line(data, text):
-    assert text in microphone_line(read_microphone(data, 0.1))
