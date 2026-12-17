@@ -1,30 +1,17 @@
-# H2 Diagnostic Doctor
+# The H2 Doctor
 
-H2 Diagnostic Doctor shows what a Unitree H2 humanoid robot is sensing and doing, live in a browser. It puts
-function before decoration: enough information to understand the robot at a glance, and no more.
+![The dashboard's Home screen: the 3D robot in its current pose, the battery at 18% and one warning](docs/images/dashboard_home.png)
 
-It also checks the robot's health. Twelve checks cover its data streams, joints, motors, hands, battery, motion
-sensors and cameras, and each one reports pass, warn or fail. The limits come from Unitree's documentation where
-it gives them, and otherwise from measurements on our own robot or values we chose.
+## Overview
 
-![The dashboard's Home screen: the robot's current pose, battery and health](docs/images/dashboard_home.png)
+The H2 Doctor is a custom diagnostic dashboard that gives operators a closer look at the data coming from a humanoid
+robot. This deployment supports the Unitree H2 with Dex5 hands. It shows the robot as a live 3D model in the browser,
+along with its joints, hands, battery, motion sensors and cameras. It also checks the robot's health. Twelve checks run on the incoming data, and any problem shows up as a warning or
+failure, tagged on the 3D model where it belongs to a body part. A run can be recorded and replayed later without the
+robot, so researchers can go back to what happened. From the dashboard, operators can also set the robot's speaker volume and light strip. Nothing in the dashboard moves
+the robot. Joint tests that do, started by a person, are planned.
 
-**Who it's for**
-
-- **Operating staff:** is the robot OK to use right now?
-- **Researchers:** what is it sensing, and what happened during a run?
-
-**What it can do**
-
-- **Watch:** a 3D model that follows the real robot, with its joints, battery, hands and cameras
-- **Check:** a health check, from the terminal or the dashboard
-- **Record and replay:** save a run and look at it again without the robot
-- **Discover:** list every input the robot offers
-- **Interact:** set the speaker volume and light strip, or hold a conversation in English or Chinese
-
-**Planned:** joint tests that move the robot, started by a person.
-
-## How it fits together
+## How it works
 
 ```mermaid
 flowchart LR
@@ -34,10 +21,19 @@ flowchart LR
     recording["a recording"] -- "replay, no robot" --> bridge
 ```
 
-- **The bridge** reads the robot's data and judges it. It can also run on a laptop to replay a recording.
-- **The dashboard** only shows what the bridge sends. It never decides by itself whether something is wrong.
+The project has two halves:
 
-## Try it without a robot
+- **[The bridge](bridge/README.md)** is a Python program on the robot's computer, a Jetson Thor. It reads the robot's
+  data and judges it. It also runs on a laptop, to replay a recording.
+- **[The dashboard](dashboard/README.md)** is a web page. It only shows what the bridge sends, and never decides by
+  itself whether something is wrong.
+
+The limits for the health checks come from Unitree's documentation where it gives them, and otherwise from
+measurements on our own robot or values we chose.
+
+## Getting Started
+
+### Try it without a robot
 
 You need Linux, `git`, `cmake`, a C compiler, [uv](https://docs.astral.sh/uv/) and Node.js. These steps were
 tested in a fresh clone on Fedora with Node 26 (2026-12-16).
@@ -93,10 +89,10 @@ The health check works on the same file: `uv run h2-doctor checkup --replay ../d
 Without `?bridge=` in the address, the dashboard looks for the robot. To change that, open Settings and set
 Bridge to **This computer**.
 
-## With the robot
+### With the robot
 
 Run the bridge on the Thor and the dashboard on your computer. The commands are in the
-[bridge README](bridge/README.md), and starting it at boot is in [deploy.md](docs/deploy.md).
+[bridge reference](docs/bridge_reference.md), and [deploy.md](docs/deploy.md) covers starting it at boot.
 
 ## Safety
 
@@ -111,7 +107,7 @@ light strip. **These scripts do move it or change how it's controlled:**
 
 Before running any of them:
 
-1. **Read its section in the [bridge README](bridge/README.md#motion_tests-scripts-that-move-the-robot).**
+1. **Read its section in the [bridge reference](docs/bridge_reference.md#motion_tests-scripts-that-move-the-robot).**
 2. **Hang the robot from the gantry, feet clear.** The head scripts switch off Unitree's balance control, so
    nothing holds the robot up.
 3. **Have someone at the e-stop.**
@@ -119,12 +115,17 @@ Before running any of them:
 Ctrl-C makes the head scripts go soft at once. It does **not** stop the robot in `set_fsm.py`: Unitree's
 controller stays in charge there.
 
-## Documentation
+## Read More
+
+New to the code? Start with the [bridge guide](bridge/README.md): it explains how the bridge works and gives you a
+first change to make.
 
 | Document | What's in it |
 |---|---|
-| [bridge/README.md](bridge/README.md) | every command, the code layout, the scripts |
-| [dashboard/README.md](dashboard/README.md) | the layouts, the code layout, how the 3D view works |
-| [docs/journal.md](docs/journal.md) | how the design grew, problems we hit and how we solved them |
-| [docs/robot_findings.md](docs/robot_findings.md) | facts we learned about the H2 |
-| [docs/README.md](docs/README.md) | the rest: cameras, voice, head tracking, running at boot |
+| [Bridge guide](bridge/README.md) | how the bridge works, for someone new |
+| [Bridge reference](docs/bridge_reference.md) | every command, the code layout, the scripts |
+| [Dashboard](dashboard/README.md) | the layouts, the code layout, how the 3D view works |
+| [Data catalog](docs/data_catalog.md) | every input the robot gives us, and how to read it |
+| [Robot findings](docs/robot_findings.md) | facts we learned about the H2 |
+| [Journal](docs/journal.md) | how the design grew, problems we hit and how we solved them |
+| [All documents](docs/README.md) | the rest: cameras, voice, head tracking, starting at boot |
