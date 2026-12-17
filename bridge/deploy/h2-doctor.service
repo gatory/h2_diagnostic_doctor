@@ -2,7 +2,7 @@
 # Read and write: it subscribes to DDS and asks query-only getters (read), and takes the dashboard's
 # commands (write; today the speaker volume and light strip). Only what needs to write does.
 #
-# A template: replace the @...@ placeholders when installing (docs/deploy.md).
+# A template: replace the @...@ placeholders when installing (docs/DEPLOY.md).
 #   @USER@             the Thor user that owns the repo
 #   @BRIDGE@           absolute path to the repo's bridge/ folder
 #   @CYCLONEDDS_HOME@  the CycloneDDS install (what bridge/.envrc sets; systemd never reads .envrc)

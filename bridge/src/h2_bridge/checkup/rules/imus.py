@@ -12,7 +12,7 @@ _WAIST = {"roll": (13, 0), "pitch": (14, 1)}  # axis -> (body slot, rpy index)
 def check_imu_agreement(snap, memory):
     """In roll and pitch: warn or fail if the two IMUs differ by more than the waist joint's angle explains.
 
-    Yaw isn't checked, because each IMU's yaw drifts on its own (docs/robot_findings.md). In AB mode
+    Yaw isn't checked, because each IMU's yaw drifts on its own (docs/SENSORS.md). In AB mode
     (mode_pr 1) the waist's q isn't an angle, so there's nothing to compare: no data.
     """
     if not (snap.body and snap.torso_imu) or snap.body.mode_pr != MODE_PR:

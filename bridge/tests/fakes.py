@@ -48,7 +48,7 @@ def pelvis_rpy(t):
 
 
 def torso_rpy(t):
-    """pelvis - torso = -waist, in roll and pitch (docs/robot_findings.md), using lowstate()'s waist joints."""
+    """pelvis - torso = -waist, in roll and pitch (docs/SENSORS.md), using lowstate()'s waist joints."""
     waist_roll = (joints.BODY_JOINTS[13][1] + joints.BODY_JOINTS[13][2]) / 2 + _noise(t, 13)
     waist_pitch = (joints.BODY_JOINTS[14][1] + joints.BODY_JOINTS[14][2]) / 2 + _noise(t, 14)
     roll, pitch, yaw = pelvis_rpy(t)

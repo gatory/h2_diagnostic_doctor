@@ -123,4 +123,4 @@ Then open `http://localhost:5173/?bridge=ws://172.16.68.113:8765` in Chromium.
 | D: the head doesn't move, lines say `no person` | check C is printing `people 1`; stand in front of the head camera |
 | D: the head moves the wrong way | Ctrl-C at once; the directions were confirmed 2026-11-30, so check the camera is sensor 0 and nothing was changed in `tracking.py` |
 
-Details if needed: `bridge/features/head_track/README.md` (scripts and safety rules), `docs/cameras.md` (cameras).
+Details if needed: `bridge/features/head_track/README.md` (scripts and safety rules), `docs/CAMERAS.md` (cameras).

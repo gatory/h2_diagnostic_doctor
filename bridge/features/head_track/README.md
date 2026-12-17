@@ -15,7 +15,7 @@ Not part of `h2_bridge` and never imported by it.
 
 Four terminals. Copy this folder to the Thor first (it's in the repo at `bridge/features/head_track/`).
 
-1. **A: camera daemon** (bring-up first if the Thor rebooted; see `docs/cameras.md`):
+1. **A: camera daemon** (bring-up first if the Thor rebooted; see `docs/CAMERAS.md`):
    `sudo service nvargus-daemon stop; export NVCAMERA_NITO_PATH=CONFIG; sudo -E enableCamInfiniteTimeout=1 nvargus-daemon`
 2. **B: the camera relay** (`cd ~/dev/h2_diagnostic_doctor/bridge; unset DISPLAY; uv run python camera_relay/relay.py`). It shares the left eye, so the dashboard's camera window and the camera check can watch while head tracking runs. The old way still works: a gst-launch stream on TCP 5000 and `--url tcp://127.0.0.1:5000`.
 3. **C: the detector in the container.** The container only sees `~/headtrack` (mounted as `/work`), so copy the detector there first; the pip installs are lost when the container exits:

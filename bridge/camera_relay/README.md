@@ -1,6 +1,6 @@
 # Camera relay
 
-The H2's cameras as MJPEG over HTTP, for the dashboard's floating camera window, head tracking (`features/head_track/`) and the bridge's camera check. Runs on the Thor. Standalone: never imported by `h2_bridge`, and it only reads cameras (it sends nothing to the robot). Plan and background: `docs/cameras.md`.
+The H2's cameras as MJPEG over HTTP, for the dashboard's floating camera window, head tracking (`features/head_track/`) and the bridge's camera check. Runs on the Thor. Standalone: never imported by `h2_bridge`, and it only reads cameras (it sends nothing to the robot). Plan and background: `docs/CAMERAS.md`.
 
 | Path | Camera | Captured by |
 |---|---|---|
@@ -32,7 +32,7 @@ uv run python camera_relay/relay.py --fake     # anywhere: a test pattern per ca
 
 Then open `http://<thor>:8090/` in a browser.
 
-**Before the head eyes work:** do the camera bring-up and start the Argus daemon (`docs/cameras.md`, "Bring-up"). Run the relay from a terminal without `DISPLAY` (plain `ssh`, not `ssh -X`).
+**Before the head eyes work:** do the camera bring-up and start the Argus daemon (`docs/CAMERAS.md`, "Bring-up"). Run the relay from a terminal without `DISPLAY` (plain `ssh`, not `ssh -X`).
 
 **Before the wrists work:** the Thor needs SSH to PC2 without a password (`ssh-copy-id unitree@192.168.123.162`). Use `--pc2` for a different target.
 

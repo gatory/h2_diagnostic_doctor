@@ -1,47 +1,97 @@
-# Dashboard
+# The dashboard
 
-The viewer half of the project. It runs on any computer and never imports from `bridge/`.
-It shows the H2 as a 3D model, posed from the bridge's WebSocket server: the live robot
-(`h2-doctor server live`) or a recording (`h2-doctor server replay [FILE]`).
+The web page that shows what the H2 is sensing and doing, and whether it's healthy. It runs on any computer, and gets
+everything from the [bridge](../bridge/README.md): the live robot, or a recording.
 
-**Stack:** React + TypeScript + Vite, Tailwind CSS v4 (styles as classes in the components), three.js + urdf-loader for the 3D view, Phosphor icons (`@phosphor-icons/react`).
+- [Using it](#using-it): for everyone
+- [Changing it](#changing-it): for people who work on its code
 
-## Run it
+## Using it
+
+Not installed yet? Follow [SETUP.md](../docs/SETUP.md) first. The examples here use its sample recording.
+
+### The Home screen
+
+![The Home screen: the 3D robot, the battery at 18% and one warning](../docs/images/dashboard_home.png)
+
+| Where | What it tells you |
+|---|---|
+| Top left: `Z > D > R > W1 W2` | the robot's mode: Zero torque, Damp, Ready, Walk 1, Walk 2. Red means unknown: hover over it to see why |
+| Next to it | the battery. Hover over it for details |
+| Top centre | the health check's result. For the first 10 seconds it says "Preflight", while it collects data |
+| Top right | how fast data arrives. With a healthy robot, Bridge is near 30 and LowState near 20 |
+| Middle | the robot in its current pose. Drag to turn it, scroll to zoom |
+| Bottom | the connection on the left, then the layouts |
+
+### What the colours mean
+
+| You see | It means |
+|---|---|
+| Green | the check passed |
+| Amber | a warning: look at it before you go on |
+| Red | a failed check, or no connection |
+| Violet `?` | we don't know for sure what this value means. It's not a problem with the robot |
+| Grey robot | no connection. The pose is old |
+
+The dashboard never decides by itself that something is wrong. Every warning comes from the bridge's health checks.
+
+### Which layout to use
+
+The buttons at the bottom each answer a question:
+
+| Layout | Question | Shows |
+|---|---|---|
+| **Home** | Is it OK? | the robot, full screen |
+| **Diagnose** | Something's wrong: what, and where? | all the numbers, the robot, and the health check |
+| **Drive** | It's walking: what's ahead, is it still OK? | the cameras, the robot, and the health check |
+| **Cameras** | Are the cameras working? | the pictures, and their health |
+| **Features** | | the speaker's volume and the light strip, next to the cameras and the robot |
+| **Replays** | What happened then? | not finished yet |
+| **Settings** | | which bridge to connect to, and the theme |
+
+- Drag the gaps between the panes to resize them. Double-click a gap to reset it.
+- **Follow robot** (bottom right) switches to Drive when the robot starts walking, and back when it stops. Click it to
+  turn it off.
+- Tapping L1, R1, L2 or R2 on the robot's remote shows one camera big in Cameras. The same tap again goes back.
+- Features only works with the live robot, not with a recording.
+
+### Try it: find out what's wrong
+
+Play the sample recording, then:
+
+1. **Home** says "1 warning". Click it to read it: the battery, "charge 18%".
+2. Open **Diagnose**. Checkup, on the right, shows the same warning and when it started.
+3. In **Telemetry**, on the left, click **Battery** to see the numbers behind it.
+
+You'll always go the same way: is something wrong, what is it, and which numbers show it? If a problem belongs to a joint,
+a tag on the 3D robot points at it. Click the tag to zoom in, and press Esc to go back.
+
+Want to know how that 18% got from the robot to your screen? The
+[bridge guide](../bridge/README.md#follow-one-number) follows it through the code.
+
+## Changing it
+
+**Built with** React, TypeScript and Vite, Tailwind CSS v4 (styles as classes in the components), three.js and
+urdf-loader for the 3D view, and Phosphor icons (`@phosphor-icons/react`). It never imports from `bridge/`.
 
 ```bash
-cd dashboard
-npm install        # once
-npm run dev        # http://localhost:5173
-npm run build      # type-check (tsc) and build to dist/
+npm ci             # once
+npm run dev        # http://localhost:5173, updates as you edit
+npm run build      # checks the types and builds to dist/: run it before you share a change
 ```
 
-With data, from `bridge/` in another terminal: `uv run h2-doctor server replay` (the newest
-recording) or `uv run h2-doctor server live`. Settings → Bridge says where the bridge runs:
-**Robot** (the default, `ws://172.16.68.113:8765`; the IP can be edited) or **This computer**
-(`ws://localhost:8765`, e.g. a local replay). The choice is remembered in the browser; the page retries
-every 2 s. `?bridge=ws://<host>:<port>` in the page's URL overrides it.
+There are no tests or linter yet.
 
-The bottom bar picks a **layout**, each built for one question (`src/ui/layout/layouts.ts`):
+**Which bridge it connects to:** Settings offers **Robot** (the default; its address can be edited) and **This
+computer** (`ws://localhost:8765`). The browser remembers the choice, and tries again every 2 s. `?bridge=ws://<host>:<port>`
+in the page's address wins over both.
 
-| Layout | Question | Panes |
-|---|---|---|
-| Home | Is it OK? | the robot full screen, with its overlays |
-| Diagnose | Something's wrong: what, and where? | Telemetry, and beside it the robot (its tags show where) with Checkup underneath |
-| Drive | It's walking: what's ahead, is it still OK? | the cameras (left eye big), robot, Checkup |
-| Cameras | Are the cameras working? | the cameras, Camera health (the relay's numbers + checkup's camera verdicts) |
-| Features | Talk to it, set its light | Features beside the cameras and the robot |
-| Replays | What happened then? | robot, Replays, Telemetry |
-| Settings | | slides in over the robot |
+**Commands:** Features sends the volume and light strip colour through the bridge, and any connected browser may do so. A
+password for that is on branch `feat/command_key`. Background: [VOICE.md](../docs/VOICE.md).
 
-Drag the gaps between panes to resize (remembered per layout; double-click a gap to reset). Switching
-layouts glides the views that stay and fades in the new ones. **Follow robot** (bottom right, on by
-default): when the robot starts walking (W1/W2) the dashboard shows Drive with the left eye big, and goes
-back when it stops; no other state change moves the layout. A clean tap of L1 / R1 / L2 / R2 on the
-robot's controller shows that camera big in Cameras; the same tap again goes back.
+**Layouts** are plain data in `src/ui/layout/layouts.ts`.
 
-The **Features** view sends commands (speaker volume, light strip colour; see `docs/voice.md`). It needs `server live` (any connected browser may send them; a replay takes none). There's no command key for now: it's kept on branch `feat/command_key`.
-
-## Layout
+### Code layout
 
 ```
 src/
@@ -105,10 +155,10 @@ src/
   ui/SidePanel.tsx        the card Settings slides in over the robot
   ui/styles.ts            class sets used in several places: STATUS_TEXT/EDGE/FILL, HUD_BOX
 public/renders/
-  h2_description/         H2.urdf + its .stl meshes (served at /renders/...); see docs/robot_models.md
+  h2_description/         H2.urdf + its .stl meshes (served at /renders/...); see docs/ROBOT_MODELS.md
 ```
 
-## 3D view facts
+### 3D view facts
 
 - The URDF is Z-up, three.js is Y-up: the robot is rotated -90° about X, then lifted so its
   feet sit on the floor grid (y = 0).

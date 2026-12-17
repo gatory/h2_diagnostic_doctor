@@ -63,7 +63,7 @@ class FrameGrabber:
             if self.latest() is not None:
                 return
             time.sleep(0.2)
-        raise RuntimeError("no frame after %d s: is the camera set up? (docs/cameras.md)" % timeout_s)
+        raise RuntimeError("no frame after %d s: is the camera set up? (docs/CAMERAS.md)" % timeout_s)
 
     def latest(self):
         """(path, jpeg bytes) of the newest complete frame, or None. The newest file may still be being written."""

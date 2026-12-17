@@ -59,7 +59,7 @@ function sourceOf({ state, latest }: BridgeView): keyof typeof SOURCE {
 }
 
 /** The robot's up time from LowState_'s `tick`, which counts milliseconds (Unitree's H2 SDK docs:
- *  "increments every 1 ms", docs/robot_findings.md): "42 s", "17 min 52 s", "2 h 05 min". */
+ *  "increments every 1 ms", docs/SENSORS.md): "42 s", "17 min 52 s", "2 h 05 min". */
 function upTime(tick: number): string {
   const s = Math.floor(tick / 1000)
   if (s < 60) return `${s} s`

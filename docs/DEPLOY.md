@@ -144,7 +144,7 @@ The dashboard connects to `ws://<thor address>:8765`.
 ## Cameras at boot
 
 Three pieces in `bridge/deploy/`, so the head cameras and the camera relay come up by themselves after a
-reboot instead of by hand (terminal A and B in `docs/cameras.md`):
+reboot instead of by hand (terminal A and B in `docs/CAMERAS.md`):
 
 | Piece | What it does | Runs as |
 |---|---|---|
@@ -237,7 +237,7 @@ Then **reboot once** and run the same checks without doing anything by hand: tha
 
 ### Undo
 
-Back to before (cameras brought up by hand after each reboot, `docs/cameras.md`):
+Back to before (cameras brought up by hand after each reboot, `docs/CAMERAS.md`):
 
 ```bash
 # stop our two services and take them off the boot list
@@ -254,7 +254,7 @@ sudo systemctl restart nvargus-daemon
 The camera drivers stay loaded until the next reboot (unloading them isn't needed; a reboot without the bring-up leaves them out).
 Check: `systemctl list-unit-files 'h2-camera*'` lists nothing, `systemctl show nvargus-daemon -p
 DropInPaths` is empty, and its `Environment` no longer has `NVCAMERA_NITO_PATH` (the head cameras then
-need the manual daemon from `docs/cameras.md` again).
+need the manual daemon from `docs/CAMERAS.md` again).
 
 ## Good to know
 

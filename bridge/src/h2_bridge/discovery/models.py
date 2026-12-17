@@ -63,7 +63,7 @@ class Topic:
 
     name: str  # short name, "/lf/lowstate"
     dds_name: str  # "rt/lf/lowstate"
-    types: tuple  # short type names; more than one means writers disagree (see robot_findings.md)
+    types: tuple  # short type names; more than one means writers disagree (see SENSORS.md)
     writers: tuple = field(default=(), repr=False)  # discovery Endpoints
     readers: tuple = field(default=(), repr=False)
 

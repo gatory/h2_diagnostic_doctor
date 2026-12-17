@@ -29,7 +29,7 @@ examples:
   h2-doctor checkup --replay FILE -t 20     the first 20 s of a given recording
 
 The report is printed and saved to outputs/checkup/<date>/. It only judges
-fields whose meaning is confirmed (docs/robot_findings.md); temperatures and
+fields whose meaning is confirmed (docs/SENSORS.md); temperatures and
 unknown fields are never judged. Limits: src/h2_bridge/checkup/limits.py.
 
 exit codes:

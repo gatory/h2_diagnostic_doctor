@@ -4,7 +4,7 @@
     gear_of(3)      # None: Sit is a real state, just not one of the five gears
 
 Source: measured on the H2 by setting each mode with the remote and reading the FSM id
-(docs/robot_findings.md). The names are the robot's own, from
+(docs/SENSORS.md). The names are the robot's own, from
 LocoClient.GetAvailableFsmIds.
 
 Plain data. read_fsm() in parts_reader/fsm.py turns the FSM poller's

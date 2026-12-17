@@ -1,4 +1,4 @@
-// Fields whose meaning or unit isn't confirmed (docs/robot_findings.md), each with a guess and a way to
+// Fields whose meaning or unit isn't confirmed (docs/SENSORS.md), each with a guess and a way to
 // check it. The guesses are guesses: nothing reads them but the "?" tags' hover text and the Unknowns
 // section, and checkup judges none of these fields.
 

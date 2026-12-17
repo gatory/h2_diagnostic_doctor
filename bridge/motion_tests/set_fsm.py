@@ -50,13 +50,13 @@ from h2_bridge.robot.fsm import GEARS, MOTION_CLIP_IDS
 EXCLUDED = {100, 502, 503}
 
 # --allow-mimic: these two players only. From Ready, the robot accepted both and stayed in
-# Ready (docs/robot_findings.md), but they're made to play motions. Hence: only from Ready, typed by name,
+# Ready (docs/SENSORS.md), but they're made to play motions. Hence: only from Ready, typed by name,
 # and watched afterwards. BeyondMimic (100) and every clip id stay off limits.
 MIMIC = {502, 503}
 MIMIC_FROM = 4  # Ready (FixStand)
 MIMIC_WATCH_S = 15.0
 
-# What's known about each core state (docs/robot_findings.md). "tried": set with the remote and read back.
+# What's known about each core state (docs/SENSORS.md). "tried": set with the remote and read back.
 # The rest have never been switched to: go slowly.
 _TRIED = {fsm_id: gear for gear, (fsm_id, _) in GEARS.items()}
 NOTES = {
@@ -255,7 +255,7 @@ def main():
                 print("   stopped watching (nothing sent)")
                 continue
             if last == current:
-                # What 502 and 503 did from Ready: code 0, and nothing changed (docs/robot_findings.md).
+                # What 502 and 503 did from Ready: code 0, and nothing changed (docs/SENSORS.md).
                 print(f"   SetFsmId({target}) was accepted (code 0) but the robot stayed in {name_of(current, names)}:"
                       " it ignored the switch.")
             continue

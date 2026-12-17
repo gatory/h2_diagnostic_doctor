@@ -2,7 +2,7 @@
 // place (a landmark on a finger segment or the palm). Pad level only: the snapshot has one number per
 // pad (Hand.pad_max, the highest of its cells), so each pad is one glow, brightest at its landmark.
 //
-// Which slot is where is a GUESS (docs/robot_findings.md, unknowns.ts 'pads'): 15 pads, 16 slots, of
+// Which slot is where is a GUESS (docs/SENSORS.md, unknowns.ts 'pads'): 15 pads, 16 slots, of
 // which 15 use 6 cells and slot 14 uses 4. Read as: 3 slots per finger (index, middle, ring, pinky:
 // tip, pad, root), then the thumb (tip, pad: the spec has no thumb root), then the palm's 2x5 grid
 // split over slots 14 (4 cells) and 15 (6 cells), drawn as one palm glow (the brighter of the two).

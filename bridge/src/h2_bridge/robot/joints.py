@@ -4,7 +4,7 @@
     HAND_JOINTS       HandState_.motor_state slot -> (name, min rad, max rad, position only?)
 
 Plain data, no imports from telemetry: telemetry, checkup and server all read it.
-Details and sources: docs/robot_findings.md.
+Details and sources: docs/SENSORS.md.
 """
 
 from math import radians
@@ -13,7 +13,7 @@ from math import radians
 # Row i is LowState_.motor_state[i]. LowState_ has 35 slots; only 0..30 are used.
 #
 # HIP_ROLL note: both hip roll limits are measured, not the spec's (0.467441 and 2.1688605):
-# docs/robot_findings.md, "Hip roll limits".
+# docs/SENSORS.md, "Body joints".
 BODY_JOINTS = [
     # name               min (rad)        max (rad)        slot
     ("L_hip_pitch",      -2.4525975,      2.7754225),      # 0
@@ -64,7 +64,7 @@ MODE_PR = 0  # LowState_.mode_pr: joint angles (the default)
 MODE_AB = 1  # LowState_.mode_pr: raw motor positions for PR_LINKAGE_JOINTS
 
 # ---------------------------------------------------------------- Hands (rt/dex5/*/state)
-# Dex5-1P: spec sheet, details can be found in docs/robot_findings.md.
+# Dex5-1P: spec sheet, details can be found in docs/SENSORS.md.
 # 4 slots per finger, then the thumb. Limits are the spec's, in rad (q's zero unchecked).
 HAND_JOINTS = [
     # name                    min (rad)         max (rad)        position only?   slot

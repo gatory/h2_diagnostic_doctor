@@ -1,6 +1,6 @@
 # Voice tests
 
-**Full write-up with every command: [`docs/voice.md`](../../docs/voice.md).**
+**Full write-up with every command: [`docs/VOICE.md`](../../../docs/VOICE.md).**
 
 First steps towards talking with the H2. Standalone scripts: not part of `h2_bridge` and never imported by it. They never move the robot.
 

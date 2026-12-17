@@ -14,7 +14,7 @@ Where the H2's cameras are and how to look at them by hand. Found on 2026-11-30 
 
 ## Head stereo camera (Thor)
 
-- **Hardware:** a GMSL2 adapter board with 4 camera ports. Driver package and its readme: `~/.Unitree/YUSHU_4A_AGTH_G2Y_7.1/` on the Thor, copy in [vendor/camera_driver_readme.md](vendor/camera_driver_readme.md). Driver version (`v4l2-ctl -d /dev/video0 -C version`): `linux-38.4-jetpack-7.1_S56C_SHF3L_Date20260519_V1.1`, so S56 stereo on cam_0 + cam_1 and SHF3L YUV cameras on cam_2/cam_3.
+- **Hardware:** a GMSL2 adapter board with 4 camera ports. Driver package and its readme: `~/.Unitree/YUSHU_4A_AGTH_G2Y_7.1/` on the Thor, copy in [vendor/CAMERA_DRIVER_README.md](vendor/CAMERA_DRIVER_README.md). Driver version (`v4l2-ctl -d /dev/video0 -C version`): `linux-38.4-jetpack-7.1_S56C_SHF3L_Date20260519_V1.1`, so S56 stereo on cam_0 + cam_1 and SHF3L YUV cameras on cam_2/cam_3.
 - **RAW sensors go through NVIDIA Argus**, which runs the image processing (exposure, colour). That's why sensors 2 and 3 fail in Argus (`Unknown SCF Ae mode: 0`): they're set up as YUV cameras, read with `v4l2src`, and none is plugged in anyway.
 - **Images:** very wide fisheye (curved lines, dark corners); each frame is one view, not two side by side. Colours look a bit flat, maybe because the ISP override file is ignored (see below).
 - **Don't run the readme's install steps** (`generate_camera_overlay.py`, `install.sh`, `jetson-io.py`, editing `extlinux.conf`): they change the kernel and device tree, which Unitree has already set up.
@@ -275,7 +275,7 @@ Nothing new is needed: findings already show in the preflight and the Checkup ta
 5. **Dashboard camera panel** with the four tiles.
 **Robot test of steps 1-4 (2026-12-10):** SSH Thor -> PC2 by key works; all four cameras show through the relay, on its test page and in the dashboard's camera window; no delay you can see. PC2's ffmpeg (one per wrist) used about 0 % CPU in a `top` snapshot (copying JPEGs, no decoding). Thor CPU not measured yet.
 
-6. **Boot:** the camera bring-up (`set_i2c3.sh`, `load_modules.sh`) and the relay as systemd services. **Written 2026-12-10, installed on the robot 2026-12-14:** `bridge/deploy/` (`h2-camera-bringup.service` + `camera-bringup.sh`, a drop-in that gives NVIDIA's `nvargus-daemon` service the readme's `enableCamInfiniteTimeout=1` and `NVCAMERA_NITO_PATH=CONFIG` (needed: without it "No cameras available", 2026-12-14) and orders it after the bring-up, `h2-camera-relay.service`); install steps in `docs/deploy.md`, "Cameras at boot". Whether the plain daemon would do without the setting stays untested: the drop-in sidesteps the question.
+6. **Boot:** the camera bring-up (`set_i2c3.sh`, `load_modules.sh`) and the relay as systemd services. **Written 2026-12-10, installed on the robot 2026-12-14:** `bridge/deploy/` (`h2-camera-bringup.service` + `camera-bringup.sh`, a drop-in that gives NVIDIA's `nvargus-daemon` service the readme's `enableCamInfiniteTimeout=1` and `NVCAMERA_NITO_PATH=CONFIG` (needed: without it "No cameras available", 2026-12-14) and orders it after the bring-up, `h2-camera-relay.service`); install steps in `docs/DEPLOY.md`, "Cameras at boot". Whether the plain daemon would do without the setting stays untested: the drop-in sidesteps the question.
 
 **Measure along the way:** Thor CPU of the relay and pipelines (step 4, `top`), PC2 CPU of ffmpeg (step 2), and the delay as seen in the dashboard.
 

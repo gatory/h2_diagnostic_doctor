@@ -8,7 +8,7 @@ import fcntl
 import socket
 import struct
 
-RECV_BYTES = 65535  # the largest UDP packet: a smaller buffer silently cuts packets (docs/voice.md)
+RECV_BYTES = 65535  # the largest UDP packet: a smaller buffer silently cuts packets (docs/VOICE.md)
 SIOCGIFADDR = 0x8915  # Linux ioctl: an interface's IPv4 address
 
 

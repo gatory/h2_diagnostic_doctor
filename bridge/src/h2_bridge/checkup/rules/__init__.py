@@ -1,6 +1,6 @@
 """All of checkup's rules, in report order.
 
-Rules only judge fields whose meaning is confirmed (docs/robot_findings.md). Never judged: temperatures
+Rules only judge fields whose meaning is confirmed (docs/SENSORS.md). Never judged: temperatures
 (no published limits), and fan_state, bmsstate, mode and the hand IMU temperature (meaning unknown).
 """
 

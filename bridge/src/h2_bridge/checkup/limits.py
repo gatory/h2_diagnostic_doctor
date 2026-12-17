@@ -1,6 +1,6 @@
 """The numbers checkup's rules compare with. Change one here to make a rule stricter or looser.
 
-"measured" means on the healthy robot: docs/robot_findings.md. The other numbers are our own choice, to
+"measured" means on the healthy robot: docs/SENSORS.md. The other numbers are our own choice, to
 correct as we learn more. Facts about the robot, like joint limits, are in h2_bridge.robot.
 
 A *_MARGIN is how far back a value must go before its warning clears (rules/grading.py).

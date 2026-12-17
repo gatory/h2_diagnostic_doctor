@@ -130,7 +130,7 @@ def _client_class(service):
         from unitree_sdk2py.h2.loco.h2_loco_client import LocoClient
 
         return LocoClient
-    if service == "voice":  # Unitree documents the G1 AudioClient as the H2's (docs/voice.md)
+    if service == "voice":  # Unitree documents the G1 AudioClient as the H2's (docs/VOICE.md)
         from unitree_sdk2py.g1.audio.g1_audio_client import AudioClient
 
         return AudioClient

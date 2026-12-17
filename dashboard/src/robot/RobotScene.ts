@@ -418,7 +418,7 @@ export class RobotScene {
 
   /**
    * Tilt the whole robot about its pelvis from the pelvis IMU's rpy (rad, robot axes: x forward,
-   * y left, z up). Roll and pitch only: each IMU's yaw drifts (docs/robot_findings.md). A null roll
+   * y left, z up). Roll and pitch only: each IMU's yaw drifts (docs/SENSORS.md). A null roll
    * or pitch keeps the last tilt. Works before the model has loaded (the base already exists).
    *
    * Robot axes -> three.js: x -> X, y (left) -> -Z, z -> Y. Assumes Unitree's usual Euler order

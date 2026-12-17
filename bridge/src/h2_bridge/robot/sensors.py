@@ -5,7 +5,7 @@
     MIC_*                 the microphone array's stream (not DDS): its name in discovery, address, format
     THOR_VIDEO_DEVICES    what each of the Thor's video devices is
 
-Plain data, no imports from telemetry. Details: docs/robot_findings.md.
+Plain data, no imports from telemetry. Details: docs/SENSORS.md.
 """
 
 # ---------------------------------------------------------------- Battery (rt/lf/bmsstate)
@@ -22,7 +22,7 @@ NUM_MAINBOARD_TEMPS = 4
 # Their difference is the waist's rotation.
 
 
-# ---------------------------------------------------------------- Microphones (docs/voice.md)
+# ---------------------------------------------------------------- Microphones (docs/VOICE.md)
 # The 4-microphone array is wired to PC1, which sends its audio as UDP multicast (not DDS),
 # only in a voice mode with the microphone on (none in close interaction mode, remote L1+L2).
 # One 5120-byte packet about every 160 ms: 16 kHz, 16-bit, mono.
@@ -32,7 +32,7 @@ MIC_SAMPLE_RATE = 16000
 MIC_SAMPLE_BYTES = 2  # 16-bit
 MIC_CHANNELS = 1
 
-# ---------------------------------------------------------------- Cameras (docs/cameras.md)
+# ---------------------------------------------------------------- Cameras (docs/CAMERAS.md)
 # The Thor's video devices (GMSL2 board, 4 ports). The wrist cameras are on PC2, seen only through the relay.
 THOR_VIDEO_DEVICES = {
     "video0": "head left eye (Argus sensor 0)",

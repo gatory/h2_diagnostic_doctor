@@ -7,7 +7,7 @@ Standalone experiments with a local vision model (VLM) and the H2's head camera.
 A typed chat about what the head camera sees. Each question goes to Ollama with the newest frame, and the answer streams in word by word. Run it on the Thor.
 
 ```
-# once: camera setup from docs/cameras.md (modules + nvargus-daemon), and a model
+# once: camera setup from docs/CAMERAS.md (modules + nvargus-daemon), and a model
 ollama pull qwen2.5vl:7b
 
 python3 look_chat.py                      # head camera sensor 0
@@ -27,7 +27,7 @@ Only one program can open a camera sensor at a time, so stop any other head-came
 The same idea, by voice: you speak, the robot looks through its head camera and answers out loud. It uses Unitree's speech recognition on `rt/audio_msg` and the robot's speaker via TtsMaker, English or Chinese. The voice part is copied from `features/voice/chat.py`, so this folder runs on its own. Camera and Ollama come from `look_chat.py`.
 
 ```
-# voice assistant in wake-up mode first (remote L1 + L2), see docs/voice.md
+# voice assistant in wake-up mode first (remote L1 + L2), see docs/VOICE.md
 uv run python look_talk.py eth10                         # speak
 uv run python look_talk.py eth10 --type                  # type, it still answers aloud
 uv run python look_talk.py eth10 --led --width 896       # light strip; smaller frames = faster

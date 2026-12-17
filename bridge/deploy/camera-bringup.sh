@@ -1,7 +1,7 @@
 #!/bin/sh
 # Camera bring-up for the H2's head cameras on the Jetson Thor, run once at boot by
 # h2-camera-bringup.service (as root). Runs the vendor's two scripts, which are needed after
-# each reboot (docs/cameras.md, "Bring-up"): set the I2C bus, then load the GMSL2 camera drivers.
+# each reboot (docs/CAMERAS.md, "Bring-up"): set the I2C bus, then load the GMSL2 camera drivers.
 #
 #   camera-bringup.sh <unitree dir>      # e.g. /home/unitree/.Unitree
 #

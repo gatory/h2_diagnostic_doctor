@@ -118,7 +118,7 @@ def test_a_stopped_hand_topic_is_not_reported_as_frozen_motors():
 
 
 def test_a_hand_motor_resting_on_its_stop_is_not_frozen():
-    def at_stops(topic, t, data):  # readings from the robot (docs/robot_findings.md)
+    def at_stops(topic, t, data):  # readings from the robot (docs/SENSORS.md)
         if topic == "rt/dex5/right/state":
             data["motor_state"][16]["q"] = -0.58676  # right thumb_base_swing on its stop
         if topic == "rt/dex5/left/state":

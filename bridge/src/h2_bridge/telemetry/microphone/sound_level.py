@@ -6,7 +6,7 @@
     meter.silent_s(time.monotonic())         # 0.1: seconds since the last packet
 
 Levels are in dBFS: 0 is the loudest possible, and quieter is more negative. Speech at 1 m is about
--35 to -22, a quiet room about -52 (docs/voice.md). The packet format is in robot/sensors.py (MIC_*).
+-35 to -22, a quiet room about -52 (docs/VOICE.md). The packet format is in robot/sensors.py (MIC_*).
 """
 
 import math

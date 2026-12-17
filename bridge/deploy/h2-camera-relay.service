@@ -1,7 +1,7 @@
 # systemd service: the camera relay (camera_relay/relay.py) from boot, always on.
 # Reads cameras only: never sends anything to the robot. Serves http://<thor>:8090.
 #
-# A template: replace the @...@ placeholders when installing (docs/deploy.md, "Cameras at boot").
+# A template: replace the @...@ placeholders when installing (docs/DEPLOY.md, "Cameras at boot").
 #   @USER@    the Thor user that owns the repo (its SSH key reaches PC2 for the wrist cameras)
 #   @BRIDGE@  absolute path to the repo's bridge/ folder
 #

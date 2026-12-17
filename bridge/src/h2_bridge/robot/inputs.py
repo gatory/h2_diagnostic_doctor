@@ -7,7 +7,7 @@ instead of being silently absent.
 Names are the ones a scan uses: short topic names ("/lf/lowstate"), service names ("/api/voice"),
 getter names (robot_queries.QUERIES), the camera relay's names ("head/0"), the microphone stream's.
 Only what's useful for features is here; everything else in a scan is counted as "not catalogued".
-Plain data, no imports from discovery. Sources: docs/robot_findings.md, docs/voice.md, docs/cameras.md.
+Plain data, no imports from discovery. Sources: docs/SENSORS.md, docs/VOICE.md, docs/CAMERAS.md.
 """
 
 from dataclasses import dataclass
@@ -40,7 +40,7 @@ TOPIC, FIELD, SERVICE, GETTER, CAMERA, STREAM, OUTPUT = (
 KINDS = (TOPIC, FIELD, SERVICE, GETTER, CAMERA, STREAM, OUTPUT)
 
 
-FINDINGS, CAMERAS, VOICE = "docs/robot_findings.md", "docs/cameras.md", "docs/voice.md"
+FINDINGS, CAMERAS, VOICE = "docs/SENSORS.md", "docs/CAMERAS.md", "docs/VOICE.md"
 
 INPUT_GROUPS = (
     InputGroup("Sight", CAMERAS, (

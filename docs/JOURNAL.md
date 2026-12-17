@@ -1,7 +1,7 @@
 # Journal
 
 How the project got here: how the design grew, the problems that cost us time, and why some code is the way it is. Facts about the robot live in
-[robot_findings.md](robot_findings.md); this is the story behind them.
+[SENSORS.md](SENSORS.md); this is the story behind them.
 
 **Adding a problem:** only if it cost real time or would catch the next person out. Copy this:
 
@@ -119,7 +119,19 @@ screen (1440 pixels wide). At 62% they do.
 - **Fix:** the head moves through low-level commands (`rt/lowcmd`) instead. That switches off Unitree's balance
   control, so it's for the gantry only.
 - **Lesson:** look at the torque as well as the position. It tells "blocked" from "ignored".
-- **More:** [robot_findings.md](robot_findings.md#rtarm_sdk-moves-the-arms-but-not-the-head-2026-11-26)
+
+<details>
+<summary><b>The measurements</b></summary>
+
+Unitree's own `example/h2/high_level/h2_arm_sdk_dds_example.py` (unitree_sdk2_python `814556d`), run twice on the robot, in FSM 4 (probably; the example only accepts 4 or 703). Recording: `outputs/telemetry/2026-11-26/armsdk_example_152442_eth10.jsonl.gz`.
+
+- **The arms follow the example's stages**, short of each target as a stiffness-only command against gravity would: "zero posture" brings the elbows to 0.14-0.15 rad (target 0); "lift" gives shoulder roll ±0.27 (target ±0.35) and elbows 0.62-0.72 (target 0.52). Afterwards Unitree's controller puts them back to rest (elbows ~1.0).
+- **The head doesn't move at all.** Commanded to pitch 15° (0.262 rad) and yaw 20° (0.349 rad) with kp 30, it stayed at pitch 0.052-0.062 and yaw 0.004-0.006 the whole time. Its torque didn't react either (pitch drifted slowly from -1.88 to -1.58, yaw -0.22 to -0.16, unrelated to the stages), while a kp of 30 pulling 0.2 rad would show about 6. **So the command wasn't resisted: it was ignored.** Head motors stayed in mode 1 throughout.
+- Nothing else was disturbed: the legs and waist held still (L_knee 0.568-0.575, waist_yaw within ±0.006), no motor error bits, no dropped messages, `mode_pr` 0 throughout; checkup passed.
+- **Setup notes:** the example needs the SDK's CRC library, which a built (non-editable) install of `unitree_sdk2py` leaves out (its `setup.py` has no `package_data`); on the Jetson the bridge's environment installs the SDK editable for that. FSM 0 refuses `arm_sdk` (the example checks first).
+- *Open:* does FSM 703 hand the head to `arm_sdk`? Do Unitree's docs list which joints `arm_sdk` covers? The SDK's `LocoClient` has no head or gaze call.
+
+</details>
 
 ### Warnings showed up late
 
@@ -142,7 +154,7 @@ screen (1440 pixels wide). At 62% they do.
 - **What we tried:** we pushed each leg by hand to its stops, held it there, and recorded it.
 - **Cause:** the hip roll joints really stop at -0.59 and 2.08 rad. The spec says -0.47 and 2.17. Left and right
   mirrored each other almost exactly, which is what a real stop looks like.
-- **Fix:** we use the measured limits for hip roll, and the measurement is in robot_findings.md.
+- **Fix:** we use the measured limits for hip roll, and the measurement is in [SENSORS.md](SENSORS.md#body-joints).
 - **Still open:** the left knee went slightly past its spec limit, and the right hip yaw stopped well short of its
   own. We left both alone until they're measured again.
 - **Lesson:** a spec is a starting point. When you replace one of its numbers, write down where yours came from, or
@@ -161,7 +173,7 @@ screen (1440 pixels wide). At 62% they do.
   camera and the robot control stay outside. It finds a person in about 12 ms per picture.
 - **Watch out:** installing YOLO in the container upgraded NumPy again. We had to pin `numpy<2` there too.
 - **Lesson:** on a new board, start from the maker's container. Check versions again after *every* install.
-- **More:** [head_tracking_runbook.md](head_tracking_runbook.md)
+- **More:** [HEAD_TRACKING_RUNBOOK.md](HEAD_TRACKING_RUNBOOK.md)
 
 ### Choppy microphone recordings
 
@@ -176,7 +188,7 @@ screen (1440 pixels wide). At 62% they do.
 - **Not the cause of the recognition mistakes:** the robot recognises speech from its own copy of the sound.
 - **Lesson:** a too-small buffer gives no error here, only missing data. Measure the packet size first. Don't copy
   the 2048 in Unitree's C++ example.
-- **More:** [voice.md](voice.md#what-we-measured-wake-up-mode)
+- **More:** [VOICE.md](VOICE.md#what-we-measured-wake-up-mode)
 
 
 ### The bridge used 40% of a processor core while nobody was watching
@@ -205,7 +217,7 @@ screen (1440 pixels wide). At 62% they do.
   our first goal of 5%. Checking less often when nobody watches would save more, but adds too many moving parts.
 - **Since then:** 24.2% on 2026-12-03, now also asking the robot for its mode, and about 34.5% with a dashboard open.
 - **Lesson:** measure before you fix, and change one thing at a time. The obvious fix was the wrong one.
-- **More:** [deploy.md](deploy.md) has the command to measure it again
+- **More:** [DEPLOY.md](DEPLOY.md) has the command to measure it again
 
 ### The robot's mode disappeared from the dashboard
 
@@ -219,7 +231,7 @@ screen (1440 pixels wide). At 62% they do.
 - **Fix:** nothing was broken. The dashboard and `telemetry watch` now say that there's no walking controller to ask,
   instead of showing a general error.
 - **Lesson:** "it broke right after I did X" doesn't prove X did it. Check which mode the robot is in first.
-- **More:** [robot_findings.md](robot_findings.md#unitree-service-queries-what-answers-in-which-mode-2026-11-27-2026-12-02)
+- **More:** [SENSORS.md](SENSORS.md#robot-mode-fsm)
 
 ### The boot service kept restarting
 
@@ -233,7 +245,7 @@ screen (1440 pixels wide). At 62% they do.
 - **Fix:** the service has its own folder, so switching branches no longer affects it. The install steps now say to
   check that the path exists.
 - **Lesson:** never run a service from the folder you work in. `journalctl -u h2-doctor` gave the reason both times.
-- **More:** [deploy.md](deploy.md)
+- **More:** [DEPLOY.md](DEPLOY.md)
 
 ### Renaming the project folder broke the bridge
 
@@ -271,7 +283,30 @@ screen (1440 pixels wide). At 62% they do.
   that the bug is still there, so it turns itself off once Unitree fixes it. On the robot, 50 unanswered requests
   left 50 behind before the fix, and 0 after.
 - **Lesson:** count the things that leak. Total memory alone was a weak test, because Python holds on to memory.
-- **More:** [robot_findings.md](robot_findings.md#sdk-bug-a-request-that-times-out-is-never-forgotten-found-2026-12-10-fixed-2026-12-14)
+
+<details>
+<summary><b>The details, and when to remove our fix</b></summary>
+
+In `unitree_sdk2py` 1.0.1 (`unitree_sdk2py/rpc/request_future.py`). Every RPC request (`GetFsmId`, `GetVolume`, ...) puts a *future* (the place its answer will go) on a waiting list, keyed by request id. An answer takes it off. On a timeout, the SDK means to take it off too (`client_base.py` calls `RemoveFuture`), but `RequestFutureQueue.Remove` checks the wrong name:
+
+```python
+def Remove(self, requestId: int):
+    with self.__lock:
+        if id in self.__data:            # Python's built-in id(), never a key: should be requestId
+            self.__data.pop(requestId)
+```
+
+So every request that times out stays on the list for as long as the program runs, about **1.5 KB each** (measured). It adds up when nothing answers: in development mode the FSM poller's `fsm_id` fails every second (3102, see above), about **130 MB a day** for the boot service; `GetVolume` every 2 s leaks the same way when the voice service doesn't answer. Answered requests are fine.
+
+- **Reproduce** (from `bridge/`, no robot needed): `RequestFutureQueue()`, `Set(7, RequestFuture())`, `Remove(7)`, then `Get(7)` still returns the future.
+- **Our fix:** `bridge/src/h2_bridge/sdk_fixes.py` replaces `Remove` with a working one, in our process only (the SDK checkout is unchanged). `init_dds()` applies it before any RPC client exists, so everything in `h2_bridge` gets it. It first checks that `Remove` is still broken, so it does nothing once Unitree fixes the SDK. Tests: `bridge/tests/test_sdk_fixes.py`.
+- **Not covered:** the standalone scripts in `bridge/features/` and `bridge/motion_tests/` don't call `init_dds()`, so they still leak on timeouts (they run for minutes, not days).
+- **When Unitree updates the SDK:** if their `Remove` works, delete `fix_request_future_remove()` and its call in `dds_setup.py` (and the tests). Not reported upstream (decided 2026-12-14).
+- **Confirmed on the robot (2026-12-14, development mode, `fsm_id` answering 3102):**
+  - Counted directly: 50 `fsm_id` requests, then the live `RequestFuture` objects (`gc.get_objects()`). The SDK as shipped leaves **50**; with `init_dds()` (our fix) **0**.
+  - The boot service at `fcc64e9`, 30 min with one timeout a second (540 in the last 9 min): memory 48.3 -> 50.6 MB, rising in steps and then flat for the last 5 min (a leak would add ~90 KB every minute). Python keeps the memory it takes in chunks, so total memory alone is a weak test; count the futures instead.
+
+</details>
 
 ### The head cameras weren't found when started at boot
 
@@ -286,7 +321,7 @@ screen (1440 pixels wide). At 62% they do.
   hand.
 - **Lesson:** a boot service doesn't get the settings from your terminal. Write down every `export` you use by
   hand, then test with a real reboot.
-- **More:** [deploy.md](deploy.md#cameras-at-boot)
+- **More:** [DEPLOY.md](DEPLOY.md#cameras-at-boot)
 
 ### The dashboard flashed white when switching layouts
 

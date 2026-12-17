@@ -28,7 +28,7 @@ import urllib.error
 
 from look_chat import OLLAMA_URL, FixedImage, FrameGrabber, VisionChat
 
-# TtsMaker speaker_id per language. Documented: 0 Chinese, 1 English; 6 is another English voice (docs/voice.md).
+# TtsMaker speaker_id per language. Documented: 0 Chinese, 1 English; 6 is another English voice (docs/VOICE.md).
 ENGLISH_VOICE = 6
 CHINESE_VOICE = 0
 
@@ -106,7 +106,7 @@ class Robot:
                 self.speaking.clear()
                 self.stopped_at = time.monotonic()
         elif d.get("text"):
-            # One whole utterance per message, even though is_final comes as false (docs/voice.md).
+            # One whole utterance per message, even though is_final comes as false (docs/VOICE.md).
             lang = str(d.get("language") or "").strip("<|>")
             self.heard.put((time.monotonic(), d["text"].strip(), lang))
 

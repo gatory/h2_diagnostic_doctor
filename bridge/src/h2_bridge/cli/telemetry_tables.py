@@ -18,7 +18,7 @@ The functions here return rich objects; cli/telemetry_commands.py prints them.
 Three rules:
 - No verdicts of its own. Verdicts come from checkup: the topic colors and the
   Warnings panel. Everything else is shown as numbers. A "?" marks a unit or meaning that isn't confirmed
-  (docs/robot_findings.md).
+  (docs/SENSORS.md).
 - One style per kind of text, everywhere, so a title never looks like a value:
   HEADER for column titles, LABEL for row labels and field names, plain for
   values, DIM for units, "?", legends and placeholders. The one exception: the
@@ -173,7 +173,7 @@ def _body_panel(body, bad, fsm=None):
     elif body is None:
         title += f" · {_WAITING}"
     else:
-        # Field meanings: Unitree's H2 SDK docs, LowState_ (docs/robot_findings.md).
+        # Field meanings: Unitree's H2 SDK docs, LowState_ (docs/SENSORS.md).
         ab = body.mode_pr == joints.MODE_AB
         mode_pr = f"{body.mode_pr} ({'AB: * = raw motor position, not an angle' if ab else 'PR'})"
         title += (f" · {_kv('mode_pr', mode_pr)} · {_kv('model', body.mode_machine)} · "

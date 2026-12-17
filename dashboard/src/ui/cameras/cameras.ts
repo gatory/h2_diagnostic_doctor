@@ -15,7 +15,7 @@ import { useState } from 'react'
 export const RELAY_PORT = 8090 // --port default in bridge/camera_relay/relay.py
 
 // 0 = the robot's left, 1 = its right, for both the head eyes and the wrists (tested on the robot
-// 2026-12-10, docs/cameras.md). Left first, so the two eyes sit the way the robot sees.
+// 2026-12-10, docs/CAMERAS.md). Left first, so the two eyes sit the way the robot sees.
 export const CAMERAS = [
   { name: 'head/0', label: 'Left eye', aspect: 'aspect-[640/496]' },
   { name: 'head/1', label: 'Right eye', aspect: 'aspect-[640/496]' },
