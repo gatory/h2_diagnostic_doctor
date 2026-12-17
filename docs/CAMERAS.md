@@ -6,7 +6,7 @@ Where the H2's cameras are and how to look at them by hand. Found on 2026-11-30 
 
 | Camera | Computer | Device | Formats | How to read it |
 |---|---|---|---|---|
-| Head, stereo (Astra S56, RAW) | Jetson Thor | Argus sensors 0 and 1 (`/dev/video0`, `/dev/video1`) | one mode: 2560 x 1984 @ 30 fps | `nvarguscamerasrc sensor-id=0/1` (needs `nvargus-daemon`) |
+| Head, stereo (SENSING Astra S56C, RAW, [calibration below](#calibration-read-from-the-camera-2026-12-17)) | Jetson Thor | Argus sensors 0 and 1 (`/dev/video0`, `/dev/video1`) | one mode: 2560 x 1984 @ 30 fps | `nvarguscamerasrc sensor-id=0/1` (needs `nvargus-daemon`) |
 | Wrist cameras (two, "Abham Image", USB `1c45:6200`) | PC2 (`unitree-H2-pc2`, 192.168.123.162) | `/dev/video0` and `/dev/video2` (`video1`/`video3` are their metadata nodes) | MJPEG up to 2688 x 1520; YUYV up to 1920 x 1080 | `ffplay` / `v4l2src` like a webcam |
 | Thor ports cam_2, cam_3 | Jetson Thor | `/dev/video2`, `/dev/video3` | driver set up for SHF3L (YUV) | nothing connected ("Signal lost") |
 
@@ -141,6 +141,129 @@ One eye on a laptop: `gst-launch-1.0 tcpclientsrc host=172.16.68.113 port=5000 !
 
 - **Relay** (`relay.py --check` running): head/0 and head/1 640x496 at ~34 fps, wrist/0 and wrist/1 640x480 at 14.5 fps, all ok. (34 was a measuring error: a camera sends extra pictures in a burst when it starts. Measured again on 2026-12-16 with the cameras already running: 30.0 and 15.0. The check now waits `SETTLE_S`, 1 s, before counting.)
 - **Thor's video devices** appear only after the bring-up (none at all before it). One capture driver (`tegra-camrtc-capture-vi`) numbers the cameras and their parts (`v4l-subdev*`: CSI, sensor) together, so `/sys/class/video4linux/videoN/index` is 0, 6, 8 and 10 for video0 to video3. Index > 0 means "metadata node" only for USB cameras (`uvcvideo`), and the probe skips it only there.
+
+### Calibration (read from the camera, 2026-12-17)
+
+SENSING calibrates each camera at the factory and stores the result on a small memory chip (EEPROM) inside it. We read ours on 2026-12-17. Depth, SLAM and anything else that measures from the pictures needs these numbers.
+
+**Terms**
+
+- **Intrinsics:** one lens's numbers: focal length `fx`, `fy` and picture centre `cx`, `cy`, in pixels of the full 2560 x 1984 picture.
+- **kb4:** the fisheye lens model (Kannala-Brandt, 4 numbers `k1..k4`: r(θ) = θ + k1·θ³ + k2·θ⁵ + k3·θ⁷ + k4·θ⁹). It's OpenCV's `cv2.fisheye` model, and the one cuVSLAM calls `Fisheye`.
+- **Extrinsics:** how the right eye sits relative to the left: a rotation `R` and an offset `T`, in millimetres.
+
+**The camera**
+
+| | |
+|---|---|
+| Model | SENSING Astra S56C (lens 2.67 mm, F2.0, both stored on the chip; the older S56 has a 2.18 mm lens) |
+| Serial number | `I06232288` (stored on the chip; SENSING's resources page finds files by serial number) |
+| Sensors | 2 x VB1940, global shutter, 2560 x 1984 @ 30 fps (from SENSING's sDepth SDK readme) |
+| Distance between the eyes | 60.0 ± 0.5 mm in the spec; 60.0 mm between the lens centres in SENSING's 3D model |
+| Datasheet and 3D model | `temp/Astra S56x_Vx.zip`, `temp/S56C.zip` (not in git) |
+
+**The values**
+
+| | Left eye (sensor 0, `/head/0`) | Right eye (sensor 1, `/head/1`) |
+|---|---|---|
+| fx, fy | 1186.758353, 1186.636404 | 1185.872347, 1185.730215 |
+| cx, cy | 1243.490212, 957.9500129 | 1269.612672, 952.8039875 |
+| k1..k4 | -0.0708877624, -0.0104564867, 0.0095835798, -0.0037813426 | -0.070849296, -0.0097848991, 0.0080851688, -0.0027552656 |
+
+Ready to paste into Python and OpenCV:
+
+```python
+import numpy as np
+
+SIZE = (2560, 1984)  # width, height; scale fx, fy, cx, cy by the same factor for a smaller picture
+K_LEFT = np.array([[1186.758353, 0, 1243.490212], [0, 1186.636404, 957.9500129], [0, 0, 1]])
+K_RIGHT = np.array([[1185.872347, 0, 1269.612672], [0, 1185.730215, 952.8039875], [0, 0, 1]])
+D_LEFT = np.array([-0.0708877624, -0.0104564867, 0.0095835798, -0.0037813426])
+D_RIGHT = np.array([-0.070849296, -0.0097848991, 0.0080851688, -0.0027552656])
+# right eye relative to left, OpenCV's convention: X_right = R @ X_left + T (millimetres)
+R = np.array([[0.9999840064, -0.0003137094, 0.0056469877],
+              [0.0003328127, 0.9999942246, -0.0033822953],
+              [-0.005645894, 0.0033841205, 0.9999783356]])
+T = np.array([-59.78056947, -0.8100003626, 0.3999957379])
+```
+
+So the eyes are **59.79 mm apart** and turned **0.38°** from each other.
+
+**How we know they're right**
+
+- **View angle:** the values give 139.9° x 101.9° for the left eye and 139.5° x 101.9° for the right. The spec says 140° x 102°.
+- **The pictures line up.** `temp/cam0.jpg` and `cam1.jpg` (2026-11-30, the two eyes taken one after the other, not at once) were straightened with `cv2.fisheye.stereoRectify` at half size, and 622 points found in both were compared:
+
+| Values used | Height gap between the eyes (median) | Points within 1 px |
+|---|---|---|
+| These values | 0.38 px | 81% |
+| `R` and `T` inverted | 2.6 px | 13% |
+| No calibration, eyes 60 mm apart and parallel | 1.2 px | 37% |
+
+So the left/right order and the direction of `R`, `T` are right as written.
+
+**Still to check**
+
+- **Field names:** worked out from the values, not from SENSING's layout document, *Depth Camera OTP Data Format Definition_pub* (Feishu, link on SENSING's [intrinsic parameters page](https://wiki.sensing-world.com/docs/1_1_Serdes_Camera/GMSL_Camera/Getting_Started/Camera_Intrinsic_Parameters); password `SensingOTP2024`, given on that page). The document would also say whether the chip holds more, such as the position of the camera's IMU.
+- **Distances:** lining up proves the eyes are aligned, not that distances are right. A wrong focal length or eye distance would scale every depth by the same factor. Test against a tape measure at 1, 2 and 3 m before building on depth.
+- **Since the factory:** mounting the camera in the head or a knock could have moved it a little. The 0.38 px above suggests not much.
+
+**How it was read (once; you don't need to do it again)**
+
+- The chip answers at **I2C bus 3 (`i2c-3`, the cameras' bus), address `0x50`**. The device tree asks for it to be moved to `0x30`-`0x33` (`eeprom-addr`), but nothing answers there; the driver (`sgcam-gmsl2.ko`) knows the chip but doesn't publish its contents (`v4l2-ctl -l` has no EEPROM control).
+- Camera relay stopped first (`sudo systemctl stop h2-camera-relay`, started again after). Read with **plain reads only**, which write nothing:
+
+```bash
+for i in $(seq 64); do sudo i2ctransfer -y 3 r32@0x50 || break; done > ~/eeprom_0x50.txt
+```
+
+  The file is still on the Thor at `~/eeprom_0x50.txt`. Reads continue from wherever the chip last stopped, so we know the values' order but not their exact addresses.
+- Numbers are 8-byte doubles, little-endian, each followed by 4 bytes of checksum. The serial number and the lens's 2.67 mm / F2.0 (4-byte floats) are next to them.
+
+> [!WARNING]
+> Don't use SENSING's commands that start with `w2@...` (set an address, then read) on this bus until the layout document confirms the chip takes 2-byte addresses. On a chip that takes 1-byte addresses, the second byte is **written** into the chip. Never add `-f` (it forces past a driver).
+
+### Driver, sync and I2C bus (measured 2026-12-17)
+
+All of these only read; none changes the camera.
+
+- **Driver log at boot** (`sudo dmesg | grep -i sgcam`): `Der-0 port 0 camera sgcam-gmsl2-0 (s56) been detected!`; ports 2 and 3 give `sensor_probe ... detect error` (nothing plugged in, as "Signal lost" said). Driver `sgcam-gmsl2` v2.0.6, module `~/.Unitree/YUSHU_4A_AGTH_G2Y_7.1/ko/sgcam-gmsl2.ko`.
+- **Driver controls** (`v4l2-ctl -d /dev/video0 -l`): one sensor mode; `gain` 100-401, `exposure` 40-30001 µs (auto exposure moves them; 157 and 29999 when read); `frame_rate` fixed at 30; `version` as above. No control holds the calibration (NVIDIA's camera framework has an "EEPROM data" control, but this driver doesn't register it).
+- **Stereo trigger sync looks on:** `trig_mode` = 1 (slave) and `trig_pin` = 131079 = `0x20007` on `/dev/video0`. That's exactly the S56 setting in the vendor readme (section 7), so both eyes should start each picture on the same hardware signal. **Not measured yet:** the time gap between the two eyes' pictures (SENSING measured 0.008-0.019 ms on their own S56C setup; cuVSLAM needs under 0.1 ms).
+- **I2C bus 3 (`i2c-3`) is the cameras' bus:** `i2cdetect -l` shows it as adapter `c610000`, the one the device tree puts the cameras on. On it: the Thor-side receiver chip MAX96712 (`0x29`), the four camera ports' entries (`0x20`-`0x23`, port N at `0x20+N`) and the head camera's calibration chip (`0x50`, see above). With the camera idle, `0x30`, `0x31` and `0x51` don't answer (`Remote I/O error`).
+- **`argus_syncstereo`** is installed in `/usr/local/bin` (with `argus_syncStereoRawReprocess`): NVIDIA's sample that captures two cameras together. **It doesn't work with our setup** (tried 2026-12-17, relay stopped): Argus lists sensors 0 to 3, then `Total Module Count is 0` and it captures from 0 sensors. The sample only uses sensors the device tree groups into a stereo module, and ours doesn't (the sensors' placements also read oddly: 0 "rear", 1 "front"). So it says nothing about sync either way.
+- **Raw capture straight from the driver** (2026-12-17, relay stopped, `bypass_mode=0`, set back to 1 afterwards): `/dev/video0` (left) gives raw `GB10` (10-bit Bayer) pictures at 2560 x 1984, 33.330 ms apart, with the driver's timestamps (`ts-monotonic, ts-src-eof`). `/dev/video1` (right) gives **nothing**, alone or together with the left: `tegra-camrtc-capture-vi ... uncorr_err: request timed out after 2500 ms`, although the driver switches its stream on (`max96712 ... 0x0516 = 0x01`). Through Argus the right eye works, so Argus does something for it that this path doesn't. Not pursued: the next step would be changing driver or deserializer settings. Measure sync through Argus instead.
+- **Colour tuning file:** `/var/nvidia/nvcam/settings/camera_overrides-linux-38.4-jetpack-7.1_S56C_Date20260506_V1.0.isp` (copy in `~/.Unitree/`), Unitree's S56C image tuning. It's about colour and exposure, not lens shape.
+
+### Other camera software on the Thor (checked 2026-12-17)
+
+So nobody goes looking for these cameras again:
+
+- **No calibration file on disk.** Searched by name (`*calib*`, `*intrinsic*`, `*extrinsic*`, `*s56*`, `*stereo*`) and by content in `~/.Unitree`: only other cameras' examples. The calibration lives on the camera's chip (above).
+- **Intel RealSense software** (librealsense, built in `~/.Unitree/librealsense`, installed as root; the files carry the date 2026-05-06, the same as the S56C tuning file). `~/Documents/librealsense2/presets/sample.preset` names a D435I, but it's Intel's example file copied by the installer (the same file is in `librealsense/tools/realsense-viewer/presets/`). **No RealSense found on the robot**; not proven for the Thor's USB ports (`rs-enumerate-devices -s` not run yet).
+- **Stereolabs ZED SDK** in `/usr/local/zed`. No ZED camera found.
+- The head camera is neither: it's a GMSL2 camera read through Argus, and the driver names it `S56C`.
+
+### Still to measure, before depth and SLAM
+
+Each one needs the one before it, apart from 5 and 6.
+
+| # | Measure | How | Good enough when |
+|---|---|---|---|
+| 1 | Time gap between the two eyes | capture both eyes together with Argus timestamps (`argus_syncstereo` first, then our own capture) | under 0.1 ms (cuVSLAM's limit) |
+| 2 | Depth against a tape measure | a flat target at 1, 2 and 3 m, depth from the calibration | within the expected error (next table), no steady over- or under-reading |
+| 3 | Camera's position on the robot | URDF `camera` link (87 mm forward, 30 mm left, 10 mm up from `head_yaw_link`, no rotation given) + head joint angles; check with an object at a known spot in front of the robot | object lands where it is, within a few cm |
+| 4 | Head shell in the pictures | mark the blurred inner bottom corner of each eye once | mask covers it at every head angle |
+| 5 | Camera time vs joint time | camera timestamps against `LowState_.tick` | offset known and steady |
+| 6 | GPU and CPU left over | `tegrastats` with YOLO, Ollama and socialize running | room for depth (and later SLAM) at 30 fps |
+
+**Expected depth error** (estimate, not measured: half a pixel of matching error on a 960-pixel-wide, 90° view, focal ~480 px; 60 mm between the eyes):
+
+| Distance | 0.5 m | 1 m | 2 m | 3 m | 5 m |
+|---|---|---|---|---|---|
+| Error | 0.4 cm | 1.7 cm | 7 cm | 16 cm | 43 cm |
+
+The error grows with the square of the distance, so this camera suits people, tables and nearby obstacles, not measuring a room.
 
 ## Wrist cameras (PC2)
 
@@ -280,6 +403,9 @@ Nothing new is needed: findings already show in the preflight and the Checkup ta
 **Measure along the way:** Thor CPU of the relay and pipelines (step 4, `top`), PC2 CPU of ffmpeg (step 2), and the delay as seen in the dashboard.
 
 ## Unitree stereo/depth service (not on this robot yet, checked 2026-12-09)
+
+> [!NOTE]
+> **This service may not be meant for our robot** (found 2026-12-17). Unitree's spec table lists two head cameras: the H2's (on PC1, MIPI, 2064 x 1552, 156°) and the H2 PLUS's (GMSL2, 2560 x 1984, 140°). Ours is the H2 PLUS one, on the Thor, while the service runs on PC1. Ask Unitree before waiting on it.
 
 Unitree's H2 SDK guide, page "Bilateral Data Stream Acquisition Interface" (updated 2026-11-26), describes a service on PC1 that streams the head stereo pair and a **depth map**. **Our robot's firmware doesn't have it**: `robot_state`'s service list has no "Stereo patch PC1" or other stereo/depth service. The guide says to ask Unitree support for an upgrade in that case. Until then this section is only the plan.
 

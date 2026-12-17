@@ -14,7 +14,7 @@ New here? Start with [SETUP.md](SETUP.md).
 - [CLI.md](CLI.md): every `h2-doctor` command and option
 - [SENSORS.md](SENSORS.md): what to watch out for in each sensor's data, what's normal, and what we still don't know
 - [DATA_CATALOG.md](DATA_CATALOG.md): every input the H2 gives us, by sense, and how to read each one
-- [CAMERAS.md](CAMERAS.md): where the cameras are, and how to bring them up, test and view them
+- [CAMERAS.md](CAMERAS.md): where the cameras are, and how to bring them up, test and view them; the head camera's calibration
 - [VOICE.md](VOICE.md): the speaker, microphone and speech recognition, and how to hold a conversation
 - [ROBOT_MODELS.md](ROBOT_MODELS.md): where the 3D robot's files came from
 - [samples/](samples/README.md): the sample recording

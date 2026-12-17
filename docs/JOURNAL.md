@@ -375,6 +375,38 @@ So every request that times out stays on the list for as long as the program run
   of a knee lifted to the side can still be cut off. Checkup shows the same message in full right below.
 - **Lesson:** check a layout change on a small screen too, with a warning showing.
 
+### The head camera's calibration was inside the camera all along
+
+*2026-12-17*
+
+- **Problem:** depth, distances and SLAM all need the head camera's calibration: each lens's numbers, and exactly
+  where the two eyes sit relative to each other. We had none, and weren't even sure which camera it was.
+- **What we tried, in order:**
+  1. **Named the camera.** The driver's version says `S56C`, and the pictures (2560 x 1984, 30 fps, fisheye) match
+     SENSING's Astra S56C. Unitree's spec table lists the same numbers for the H2 PLUS head camera.
+  2. **Looked for a calibration file on the Thor**, by name and by content. Nothing: only other cameras' examples.
+  3. **Wondered if it was a RealSense**, because Intel's RealSense software is installed and a sample preset names a
+     D435I. It isn't: the preset is Intel's example file, copied by the installer, and a RealSense is a USB camera
+     with a narrow view, not a GMSL2 fisheye.
+  4. **Found a calibration recipe** (OpenMVIS, with a recording of an S56) and planned to calibrate with a printed
+     board. The recording had one eye only and was probably a different version, so its numbers didn't apply.
+  5. **Read SENSING's datasheet and 3D model** (zips in `temp/`). The datasheet mentions a memory chip (EEPROM)
+     that stores the camera's calibration, and SENSING's wiki says it's done at the factory since 2023.
+  6. **Looked for the chip.** The device tree moves it to address `0x30`-`0x33`, but the driver doesn't publish
+     its contents, and nothing answered at `0x30`. It answered at its default address, `0x50` on bus 3.
+  7. **Read it without writing anything.** SENSING's commands first send the address to read from. On a small chip
+     that message would have written a byte into the chip, and we didn't know its size. So we used plain reads,
+     which continue from wherever the chip stopped, and copied 2 KB.
+  8. **Decoded the bytes** by trying every position as a number and keeping the ones a camera would have: two
+     focal lengths near 1186, picture centres near the middle, four small lens-curve numbers per eye, a rotation
+     close to "none", and −59.78 mm between the eyes. Plus the serial number `I06232288` and the lens's 2.67 mm.
+- **How we checked it:** the numbers give a 139.9° x 101.9° view (spec: 140° x 102°). Straightening two saved
+  pictures with them puts the same points on the same row (0.38 px apart), and flipping the eyes doesn't (2.6 px).
+- **Fix:** the values and how to read them are in [CAMERAS.md](CAMERAS.md#calibration-read-from-the-camera-2026-12-17).
+  No board calibration needed. Still to do: check depth against a tape measure.
+- **Lesson:** before measuring something yourself, read the maker's datasheet: the answer may already be stored in
+  the hardware. And when a command could write to hardware you don't fully know, find a way to only read.
+
 ## Why it's built this way
 
 For choices that look odd until you know the reason. Say what it looks like, why it's like that, and what would
