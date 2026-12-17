@@ -26,7 +26,7 @@ The bottom bar picks a **layout**, each built for one question (`src/ui/layout/l
 | Layout | Question | Panes |
 |---|---|---|
 | Home | Is it OK? | the robot full screen, with its overlays |
-| Diagnose | Something's wrong: what, and where? | Checkup beside the robot (its tags show where), Telemetry underneath |
+| Diagnose | Something's wrong: what, and where? | Telemetry, and beside it the robot (its tags show where) with Checkup underneath |
 | Drive | It's walking: what's ahead, is it still OK? | the cameras (left eye big), robot, Checkup |
 | Cameras | Are the cameras working? | the cameras, Camera health (the relay's numbers + checkup's camera verdicts) |
 | Features | Talk to it, set its light | Features beside the cameras and the robot |

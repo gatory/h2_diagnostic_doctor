@@ -3,8 +3,8 @@
 //
 // Each layout answers one question someone looking at the robot has:
 //   Home      is it OK?                                      the robot full screen, with its overlays
-//   Diagnose  something's wrong: what, and where?            Checkup next to the robot (its tags show
-//                                                            where), the numbers underneath, full width
+//   Diagnose  something's wrong: what, and where?            Checkup under the robot (its tags show
+//                                                            where), the numbers beside them, full height
 //   Drive     it's walking: what's ahead, is it still OK?    the head camera big, robot and Checkup aside
 //   Cameras   are the cameras working?                       the pictures and their health
 //   Features  talk to it, set its light                      the controls next to what it sees
@@ -42,7 +42,7 @@ const column = (...parts: [number, LayoutNode][]): Split => ({ split: 'column', 
 // only ever mean checkup's pass / warn / fail.
 export const LAYOUTS = [
   { id: 'home', label: 'Home', Icon: House, colour: 'bg-sky-500', root: null },
-  { id: 'diagnose', label: 'Diagnose', Icon: Stethoscope, colour: 'bg-cyan-600', root: column([58, row([40, 'checkup'], [60, 'robot'])], [42, 'telemetry']) },
+  { id: 'diagnose', label: 'Diagnose', Icon: Stethoscope, colour: 'bg-cyan-600', root: row([62, 'telemetry'], [38, column([55, 'robot'], [45, 'checkup'])]) },
   { id: 'drive', label: 'Drive', Icon: SteeringWheel, colour: 'bg-slate-500', root: row([70, 'cameras'], [30, column([50, 'robot'], [50, 'checkup'])]) },
   { id: 'cameras', label: 'Cameras', Icon: VideoCamera, colour: 'bg-violet-500', root: row([70, 'cameras'], [30, 'cameraHealth']) },
   { id: 'features', label: 'Features', Icon: SlidersHorizontal, colour: 'bg-blue-600', root: row([45, 'features'], [55, column([60, 'cameras'], [40, 'robot'])]) },
