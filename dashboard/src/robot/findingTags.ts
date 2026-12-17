@@ -38,8 +38,9 @@ export function subjectSide(subject: string): 'left' | 'right' | 'centre' {
 /** A tag for one finding; `onClick(subject)` when its card is clicked. */
 export function createTag(finding: Finding, onClick: (subject: string) => void): CSS2DObject {
   // The card: frosted, a status-coloured bar on its left edge, clickable (the tag layer ignores the mouse).
+  // As wide as its text, up to 260px or what's left beside the dot (--room, set by RobotScene; 72px: the line and a gap).
   const card = div(
-    `marker-card pointer-events-auto absolute top-0 max-w-[260px] -translate-y-1/2 cursor-pointer rounded-xs
+    `marker-card pointer-events-auto absolute top-0 w-max max-w-[min(260px,max(90px,var(--room)-72px))] -translate-y-1/2 cursor-pointer rounded-xs
      border-l-[3px] bg-frost px-3 py-2 backdrop-blur-md ${STATUS_EDGE[finding.status]}`,
   )
   card.append(

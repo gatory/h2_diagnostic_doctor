@@ -578,11 +578,15 @@ export class RobotScene {
   }
 
   // Point each card away from the robot: left of the orbit target on screen -> card on the left.
+  // --room: the pixels from its dot to that edge of the view, so the card can stay inside it.
   private updateTagSides() {
     const centerX = this.projected.copy(this.controls.target).project(this.camera).x
     for (const { object } of this.tags.values()) {
       const x = object.getWorldPosition(this.projected).project(this.camera).x
-      object.element.dataset.side = x < centerX ? 'left' : 'right'
+      const left = x < centerX
+      object.element.dataset.side = left ? 'left' : 'right'
+      const share = (left ? 1 + x : 1 - x) / 2 // x: -1 at the left edge, 1 at the right
+      object.element.style.setProperty('--room', `${Math.round(share * this.labelRenderer.getSize().width)}px`)
     }
   }
 
