@@ -94,6 +94,17 @@ together. The cameras floated on top in a window, as a grid we didn't like.
 data, but out of the box it showed raw values, and the 3D robot appeared in pieces and didn't move. Showing
 checkup's verdicts would have needed our own extension, so on 2026-12-04 we kept our dashboard and borrowed ideas.
 
+### 8. Diagnose, rearranged (2026-12-17)
+
+![The new Diagnose layout: Telemetry on the left, the robot over Checkup on the right](images/design_8_diagnose.png)
+
+Telemetry has the most to show, but it sat in the bottom half, so only its first rows were visible. Checkup is
+short and doesn't need much room. So Telemetry now has the left side at full height, and Checkup sits under the
+robot, where its messages are next to the tags that point at the joints.
+
+We played a recording at two screen sizes to pick the width. At 58%, the joint tables didn't quite fit on a smaller
+screen (1440 pixels wide). At 62% they do.
+
 ## Problems and how we solved them
 
 ### `arm_sdk` moved the arms but not the head
@@ -313,6 +324,21 @@ checkup's verdicts would have needed our own extension, so on 2026-12-04 we kept
   `bridge/camera_relay/relay.py`).
 - **Lesson:** when a number looks odd, measure something whose answer you already know. And don't measure a rate
   while the thing is still starting up.
+
+### The robot's tags were one word wide
+
+*2026-12-17*
+
+- **Problem:** the tags that point at a joint were so narrow that the text broke after almost every word. The first
+  home screen had this too.
+- **Cause:** a tag hangs on a point that has no width, and the browser made the tag as narrow as it could.
+- **What we tried:** letting the tag be as wide as its text. That fixed the words, but on a smaller screen the tag
+  ran off the edge of the robot's pane.
+- **Fix:** a tag is as wide as its text, up to 260 pixels, and never wider than the space left beside its joint
+  (`updateTagSides()` in `dashboard/src/robot/RobotScene.ts`).
+- **Still open:** it never gets narrower than 90 pixels, so in a very narrow pane (Drive on a small screen) the tag
+  of a knee lifted to the side can still be cut off. Checkup shows the same message in full right below.
+- **Lesson:** check a layout change on a small screen too, with a warning showing.
 
 ## Why it's built this way
 
