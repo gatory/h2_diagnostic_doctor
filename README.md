@@ -4,12 +4,10 @@
 
 ## Overview
 
-The H2 Doctor is a custom diagnostic dashboard that gives operators a closer look at the data coming from a humanoid
-robot. This deployment supports the Unitree H2 with Dex5 hands. It shows the robot as a live 3D model in the browser,
-along with its joints, hands, battery, motion sensors and cameras. It also checks the robot's health. Twelve checks run on the incoming data, and any problem shows up as a warning or
-failure, tagged on the 3D model where it belongs to a body part. A run can be recorded and replayed later without the
-robot, so researchers can go back to what happened. From the dashboard, operators can also set the robot's speaker volume and light strip. Nothing in the dashboard moves
-the robot. Joint tests that do, started by a person, are planned.
+The H2 Doctor is a custom diagnostic dashboard that helps operators and researchers spot potential problems or
+calibration issues in the robot's incoming data. In this deployment, the dashboard was tested with a Unitree H2 
+humanoid with Dex5 hands. It renders the robot as a live 3D model and displays its incoming data in real time. 
+Runs can also be recorded, so any runs that caused an issue can be reviewed later.
 
 ## How it works
 
@@ -21,78 +19,39 @@ flowchart LR
     recording["a recording"] -- "replay, no robot" --> bridge
 ```
 
-The project has two halves:
+The project is separated in two halves:
 
-- **[The bridge](bridge/README.md)** is a Python program on the robot's computer, a Jetson Thor. It reads the robot's
-  data and judges it. It also runs on a laptop, to replay a recording.
-- **[The dashboard](dashboard/README.md)** is a web page. It only shows what the bridge sends, and never decides by
-  itself whether something is wrong.
-
-The limits for the health checks come from Unitree's documentation where it gives them, and otherwise from
-measurements on our own robot or values we chose.
+- **[The bridge](bridge/README.md)** is a Python program that acts as the server. It runs on the robot's computer, a
+  Jetson Thor, where it reads the robot's data and checks it for problems.
+    - It may also be ran on an independent computer to replay recordings.
+- **[The dashboard](dashboard/README.md)** is a web page that acts as the client. It is solely responsible for rendering
+ the data in which a bridge is producing.
 
 ## Getting Started
 
-### Try it without a robot
+The bridge reads messages from the robot or from a recording, checks them, and streams the result to the dashboard 30
+times a second. Live data and recordings use the same runtime, so you can try everything without a robot. The bridge is
+written in Python and the dashboard in TypeScript with React. Head tracking, voice and vision are optional and run as
+separate scripts.
 
-You need Linux, `git`, `cmake`, a C compiler, [uv](https://docs.astral.sh/uv/) and Node.js. These steps were
-tested in a fresh clone on Fedora with Node 26 (2026-12-16).
-
-**1. Get the code.** The three folders must sit next to each other: the bridge looks for Unitree's SDK there.
-
-```bash
-mkdir Perseus && cd Perseus
-git clone https://github.com/gatory/h2_diagnostic_doctor.git
-git clone https://github.com/unitreerobotics/unitree_sdk2_python.git
-git clone https://github.com/eclipse-cyclonedds/cyclonedds -b releases/0.10.x
-```
-
-**2. Build CycloneDDS**, the library that talks to the robot's network. Keep the `LIBDIR` option: without it the
-bridge can't find the library on some systems ([why](docs/journal.md#a-fresh-setup-couldnt-find-cyclonedds)).
+Follow the [setup guide](docs/setup.md) to install the dependencies. Then start the bridge with the sample recording:
 
 ```bash
-cd cyclonedds
-cmake -B build -DCMAKE_INSTALL_PREFIX=install -DCMAKE_INSTALL_LIBDIR=lib
-cmake --build build --target install
-```
-
-**3. Install the bridge and run its tests.**
-
-```bash
-cd ../h2_diagnostic_doctor/bridge
-export CYCLONEDDS_HOME="$(realpath ../../cyclonedds/install)"   # needed while installing
-uv sync
-uv run pytest
-```
-
-**4. Install and start the dashboard.**
-
-```bash
-cd ../dashboard
-npm ci
-npm run dev
-```
-
-Open <http://localhost:5173/?bridge=ws://localhost:8765>. It says "Bridge offline" until the next step.
-
-**5. Play the sample recording**, in a second terminal, from `h2_diagnostic_doctor/bridge/`:
-
-```bash
+cd h2_diagnostic_doctor/bridge
 uv run h2-doctor server replay ../docs/samples/h2_standing.jsonl.gz
 ```
 
-The robot appears for 30 seconds, then the page goes back to "Bridge offline": the recording has ended. Run the
-command again to see it again. The one warning is real: the battery was at 18%.
+And the dashboard, in a second terminal:
 
-The health check works on the same file: `uv run h2-doctor checkup --replay ../docs/samples/h2_standing.jsonl.gz`
+```bash
+cd h2_diagnostic_doctor/dashboard
+npm run dev
+```
 
-Without `?bridge=` in the address, the dashboard looks for the robot. To change that, open Settings and set
-Bridge to **This computer**.
+Open <http://localhost:5173/?bridge=ws://localhost:8765> to see the robot. The recording lasts 30 seconds; run the first
+command again to replay it.
 
-### With the robot
-
-Run the bridge on the Thor and the dashboard on your computer. The commands are in the
-[bridge reference](docs/bridge_reference.md), and [deploy.md](docs/deploy.md) covers starting it at boot.
+To use a real robot, read [Safety](#safety) first, then follow the [deployment guide](docs/deploy.md).
 
 ## Safety
 
