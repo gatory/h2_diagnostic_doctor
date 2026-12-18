@@ -7,6 +7,7 @@ or the top-left eye, to read the distance there. Reads only: never commands the 
     uv run --with opencv-python python features/stereo_depth/depth_view.py                 # live, Thor's relay
     uv run --with opencv-python python features/stereo_depth/depth_view.py --relay http://127.0.0.1:8090
     uv run --with opencv-python python features/stereo_depth/depth_view.py --images ../temp/cam0.jpg ../temp/cam1.jpg
+    uv run --with opencv-python --with onnxruntime python features/stereo_depth/depth_view.py --people   # + people's distances
 
 Keys: q quit, space pause/resume, l row lines on/off, s save the pair and depth.
 """
@@ -22,6 +23,7 @@ import numpy as np
 
 from calibration import HEAD_CAMERA, Rectifier, make_rectifier
 from depth import colour_depth, compute_depth, depth_at, make_matcher
+from people import PersonDetector, measure_people
 from relay_frames import RelayPair
 
 THOR_RELAY = "http://172.16.68.113:8090"
@@ -30,13 +32,16 @@ SAVE_DIR = Path(__file__).resolve().parents[2] / "outputs" / "stereo_depth"
 ROW_LINE_EVERY_PX = 31
 TEXT = (255, 255, 255)
 MARK = (0, 255, 255)
+PERSON = (255, 0, 255)
 
 
 class View:
     """What's on screen, plus the clicked point and its distance."""
 
-    def __init__(self, rectifier: Rectifier):
+    def __init__(self, rectifier: Rectifier, detector: PersonDetector | None):
         self.rectifier = rectifier
+        self.detector = detector
+        self.people = []
         self.click: tuple[int, int] | None = None
         self.show_rows = True
         self.paused = False
@@ -58,6 +63,13 @@ class View:
                 cv2.line(left, (0, y), (width, y), (0, 255, 0), 1)
                 cv2.line(right, (0, y), (width, y), (0, 255, 0), 1)
         depth_picture = colour_depth(self.depth_m)
+        for person in self.people:
+            label = f"{person.distance_m:.2f} m" if person.distance_m is not None else "? m"
+            label += f", {person.bearing_deg:+.0f} deg"
+            x, y, w, h = person.box
+            for picture in (left, depth_picture):
+                cv2.rectangle(picture, (x, y), (x + w, y + h), PERSON, 2)
+                cv2.putText(picture, label, (x, max(18, y - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, PERSON, 2)
         info = np.zeros_like(depth_picture)
         lines = [self.note, f"view {width}x{height}, focal {self.rectifier.focal_px:.0f} px, "
                  f"eyes {self.rectifier.baseline_m * 1000:.1f} mm apart",
@@ -70,6 +82,8 @@ class View:
             for picture in (left, depth_picture):
                 cv2.drawMarker(picture, (x, y), MARK, cv2.MARKER_CROSS, 20, 2)
                 cv2.putText(picture, label, (x + 12, y - 12), cv2.FONT_HERSHEY_SIMPLEX, 0.7, MARK, 2)
+        if self.detector:
+            lines.append(f"people: {len(self.people)} (distance to the torso, + deg = robot's left)")
         for row, text in enumerate(lines):
             cv2.putText(info, text, (12, 30 + 28 * row), cv2.FONT_HERSHEY_SIMPLEX, 0.6, TEXT, 1)
         return np.vstack([np.hstack([left, right]), np.hstack([depth_picture, info])])
@@ -88,6 +102,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--relay", default=THOR_RELAY, help=f"camera relay address (default {THOR_RELAY})")
     parser.add_argument("--images", nargs=2, metavar=("LEFT", "RIGHT"), help="two saved pictures instead of the relay")
     parser.add_argument("--fov", type=float, default=90.0, help="degrees of view kept when straightening (default 90)")
+    parser.add_argument("--people", action="store_true", help="find people and show how far each one is")
     parser.add_argument("--width", type=int, default=640, help="width of the straightened pictures (default 640)")
     return parser.parse_args()
 
@@ -99,12 +114,27 @@ def rectifier_for(image: np.ndarray, args: argparse.Namespace) -> Rectifier:
     return make_rectifier(rig, out_size, args.fov)
 
 
+def make_detector(args: argparse.Namespace) -> PersonDetector | None:
+    if not args.people:
+        return None
+    try:
+        return PersonDetector()
+    except RuntimeError as problem:
+        sys.exit(str(problem))
+
+
 def show(view: View, matcher, left_image: np.ndarray, right_image: np.ndarray, note: str) -> None:
     view.left, view.right = view.rectifier.straighten(left_image, right_image)
     started = time.monotonic()
     result = compute_depth(matcher, view.left, view.right, view.rectifier.focal_px, view.rectifier.baseline_m)
     view.depth_m = result.depth_m
-    view.note = f"{note}, depth in {1000 * (time.monotonic() - started):.0f} ms"
+    took = f"depth in {1000 * (time.monotonic() - started):.0f} ms"
+    if view.detector:
+        started = time.monotonic()
+        found = view.detector.find(view.left)
+        view.people = measure_people(found, view.depth_m, view.rectifier.focal_px, view.rectifier.size[0] / 2)
+        took += f", people in {1000 * (time.monotonic() - started):.0f} ms"
+    view.note = f"{note}, {took}"
 
 
 def handle_key(view: View) -> bool:
@@ -125,7 +155,7 @@ def run_images(args: argparse.Namespace) -> None:
     left_image, right_image = (cv2.imread(path) for path in args.images)
     if left_image is None or right_image is None:
         sys.exit(f"can't read {args.images}")
-    view = View(rectifier_for(left_image, args))
+    view = View(rectifier_for(left_image, args), make_detector(args))
     show(view, make_matcher(), left_image, right_image, "saved pictures")
     cv2.namedWindow(WINDOW)
     cv2.setMouseCallback(WINDOW, view.on_mouse)
@@ -139,6 +169,7 @@ def run_relay(args: argparse.Namespace) -> None:
     pair = RelayPair(args.relay)
     print(f"reading {args.relay}/head/0 and /head/1 (ctrl-c or q to stop)")
     matcher, view, last_arrivals = make_matcher(), None, None
+    detector = make_detector(args)
     try:
         while True:
             if pair.error():
@@ -149,7 +180,7 @@ def run_relay(args: argparse.Namespace) -> None:
                 continue
             left, right = newest
             if view is None:
-                view = View(rectifier_for(left.image, args))
+                view = View(rectifier_for(left.image, args), detector)
                 cv2.namedWindow(WINDOW)
                 cv2.setMouseCallback(WINDOW, view.on_mouse)
             arrivals = (left.arrived_s, right.arrived_s)

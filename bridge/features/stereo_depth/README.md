@@ -17,6 +17,9 @@ uv run --with opencv-python python features/stereo_depth/depth_view.py --relay h
 # two saved pictures, no robot (any size with the camera's shape, e.g. full 2560 x 1984)
 uv run --with opencv-python python features/stereo_depth/depth_view.py --images ../temp/cam0.jpg ../temp/cam1.jpg
 
+# + people: a box around each person with their distance and direction
+uv run --with opencv-python --with onnxruntime python features/stereo_depth/depth_view.py --people
+
 # tests: the maths with made-up points and pictures
 uv run --with opencv-python-headless --with pytest pytest features/stereo_depth/tests
 ```
@@ -28,6 +31,11 @@ the same row in both), the depth below (red near, blue far, black = no match), a
 left eye or the depth to read the distance there (the median over 7 x 7 pixels). Keys: `q` quit, space pause,
 `l` lines, `s` save (pictures and depth to `bridge/outputs/stereo_depth/`).
 
+With `--people`, each person gets a magenta box on the left eye and the depth, labelled with their distance and
+direction (`+` = the robot's left, `-` = its right). The distance is the median depth over the torso (the middle of
+the box), so the wall behind them doesn't count. The detector is socialize's YOLOX-tiny
+(`features/socialize/models/yolox_tiny.onnx`, gitignored; the tool prints the download command if it's missing).
+
 Options: `--fov` (degrees kept when straightening, default 90: wider shows more, narrower gives more detail),
 `--width` (of the straightened pictures, default 640).
 
@@ -37,6 +45,7 @@ Options: `--fov` (degrees kept when straightening, default 90: wider shows more,
 |---|---|
 | `calibration.py` | the calibration (`HEAD_CAMERA`), scaled to the picture's size; `make_rectifier()` builds the maps that turn the two fisheye pictures into flat ones with matching rows |
 | `depth.py` | matches each left pixel in the right picture (OpenCV's StereoSGBM: no model, no GPU), turns the shift into metres (`focal x eye distance / shift`), colours it |
+| `people.py` | finds people in the straightened left eye (YOLOX-tiny, CPU, ~70 ms) and reads each one's torso distance and direction from the depth |
 | `relay_frames.py` | one thread per eye reading the relay's `/head/0` and `/head/1`, keeping only the newest picture |
 | `depth_view.py` | the window, clicks and keys |
 
@@ -52,4 +61,6 @@ Options: `--fov` (degrees kept when straightening, default 90: wider shows more,
 - **Only for still scenes.** The relay sends each eye separately, so a pair is the newest picture from each, not
   two taken at the same instant. The note shows how far apart they *arrived* (network included). Someone walking
   past gets a wrong distance. Synced capture is in `temp/backlog.md`.
+- **People:** found on the straightened view only (the middle 90° by default), and only as "person": it can't tell
+  who. Someone half hidden or too close for the matching (under ~0.3 m) gets `? m`.
 - **Not checked against a tape measure yet.** That's the next test: a flat target at 1, 2 and 3 m.
