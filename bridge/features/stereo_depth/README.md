@@ -20,6 +20,11 @@ uv run --with opencv-python python features/stereo_depth/depth_view.py --images 
 # + people: a box around each person with their distance and direction
 uv run --with opencv-python --with onnxruntime python features/stereo_depth/depth_view.py --people
 
+# 3D point cloud from one pair, saved as .ply (+ a 3D window with Open3D)
+uv run --with opencv-python python features/stereo_depth/pointcloud.py --images ../temp/cam0.jpg ../temp/cam1.jpg
+uv run --with opencv-python --with open3d python features/stereo_depth/pointcloud.py --images ../temp/cam0.jpg ../temp/cam1.jpg --show
+uv run --with opencv-python python features/stereo_depth/pointcloud.py --relay http://127.0.0.1:8090   # one pair, on the Thor
+
 # tests: the maths with made-up points and pictures
 uv run --with opencv-python-headless --with pytest pytest features/stereo_depth/tests
 ```
@@ -39,6 +44,22 @@ the box), so the wall behind them doesn't count. The detector is socialize's YOL
 Options: `--fov` (degrees kept when straightening, default 90: wider shows more, narrower gives more detail),
 `--width` (of the straightened pictures, default 640).
 
+## Point cloud
+
+`pointcloud.py` turns one pair into 3D dots: every pixel with a depth between 0.3 and 5 m (`--far` to change)
+becomes a dot, coloured from the left eye, saved as `bridge/outputs/stereo_depth/<date>_<time>_cloud.ply`. The .ply
+opens in any 3D viewer (MeshLab, CloudCompare, Blender, Open3D); `--show` opens one with Open3D. The dots are in metres
+from the left eye, in the robot's convention (x forward, y left, z up, like the URDF and ROS), so later they can be
+placed on the robot's head once the camera's angle there is known.
+
+It's one picture from one spot: nothing moves and nothing builds up. A map that grows as the robot walks needs the
+camera's position at each moment, which is SLAM's job (`temp/backlog.md`, "Head stereo camera").
+
+**First run, 2026-12-21** (the saved pair, 1280 wide: about 610,000 dots): seen from the camera, the dots redraw the
+photo (table, chair, ceiling lights). From the side, floor and ceiling are two straight, parallel slopes, as flat
+surfaces should be with the head tilted down (~25°). Their distance apart looks high, as expected while depth reads
+6-11% too far. Expect stripes at a distance: the depth comes in steps there (one pixel of shift is ~0.5 m at 4 m).
+
 ## How it works
 
 | File | Job |
@@ -46,6 +67,7 @@ Options: `--fov` (degrees kept when straightening, default 90: wider shows more,
 | `calibration.py` | the calibration (`HEAD_CAMERA`), scaled to the picture's size; `make_rectifier()` builds the maps that turn the two fisheye pictures into flat ones with matching rows |
 | `depth.py` | matches each left pixel in the right picture (OpenCV's StereoSGBM: no model, no GPU), turns the shift into metres (`focal x eye distance / shift`), colours it |
 | `people.py` | finds people in the straightened left eye (YOLOX-tiny, CPU, ~70 ms) and reads each one's torso distance and direction from the depth |
+| `pointcloud.py` | depth picture -> 3D dots (pinhole maths on the straightened left eye), `.ply` writer, optional Open3D window |
 | `relay_frames.py` | one thread per eye reading the relay's `/head/0` and `/head/1`, keeping only the newest picture |
 | `depth_view.py` | the window, clicks and keys |
 
