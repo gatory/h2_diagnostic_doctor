@@ -89,7 +89,8 @@ camera's path next to the pictures.
 # once: copy and build (from a laptop terminal: scp -r bridge/features/stereo_depth unitree@<thor>:~/stereo_depth)
 cd ~/stereo_depth/sync_capture && mkdir -p build && cd build && cmake .. > /dev/null && make
 
-# record: the relay has to stop (one program per camera); Ctrl-C ends the walk, ~25 MB/s on disk
+# record: Ctrl-C ends the walk, ~25 MB/s on disk. One program per camera: the relay only opens a camera while
+# someone watches it, so stopping it is only needed if the dashboard's head cameras are open
 sudo systemctl stop h2-camera-relay
 ~/stereo_depth/sync_capture/build/stereo_record ~/walks/first_try          # --every 1: all 30/s; --full: 2560 x 1984
 sudo systemctl start h2-camera-relay
@@ -106,8 +107,11 @@ up in metres from the start, the robot's convention) and its rotation. The summa
 followed, how long the path was and how far from the start it ended (walk a loop back to the start: that last number
 is the drift).
 
-**Not yet checked:** cuVSLAM's Python settings were written from its documentation and the names listed on the Thor;
-if one is named differently, the script stops and lists the names it does have. The head shell shows in the inner
+**First run, 2026-12-21:** a 43 s recording (431 pairs, 0 dropped, eyes at most 15 µs apart): cuVSLAM followed
+**431 of 431 pairs at 2.3 ms each** (the camera gives one every 100 ms), path 4 cm, ending 1 cm from its start, with
+the robot standing (so ~1 cm of drift in 43 s, still). `--slam` gave the same. A walk with real movement is next.
+A Ctrl-C that landed inside Argus's own threads once broke its link to nvargus-daemon (the recording ended 15 s late,
+the pairs were fine); since then only one thread of ours catches Ctrl-C. The head shell shows in the inner
 bottom corner of each eye: `--border PX` cuts a band off every edge until there's a proper mask.
 
 ## How it works

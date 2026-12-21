@@ -25,6 +25,8 @@
 #include <chrono>
 #include <condition_variable>
 #include <csignal>
+#include <pthread.h>
+#include <unistd.h>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -45,7 +47,26 @@ static const size_t QUEUE_MAX = 30;            // pairs waiting for the disk (ab
 static const int DEFAULT_SECONDS = 600;
 
 static std::atomic<bool> g_stop{false};
-static void on_signal(int) { g_stop = true; }
+
+// Ctrl-C is caught by one thread of ours, never by Argus's own threads: a signal landing in the middle of Argus's
+// talk with nvargus-daemon breaks that connection ("Unexpected error in reading socket", seen 2026-12-21) and the
+// program then hangs on the way out. So SIGINT/SIGTERM are blocked before Argus starts any thread (threads inherit
+// the block) and this thread waits for them. The first stops the recording cleanly; a second quits at once.
+static void catch_stop_signals() {
+    static sigset_t signals;
+    sigemptyset(&signals);
+    sigaddset(&signals, SIGINT);
+    sigaddset(&signals, SIGTERM);
+    pthread_sigmask(SIG_BLOCK, &signals, nullptr);
+    std::thread([] {
+        int signal_number = 0;
+        sigwait(&signals, &signal_number);
+        g_stop = true;
+        fprintf(stderr, "\nstopping (Ctrl-C again to quit at once)\n");
+        sigwait(&signals, &signal_number);
+        _exit(130);
+    }).detach();
+}
 
 struct Shot {
     uint64_t number = 0;
@@ -214,8 +235,7 @@ int main(int argc, char** argv) {
         fprintf(stderr, "%s already exists: pick a new folder\n", options.folder.c_str());
         return 2;
     }
-    std::signal(SIGINT, on_signal);
-    std::signal(SIGTERM, on_signal);
+    catch_stop_signals();                       // before Argus starts its threads
 
     UniqueObj<CameraProvider> provider(CameraProvider::create());
     ICameraProvider* iProvider = interface_cast<ICameraProvider>(provider);
