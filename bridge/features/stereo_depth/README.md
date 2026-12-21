@@ -102,6 +102,18 @@ cd ~/stereo_depth
 ~/venvs/cuvslam/bin/python slam_replay.py ~/walks/first_try --slam         # + loop closing -> cuvslam_slam.csv
 ```
 
+**Seeing it in 3D:** `slam_map.py` builds the room from the walk, placing each pair's dots where cuVSLAM says the
+camera was (2 cm cubes, grey), and saves `cuvslam_map.ply` in the walk folder; it shows the map with the camera's path
+in red unless `--no-window`. A walk is ~2.5 MB a pair, so build the map on the Thor and copy only the .ply:
+
+```bash
+# Thor
+cd ~/stereo_depth && uv run --no-project --with numpy --with opencv-python-headless python slam_map.py ~/walks/loop_1 --no-window
+# laptop
+scp unitree@<thor>:~/walks/loop_1/cuvslam_map.ply ~/walks/
+uv run --no-project --with open3d python -c "import open3d as o3d; o3d.visualization.draw_geometries([o3d.io.read_point_cloud('/home/$USER/walks/cuvslam_map.ply')])"
+```
+
 The path file has, per pair: the camera's time, whether cuVSLAM followed it, where the camera was (forward / left /
 up in metres from the start, the robot's convention) and its rotation. The summary says how much of the walk was
 followed, how long the path was and how far from the start it ended (walk a loop back to the start: that last number
@@ -125,6 +137,8 @@ bottom corner of each eye: `--border PX` cuts a band off every edge until there'
 | `slam_rig.py` | the two eyes as cuVSLAM wants them: size, focal, centre, fisheye curve, where each sits (`camera_specs`) |
 | `walk_folder.py` | reads a recorded walk (PGM pairs + `times.csv` + `walk.json`); NumPy only |
 | `slam_replay.py` | cuVSLAM on a walk: path and summary |
+| `slam_map.py` | the walk's dots placed along cuVSLAM's path: one 3D map (.ply, window) |
+| `voxel_map.py` | the 2 cm cube map (`VoxelMap`) and the OpenCV -> robot turn; NumPy only |
 | `sync_capture/` | C++ on the Thor: `stereo_times` measures the sync, `stereo_record` records walks |
 | `mapping.py`, `live_map.py`, `pair_files.py` | the live map (Open3D odometry + averaged 2 cm cubes), its record/replay |
 | `pointcloud.py` | depth picture -> 3D dots (pinhole maths on the straightened left eye), `.ply` writer, optional Open3D window |

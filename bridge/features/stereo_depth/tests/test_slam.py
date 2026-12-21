@@ -100,3 +100,19 @@ def test_the_summary_measures_the_path_and_how_far_from_the_start_it_ends():
     text = describe(square, tracked=5, total=6, seconds=0.6)
     assert "followed 5 of 6 pairs (83 %)" in text
     assert "3.90 m long" in text and "ends 0.10 m from where it started" in text
+
+
+def test_dots_are_placed_through_the_straightening_and_the_pose(tmp_path):
+    from slam_map import place, read_path
+    import cv2
+    turn = cv2.Rodrigues(np.array([0.0, 0.1, 0.0]))[0]          # straightening turned the view a little
+    ahead_in_eye = np.array([[0.0, 0.0, 2.0]])                  # 2 m straight ahead of the eye
+    in_straightened = ahead_in_eye @ turn.T                     # how the straightened view sees it
+    # camera moved 1 m forward (OpenCV z), no turn: the dot lands 3 m ahead of the start
+    assert place(in_straightened, turn, np.eye(3), np.array([0.0, 0.0, 1.0])) == pytest.approx(np.array([[0, 0, 3.0]]))
+    # the path file round trip: slam_replay writes forward/left/up, read_path gives OpenCV back
+    (tmp_path / "p.csv").write_text("t_ns,tracked,forward_m,left_m,up_m,qx,qy,qz,qw\n"
+                                    "5,1,1.0,0.5,0.2,0,0,0,1\n6,0,,,,,,,\n")
+    poses = read_path(tmp_path / "p.csv")
+    assert list(poses) == [5]
+    assert poses[5][1] == pytest.approx([-0.5, -0.2, 1.0])       # right, down, forward

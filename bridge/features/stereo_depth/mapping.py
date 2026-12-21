@@ -19,8 +19,8 @@ import numpy as np
 import open3d as o3d
 
 from pointcloud import cloud_from_depth
+from voxel_map import OPENCV_TO_ROBOT, VOXEL_M, VoxelMap, to_robot  # noqa: F401  (others import them from here)
 
-VOXEL_M = 0.02                   # size of one map cube
 MIN_DEPTH_SHARE = 0.05           # a picture with depth on fewer pixels than this can't be placed
 FARTHEST_USED_M = 4.0            # depth beyond this isn't added (too rough at 640 wide)
 NEAREST_USED_M = 0.3
@@ -28,10 +28,6 @@ MAX_STEP_M = 0.3                 # a jump larger than this between two pictures 
 MAX_TURN_DEG = 20.0
 PIXEL_STEP = 2                   # every 2nd pixel across and down: a quarter of the work, the map still dense at 2 cm
 ODOMETRY_ITERATIONS = (10, 5, 3)  # per pyramid level, coarse to fine (Open3D's default 20, 10, 5)
-
-# (x right, y down, z forward) -> (x forward, y left, z up)
-OPENCV_TO_ROBOT = np.array([[0, 0, 1], [-1, 0, 0], [0, -1, 0]], dtype=np.float64)
-
 
 @dataclass(frozen=True)
 class Step:
@@ -43,55 +39,10 @@ class Step:
     note: str
 
 
-def to_robot(points: np.ndarray) -> np.ndarray:
-    return points @ OPENCV_TO_ROBOT.T
-
-
 def step_is_believable(transform: np.ndarray) -> bool:
     moved_m = float(np.linalg.norm(transform[:3, 3]))
     turned = np.degrees(np.arccos(np.clip((np.trace(transform[:3, :3]) - 1) / 2, -1, 1)))
     return moved_m <= MAX_STEP_M and turned <= MAX_TURN_DEG
-
-
-class VoxelMap:
-    """Average position and colour per cube of VOXEL_M. Positions in the first camera's OpenCV frame.
-
-    Each cube's three whole-number coordinates are packed into one number (21 bits each, so ±20 km at 2 cm), which
-    keeps the merging a fast one-column sort instead of a slow row-by-row one.
-    """
-
-    _BITS = 21
-    _OFFSET = 1 << (_BITS - 1)
-
-    def __init__(self, voxel_m: float = VOXEL_M):
-        self.voxel_m = voxel_m
-        self._keys = np.zeros(0, dtype=np.int64)
-        self._sums = np.zeros((0, 6), dtype=np.float64)        # x y z r g b, added up
-        self._counts = np.zeros(0, dtype=np.float64)
-
-    def _pack(self, points: np.ndarray) -> np.ndarray:
-        cube = np.floor(points / self.voxel_m).astype(np.int64) + self._OFFSET
-        return (cube[:, 0] << (2 * self._BITS)) | (cube[:, 1] << self._BITS) | cube[:, 2]
-
-    def add(self, points: np.ndarray, colours_rgb: np.ndarray) -> None:
-        if not len(points):
-            return
-        all_keys = np.concatenate([self._keys, self._pack(points)])
-        all_values = np.vstack([self._sums, np.hstack([points, colours_rgb.astype(np.float64)])])
-        all_counts = np.concatenate([self._counts, np.ones(len(points))])
-        self._keys, cube = np.unique(all_keys, return_inverse=True)
-        size = len(self._keys)
-        self._sums = np.stack([np.bincount(cube, weights=all_values[:, i], minlength=size) for i in range(6)], axis=1)
-        self._counts = np.bincount(cube, weights=all_counts, minlength=size)
-
-    def __len__(self) -> int:
-        return len(self._keys)
-
-    def points(self, min_count: int = 1) -> tuple[np.ndarray, np.ndarray]:
-        """One averaged dot per cube seen at least min_count times; colours 0-255 RGB."""
-        keep = self._counts >= min_count
-        means = self._sums[keep] / self._counts[keep, None]
-        return means[:, :3], means[:, 3:]
 
 
 class Mapper:
