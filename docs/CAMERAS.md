@@ -244,13 +244,28 @@ So nobody goes looking for these cameras again:
 - **Stereolabs ZED SDK** in `/usr/local/zed`. No ZED camera found.
 - The head camera is neither: it's a GMSL2 camera read through Argus, and the driver names it `S56C`.
 
+### The eyes are hardware-synced (measured 2026-12-21)
+
+`bridge/features/stereo_depth/sync_capture/stereo_times.cpp` (built on the Thor with CMake, relay stopped) opens
+Argus sensors 0 and 1 in **one capture session** and reads each picture's own timestamps. 10 s, 297 pairs at 29.7/s,
+no picture dropped or unpaired, full 2560 x 1984:
+
+- **Gap between the eyes' start of frame: median 6 µs, 95 % 6 µs, largest 15 µs** (values 5, 6, 14, 15 µs; the
+  clock counts whole µs). SENSING measured 8-19 µs on their own S56C. cuVSLAM needs under 100 µs.
+- **How to read it:** in a two-sensor session both pictures of a pair carry the **same** metadata record (every
+  value identical, so comparing left with right "sensor timestamps" gives exactly 0). The record holds both sensors'
+  start of frame: `getSensorSofTimestampTsc()` = the first sensor (left), `getSensorSofTimestampTsc2()` = the second
+  (right). NVIDIA's `syncStereo` compares the same two.
+- `argus_syncstereo` itself can't be used: it looks for a "stereo module" in the device tree and finds none
+  ("Total Module Count is 0", 2026-12-17). `argus_syncsensor` printed nothing (it doesn't read timestamps).
+
 ### Still to measure, before depth and SLAM
 
 Each one needs the one before it, apart from 5 and 6.
 
 | # | Measure | How | Good enough when |
 |---|---|---|---|
-| 1 | Time gap between the two eyes | capture both eyes together with Argus timestamps (`argus_syncstereo` first, then our own capture) | under 0.1 ms (cuVSLAM's limit) |
+| 1 | ✅ Time gap between the two eyes (**measured 2026-12-21: median 6 µs, largest 15 µs**, below) | `bridge/features/stereo_depth/sync_capture/stereo_times` | under 0.1 ms (cuVSLAM's limit) |
 | 2 | Depth against a tape measure | a flat target at 1, 2 and 3 m, depth from the calibration | within the expected error (next table), no steady over- or under-reading |
 | 3 | Camera's position on the robot | URDF `camera` link (87 mm forward, 30 mm left, 10 mm up from `head_yaw_link`, no rotation given) + head joint angles; check with an object at a known spot in front of the robot | object lands where it is, within a few cm |
 | 4 | Head shell in the pictures | mark the blurred inner bottom corner of each eye once | mask covers it at every head angle |
