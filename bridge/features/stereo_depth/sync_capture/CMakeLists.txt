@@ -13,3 +13,8 @@ find_library(ARGUS_LIBRARY nvargus_socketclient HINTS /usr/lib/${CMAKE_LIBRARY_A
 add_executable(stereo_times stereo_times.cpp)
 target_include_directories(stereo_times PRIVATE ${ARGUS_INCLUDE_DIR})
 target_link_libraries(stereo_times PRIVATE ${ARGUS_LIBRARY})
+
+find_package(Threads REQUIRED)
+add_executable(stereo_record stereo_record.cpp)
+target_include_directories(stereo_record PRIVATE ${ARGUS_INCLUDE_DIR})
+target_link_libraries(stereo_record PRIVATE ${ARGUS_LIBRARY} Threads::Threads)

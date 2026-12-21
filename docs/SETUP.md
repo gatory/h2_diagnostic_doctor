@@ -133,6 +133,38 @@ It listens for 10 seconds and prints a report.
 **Setting up a new Thor?** Do steps 1 to 3 of [Without the robot](#without-the-robot) on it, then follow
 [DEPLOY.md](DEPLOY.md) to start the bridge at boot.
 
+### Python environments on the Thor
+
+The Thor has more than one Python environment, each for its own job. Keep them apart: a package one of them needs
+can break another (the Thor's GPU packages are built against particular versions of each other).
+
+| Environment | Where | What's in it | Made with |
+|---|---|---|---|
+| **Bridge** | `bridge/.venv` in each checkout (`~/dev/h2_diagnostic_doctor`, `~/dev/h2-doctor-service` for the boot service) | `h2_bridge` and its dependencies from `pyproject.toml` (the Unitree SDK, CycloneDDS, websockets). No GPU packages | `uv sync` (step 3) |
+| **cuVSLAM** (2026-12-21) | `~/venvs/cuvslam`, outside the repository | NVIDIA's cuVSLAM (visual SLAM on the GPU) and NumPy, nothing else | by hand, below |
+| **Feature scripts** | a temporary environment per run | the bridge's packages plus what `--with` adds (e.g. OpenCV, Open3D for `features/stereo_depth/`) | `uv run --with <package>`, nothing to install |
+| **PyTorch** (head tracking) | NVIDIA's container `nvcr.io/nvidia/pytorch` | PyTorch built for the Thor, YOLO | Docker, see [HEAD_TRACKING_RUNBOOK.md](HEAD_TRACKING_RUNBOOK.md) |
+
+**Why cuVSLAM isn't in the bridge's environment:** it isn't on PyPI (NVIDIA publishes it as a wheel on GitHub), it
+needs the Thor's CUDA 13, and the bridge never uses it: SLAM runs as a separate feature script that reads the cameras,
+like everything that handles video. Each machine also needs a different file (ARM or x86, CUDA 12 or 13, Python
+version), which one line in `pyproject.toml` can't pick for every laptop and the Thor.
+
+**Install cuVSLAM** (17.0.1, the Thor's build: CUDA 13, Python 3.12, ARM):
+
+```bash
+uv venv ~/venvs/cuvslam --python 3.12
+uv pip install --python ~/venvs/cuvslam/bin/python numpy \
+  "https://github.com/nvidia-isaac/cuVSLAM/releases/download/v17.0.1/cuvslam-17.0.1%2Bcu13-cp312-abi3-manylinux_2_39_aarch64.whl"
+~/venvs/cuvslam/bin/python -c "import cuvslam; print('cuvslam ok')"
+```
+
+Installed on our Thor 2026-12-21 (cuvslam 17.0.1+cu13, NumPy 2.5, PyYAML; Python 3.12.3): it imports and lists
+`Camera`, `Distortion`, `Rig`, `Tracker`, `Pose`, `ImuMeasurement`, `warm_up_gpu`. Use it by running scripts with
+`~/venvs/cuvslam/bin/python` instead of `uv run`. Newer versions: the
+[releases page](https://github.com/nvidia-isaac/cuVSLAM/releases) (pick `+cu13-cp312-abi3-...aarch64.whl`; there's
+also a C++ package, `cuvslam-cpp-...-thor-...`). To remove it: `rm -rf ~/venvs/cuvslam`.
+
 ## If something goes wrong
 
 | You see | Try |

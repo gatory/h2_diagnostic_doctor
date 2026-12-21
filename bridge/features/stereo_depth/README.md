@@ -60,13 +60,69 @@ photo (table, chair, ceiling lights). From the side, floor and ceiling are two s
 surfaces should be with the head tilted down (~25°). Their distance apart looks high, as expected while depth reads
 6-11% too far. Expect stripes at a distance: the depth comes in steps there (one pixel of shift is ~0.5 m at 4 m).
 
+## Toward SLAM
+
+- **The eyes are hardware-synced** (measured 2026-12-21: 6 µs apart, 15 µs at most): `sync_capture/stereo_times.cpp`,
+  built on the Thor with CMake; result and how to read Argus's timestamps in `docs/CAMERAS.md`.
+- **cuVSLAM** lives in its own environment on the Thor, `~/venvs/cuvslam`, not the bridge's: how to install it and
+  why it's separate are in `docs/SETUP.md`, "Python environments on the Thor".
+- `live_map.py` places pictures with Open3D's odometry for now; cuVSLAM is meant to replace that part.
+- **First cuVSLAM run, step by step (on the Thor):** record a walk with the synced capture, then replay it through
+  cuVSLAM (below).
+- **What cuVSLAM 17.0.1 takes** (checked on the Thor 2026-12-21, `warm_up_gpu()` works): a `Rig` of two `Camera`s,
+  each with size, focal, principal point, `Distortion.Fisheye` (k1-k4, "100% compatible with OpenCV fisheye", so
+  `HEAD_CAMERA`'s numbers go in as they are; the raw fisheye pictures, not straightened ones), `rig_from_camera`
+  (where the eye sits: the chip's left-to-right offset) and borders (to cut off the head shell). Then
+  `Tracker(rig, odom_config, slam_config)` and `track(timestamp_ns, [left, right])` per pair, grey NumPy arrays,
+  eyes within 1 ms of each other (ours: 6 µs). Poses are OpenCV-style (x right, y down, z forward). It also takes masks,
+  IMU readings (`register_imu_measurement`), and can `save_map` / `localize_in_map`.
+
+## Recording a walk and running cuVSLAM on it (Thor)
+
+`sync_capture/stereo_record` (C++, Argus) saves synced grey pairs while the robot walks: both eyes in one capture
+session (6 µs apart), the grey picture halved to 1280 x 992 by averaging 2 x 2 pixels, every 3rd pair (10/s), each
+pair stamped with the camera's own start-of-frame time. `slam_replay.py` (NumPy + cuVSLAM, no OpenCV) builds the
+two-eye rig from the factory calibration (`head_camera.py`, `slam_rig.py`), feeds the walk to cuVSLAM and saves the
+camera's path next to the pictures.
+
+```bash
+# once: copy and build (from a laptop terminal: scp -r bridge/features/stereo_depth unitree@<thor>:~/stereo_depth)
+cd ~/stereo_depth/sync_capture && mkdir -p build && cd build && cmake .. > /dev/null && make
+
+# record: the relay has to stop (one program per camera); Ctrl-C ends the walk, ~25 MB/s on disk
+sudo systemctl stop h2-camera-relay
+~/stereo_depth/sync_capture/build/stereo_record ~/walks/first_try          # --every 1: all 30/s; --full: 2560 x 1984
+sudo systemctl start h2-camera-relay
+
+# replay through cuVSLAM (its own environment, docs/SETUP.md)
+cd ~/stereo_depth
+~/venvs/cuvslam/bin/python slam_replay.py ~/walks/first_try --check        # first 5 pairs, one line each
+~/venvs/cuvslam/bin/python slam_replay.py ~/walks/first_try                # the whole walk -> cuvslam_odometry.csv
+~/venvs/cuvslam/bin/python slam_replay.py ~/walks/first_try --slam         # + loop closing -> cuvslam_slam.csv
+```
+
+The path file has, per pair: the camera's time, whether cuVSLAM followed it, where the camera was (forward / left /
+up in metres from the start, the robot's convention) and its rotation. The summary says how much of the walk was
+followed, how long the path was and how far from the start it ended (walk a loop back to the start: that last number
+is the drift).
+
+**Not yet checked:** cuVSLAM's Python settings were written from its documentation and the names listed on the Thor;
+if one is named differently, the script stops and lists the names it does have. The head shell shows in the inner
+bottom corner of each eye: `--border PX` cuts a band off every edge until there's a proper mask.
+
 ## How it works
 
 | File | Job |
 |---|---|
-| `calibration.py` | the calibration (`HEAD_CAMERA`), scaled to the picture's size; `make_rectifier()` builds the maps that turn the two fisheye pictures into flat ones with matching rows |
+| `calibration.py` | `make_rectifier()` builds the maps that turn the two fisheye pictures into flat ones with matching rows |
 | `depth.py` | matches each left pixel in the right picture (OpenCV's StereoSGBM: no model, no GPU), turns the shift into metres (`focal x eye distance / shift`), colours it |
 | `people.py` | finds people in the straightened left eye (YOLOX-tiny, CPU, ~70 ms) and reads each one's torso distance and direction from the depth |
+| `head_camera.py` | the factory calibration as plain numbers (`HEAD_CAMERA`), scaled or binned to a picture's size; NumPy only |
+| `slam_rig.py` | the two eyes as cuVSLAM wants them: size, focal, centre, fisheye curve, where each sits (`camera_specs`) |
+| `walk_folder.py` | reads a recorded walk (PGM pairs + `times.csv` + `walk.json`); NumPy only |
+| `slam_replay.py` | cuVSLAM on a walk: path and summary |
+| `sync_capture/` | C++ on the Thor: `stereo_times` measures the sync, `stereo_record` records walks |
+| `mapping.py`, `live_map.py`, `pair_files.py` | the live map (Open3D odometry + averaged 2 cm cubes), its record/replay |
 | `pointcloud.py` | depth picture -> 3D dots (pinhole maths on the straightened left eye), `.ply` writer, optional Open3D window |
 | `relay_frames.py` | one thread per eye reading the relay's `/head/0` and `/head/1`, keeping only the newest picture |
 | `depth_view.py` | the window, clicks and keys |
